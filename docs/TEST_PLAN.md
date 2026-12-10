@@ -38,15 +38,16 @@ rates are low; checks are logical, not timing-exact.
 | T21 | Gameplay (build) | No input: waves 1 and 4 clear; the boss holds at z −18 and never comes within 10 units (fast-forwarded game time) |
 | T22a–g | Deferred defects (build) | UNTOUCHABLE timing, guide from pause, Nova vs boss, piercing once per enemy, enemy contact, kills kept on quit, auto-pause when hidden |
 | T23a–e | Touch controls (build) | Real multi-touch at 844×390 and 390×844: launch tap does not steer; joystick moves the ship and it stays on screen at the edge; FIRE held with a second finger while steering; EMP and BOLT buttons; drag-to-steer mode, settings saved in `cd_v3` with progress intact |
+| T24a–e | Main menu (build) | Real clicks (1366×768) and taps (844×390, 390×844): pilot profile and daily card show saved progress; HANGAR, RECORDS, MEDALS, HOW TO PLAY, SETTINGS open and return; LAUNCH MISSION flies the Hangar choice; daily challenge starts, completes and locks for the day; the 3D showcase draws, shares its renderer and idles off-menu |
 
 Unit tests (`npm test`, Node's built-in runner, no extra dependencies) cover storage
 compatibility, GameClock, the object pool, InputManager merging, the remote packet decoder, the
-joystick maths, settings sanitising and the ship's screen-zone bounds.
+joystick maths, settings sanitising, the ship's screen-zone bounds, and pilot rank / progression / daily reset maths.
 
 ## Status values
 - **PASS** — check succeeded.
 - **DEVIATION** — a defect of the original game that a later phase fixed (only allowed on the legacy run:
-  T03b, T13b, T13c, T17, T19 from Phase 0; T20a–e, T21, T22, T23 from Phase 1).
+  T03b, T13b, T13c, T17, T19 from Phase 0; T20a–e, T21, T22, T23, T24 from Phase 1).
 - **FAIL** — must be zero on the new build.
 
 ## T20 rules
@@ -59,4 +60,4 @@ backgrounds over the game's near-black backdrop, after screen fade-in animations
 
 Baseline (legacy) results: `docs/qa/baseline-legacy.json`: 18 PASS, 5 DEVIATION (T03b, T13b, T13c, T17, T19), 0 FAIL.
 Phase 0 results: `docs/qa/phase0-build.json`: 23 PASS, 0 FAIL. See `docs/QA_REPORT.md`.
-Phase 1 results: `docs/qa/phase1-build.json`: 42 PASS, 0 FAIL; original game 19 PASS, 19 DEVIATION, 0 FAIL. See `docs/PHASE1_QA_REPORT.md`.
+Phase 1 results: `docs/qa/phase1-build.json`: 47 PASS, 0 FAIL; original game 19 PASS, 20 DEVIATION, 0 FAIL. See `docs/PHASE1_QA_REPORT.md`.

@@ -3,8 +3,8 @@
 Preview (always the latest build of `feature/cosmic-defender-upgrade`):
 https://cosmic-defender-v3-0-git-feature-cosmic-def-e5b7a4-bow-projects.vercel.app
 
-Tested build: commit `7531010`, deployment
-https://cosmic-defender-v3-0-dcpqkixjf-bow-projects.vercel.app (status READY).
+Tested build: commit `72b5c0f` (main-menu redesign), deployment
+https://cosmic-defender-v3-0-b4djcztc4-bow-projects.vercel.app.
 
 Before you start: hold the phone in **landscape** (portrait also works but is not the primary layout).
 Touch controls switch on automatically on a touch screen; if they do not, open ⚙ SETTINGS on the main

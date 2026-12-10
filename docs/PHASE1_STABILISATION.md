@@ -1,6 +1,6 @@
 # Phase 1 — Stabilisation and Responsive Redesign
 
-Status: **implemented, awaiting review.** Phase 2 (QR phone controller) has not been started.
+Status: **implemented, awaiting review** (including the main-menu redesign, S5). Phase 2 (QR phone controller) has not been started.
 Branch: `feature/cosmic-defender-upgrade`. `main` is unchanged.
 
 | Commit | Scope |

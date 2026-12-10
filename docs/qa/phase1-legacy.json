@@ -1,6 +1,6 @@
 {
   "mode": "legacy",
-  "date": "2026-12-10T14:42:26.287Z",
+  "date": "2026-12-10T15:29:07.736Z",
   "results": [
     {
       "id": "T01",
@@ -84,7 +84,7 @@
       "id": "T13a",
       "name": "Pause freezes simulation, resume continues",
       "status": "PASS",
-      "detail": "{\"panel\":true,\"p0\":-49.19741591786245,\"p1\":-49.19741591786245,\"p2\":-46.06937767000365}"
+      "detail": "{\"panel\":true,\"p0\":-48.87973983862269,\"p1\":-48.87973983862269,\"p2\":-45.82607847849401}"
     },
     {
       "id": "T13b",
@@ -108,7 +108,7 @@
       "id": "T15",
       "name": "Input: keyboard, mouse hold, touch tap, gamepad",
       "status": "PASS",
-      "detail": "kbd dx=9.74 mouseShots=4 touchShots=1 pad=n/a (legacy has no gamepad support)"
+      "detail": "kbd dx=9.69 mouseShots=4 touchShots=1 pad=n/a (legacy has no gamepad support)"
     },
     {
       "id": "T18",
@@ -126,13 +126,13 @@
       "id": "T17",
       "name": "Memory: no geometry growth during 20 s of fire",
       "status": "DEVIATION",
-      "detail": "{\"m5\":{\"geo\":1284,\"tex\":0,\"programs\":26,\"live\":15,\"heapMB\":10.1},\"m20\":{\"geo\":1812,\"tex\":0,\"programs\":40,\"live\":31,\"heapMB\":10.1},\"geoGrowth\":528,\"fpsSwiftShader\":12}"
+      "detail": "{\"m5\":{\"geo\":1366,\"tex\":0,\"programs\":25,\"live\":8,\"heapMB\":10.1},\"m20\":{\"geo\":1822,\"tex\":0,\"programs\":41,\"live\":35,\"heapMB\":10.1},\"geoGrowth\":456,\"fpsSwiftShader\":18.3}"
     },
     {
       "id": "T19",
       "name": "HUD does not rebuild DOM nodes every frame",
       "status": "DEVIATION",
-      "detail": "{\"added\":259,\"removed\":258,\"frames\":45}"
+      "detail": "{\"added\":295,\"removed\":294,\"frames\":51}"
     },
     {
       "id": "T21",
@@ -189,6 +189,12 @@
       "detail": "Phase 1 feature; the original game has no touch controls"
     },
     {
+      "id": "T24",
+      "name": "Main menu: profile, navigation, quick launch, daily challenge, ship showcase",
+      "status": "DEVIATION",
+      "detail": "Phase 1 feature; the original game has a different main menu"
+    },
+    {
       "id": "T20a",
       "name": "Responsive: main menu fits, readable contrast",
       "status": "DEVIATION",
@@ -204,7 +210,7 @@
       "id": "T20c",
       "name": "Responsive: HUD has no overlaps, readable text and contrast",
       "status": "DEVIATION",
-      "detail": "127 defects: desktop-1920x1080: hud.lowContrastText; desktop-1920x1080: hud.overlap:ammo×controlHint; desktop-1920x1080: hud.overlap:hudC×toast; desktop-1920x1080: hud.overlap:hudR×hudBtns; desktop-1920x1080: hud.overlap:hudR×killFeed; desktop-1920x1080: hud.overlap:hudR×medalPop; …"
+      "detail": "136 defects: desktop-1920x1080: hud.lowContrastText; desktop-1920x1080: hud.overlap:ammo×controlHint; desktop-1920x1080: hud.overlap:hudC×toast; desktop-1920x1080: hud.overlap:hudR×hudBtns; desktop-1920x1080: hud.overlap:hudR×killFeed; desktop-1920x1080: hud.overlap:hudR×medalPop; …"
     },
     {
       "id": "T20d",
@@ -216,7 +222,7 @@
       "id": "T20e",
       "name": "Responsive: ship stays on screen and clear of HUD/controls at every corner",
       "status": "DEVIATION",
-      "detail": "48 defects: desktop-1920x1080: ship.leavesViewAtCorner:topRight; desktop-1920x1080: ship.underHudAtCorner:topRight×hudR; desktop-1440x900: ship.leavesViewAtCorner:bottomRight; desktop-1440x900: ship.leavesViewAtCorner:topRight; desktop-1366x768: ship.leavesViewAtCorner:topRight; desktop-1366x768: ship.underHudAtCorner:topRight×hudR; …"
+      "detail": "53 defects: desktop-1920x1080: ship.leavesViewAtCorner:topRight; desktop-1920x1080: ship.underHudAtCorner:topRight×hudR; desktop-1440x900: ship.leavesViewAtCorner:bottomRight; desktop-1440x900: ship.leavesViewAtCorner:topRight; desktop-1366x768: ship.leavesViewAtCorner:topRight; desktop-1366x768: ship.underHudAtCorner:topRight×hudR; …"
     },
     {
       "id": "T20f",
