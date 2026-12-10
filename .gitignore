@@ -6,3 +6,4 @@ tests/e2e/artifacts/
 .vercel
 dist-net/
 relay/.wrangler/
+dist-std/

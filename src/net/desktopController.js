@@ -41,7 +41,7 @@ async function doInit() {
   setInterval(() => mirror(false), STATUS_DIRECT_MS);
   requestAnimationFrame(frameMark);
   document.dispatchEvent(new Event('cd-net-ready'));
-  window.__NET__ = { sessions, holder: () => holder, log, remote, identity, key: () => key, state, pausedByPhone: () => pausedByPhone };
+  window.__NET__ = { events, sessions, holder: () => holder, log, remote, identity, key: () => key, state, pausedByPhone: () => pausedByPhone };
   changed();
   return key;
 }
@@ -77,7 +77,9 @@ export function connect(p) {
   return s;
 }
 
+const events = [];
 function onSession(s, type, d) {
+  if (type !== 'input' && type !== 'status') { events.push([Math.round(performance.now()), s.pairingId.slice(0, 6), type, type === 'down' ? d.why : typeof d === 'string' ? d : '']); if (events.length > 200) events.shift(); }
   if (type === 'link') {
     identity.touchPairing(s.pairingId);
     if (!holder) grant(s, d);

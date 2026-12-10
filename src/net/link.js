@@ -176,6 +176,7 @@ export class Link {
 
   onControl(m) {
     if (!m || typeof m.t !== 'string' || m.t === 'hb') return;
+    if (m.t === 'bye') { this.close('peer-bye'); return; }
     if (m.t === 'hello' && (m.v !== PROTOCOL || m.linkId !== this.linkId)) { this.close('version'); return; }
     this.emit('control', m);
   }

@@ -54,7 +54,9 @@ function repair() {
 
 async function fromCache(request, key) {
   const cache = await caches.open(CACHE);
-  const hit = await cache.match(key || request);
+  // ignoreVary: the cache holds only the build's own static files, and some hosts
+  // send `Vary: Origin`, which would make module-script requests miss.
+  const hit = await cache.match(key || request, { ignoreVary: true });
   if (hit) return hit;
   // Evicted or incomplete: use the network, rebuild the cache in the background.
   repair();

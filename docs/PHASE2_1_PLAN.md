@@ -1,6 +1,6 @@
 # Phase 2.1 execution plan: QR pairing and phone-as-controller
 
-**Status: revision 2, approved with clarifications (P1–P7).** Revision 2 adds the three details requested at review: the full input protocol (§6.4–6.5), the recalculated relay costs with an efficient fallback (§10), and strengthened pairing (§4–5). Steps 2.1a–2.1e are being implemented and tested locally; no Cloudflare or other infrastructure has been created, and none will be until you authorise it. It builds on the approved architecture (`PHASE2_ARCHITECTURE.md` revision 2) and refines it where implementation detail was needed; changes are marked **(refined)** or **(revision 2)**.
+**Status: revision 2, approved with clarifications (P1–P7).** Revision 2 adds the three details requested at review: the full input protocol (§6.4–6.5), the recalculated relay costs with an efficient fallback (§10), and strengthened pairing (§4–5). Steps 2.1a–2.1e are implemented and tested locally (results: `PHASE2_1_REPORT.md`); no Cloudflare or other infrastructure has been created, and none will be until you authorise it. It builds on the approved architecture (`PHASE2_ARCHITECTURE.md` revision 2) and refines it where implementation detail was needed; changes are marked **(refined)** or **(revision 2)**.
 
 ## 1. Scope
 
@@ -249,7 +249,7 @@ Both WebSocket endpoints check `Origin`, apply the per-IP limits (RateDO), then 
 A **link** is one desktop–phone connection: one RTCPeerConnection, its two DataChannels, and its fallback keys. Every reconnection, from either side, creates a new link and destroys the old one.
 
 1. Both devices are on the PairingDO; the relay passes the phone's join nonce `Nj` to the desktop.
-2. Desktop: new `linkId` (16 random bytes), new ephemeral ECDH key `eDl`, RTCPeerConnection with channels `input` (unordered, `maxRetransmits: 0`) and `control` (ordered, reliable); full ICE gathering (≤ 2 s); then
+2. Desktop: new `linkId` (16 random bytes), new ephemeral ECDH key `eDl`, RTCPeerConnection with channels `input` and `status` (unordered, `maxRetransmits: 0`) and `control` (ordered, reliable); full ICE gathering (≤ 2 s); then
    `offer = {pairingId, epoch, linkId, sdp, eph: eDl, peerNonce: Nj}`, signed `"cd-link-offer-v1" ‖ …` with the desktop key.
 3. Phone: accepts the offer only if the signature verifies with the paired desktop key, `peerNonce` is its current `Nj`, and `epoch` is the one it expects. Answer `{linkId, sdp, eph: ePl}` signed with the phone key over `"cd-link-answer-v1" ‖ SHA-256(offer bytes) ‖ …`.
 4. Desktop verifies the answer against the paired phone key and the `linkId`.
@@ -317,7 +317,7 @@ tag = HMAC-SHA-256(direction key, linkId ‖ type ‖ counter ‖ payload), firs
 |---|---|---|
 | both | `hello` | `v, role, linkId` (first message) |
 | both | `hb` | once a second on the direct path only |
-| desktop → phone | `status` | 10 a second direct / 4 a second fallback: phase (menu, playing, paused, over), health, energy, wave, lease |
+| desktop → phone | status | 4 bytes (phase, health, energy, wave) on the unordered `status` channel at 10 a second, or as `0x32` frames at 4 a second on the fallback |
 | desktop → phone | `lease` | in control / in use by another phone |
 | phone → desktop | `bye` | the page is closing normally |
 

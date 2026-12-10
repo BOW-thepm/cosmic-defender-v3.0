@@ -38,10 +38,18 @@ function originAllowed(origin, env) {
   });
 }
 
-export const clientIp = (req, env) => (env.DEV_TRUST_TEST_IP === '1' && req.headers.get('X-Test-IP')) || req.headers.get('CF-Connecting-IP') || 'local';
+export const clientIp = (req, env) => {
+  const dev = env.DEV_TRUST_TEST_IP === '1';
+  const ip = (dev && req.headers.get('X-Test-IP')) || req.headers.get('CF-Connecting-IP') || 'local';
+  // Local development only: `wrangler dev` reports loopback for the browser tests.
+  return dev && /^(127\.|::1$|::ffff:127\.)/.test(ip) ? 'local' : ip;
+};
 
 async function hit(env, key, [limit, windowMs]) {
-  return env.RATES.get(env.RATES.idFromName(key)).hit(limit, windowMs);
+  // Local development only (DEV_TRUST_TEST_IP = "1"): the browser tests all come from one
+  // loopback address, so they get 20 times the limits. Staging and production set "0".
+  const scale = env.DEV_TRUST_TEST_IP === '1' && /(^|:)local(:|$)/.test(key) ? 20 : 1;
+  return env.RATES.get(env.RATES.idFromName(key)).hit(limit * scale, windowMs);
 }
 
 export default {
@@ -153,7 +161,7 @@ export class OfferDO extends Base {
     const now = Date.now();
     if (o.role === 'desktop') {
       if (!offer) {
-        if (!(await hit(this.env, `dev:${who.deviceId}:create`, LIMITS.createPerDevice)) || !(await hit(this.env, `ip:${a.ip}:create`, LIMITS.createPerIp))) {
+        if (!(await hit(this.env, `dev:${who.deviceId}:create${a.ip === 'local' ? ':local' : ''}`, LIMITS.createPerDevice)) || !(await hit(this.env, `ip:${a.ip}:create`, LIMITS.createPerIp))) {
           return this.fail(ws, 'rate-limited', 4029);
         }
         offer = { state: 'open', desktop: who.pubB64, created: now, expires: now + Math.min(OFFER_TTL_MS, a.ttl || OFFER_TTL_MS), claims: 0, failures: 0, claimant: null, claimAt: 0 };

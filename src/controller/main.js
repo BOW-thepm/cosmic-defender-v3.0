@@ -269,6 +269,8 @@ async function boot() {
   viewEnterCode();
 }
 addEventListener('online', () => { if (session) session.kick(); });
+// Closing or leaving the page ends the link at once (the computer pauses without waiting for a timeout).
+addEventListener('pagehide', () => { if (link && !link.closed) link.close('bye'); });
 // Installs the offline cache, so the page opens (and says "No connection") without a network.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 boot();

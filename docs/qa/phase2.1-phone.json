@@ -1,0 +1,636 @@
+{
+  "when": "2026-12-10T22:08:27.236Z",
+  "results": [
+    {
+      "id": "T29a",
+      "name": "QR opens the controller; both screens show the same 6-digit check number",
+      "status": "PASS",
+      "detail": "499 791 / 499 791"
+    },
+    {
+      "id": "T29b",
+      "name": "Confirming on both devices links and connects",
+      "status": "PASS",
+      "detail": "path direct"
+    },
+    {
+      "id": "T29c",
+      "name": "The pairing code is removed from the phone address bar",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T29d",
+      "name": "Paired-device list: name, platform, key fingerprint, dates, state",
+      "status": "PASS",
+      "detail": "Android phone · Chrome · 16C6-8AD6-3AB4 · Paired 12/10/2026 · last used 12/10/2026 · connected · direct"
+    },
+    {
+      "id": "T29e",
+      "name": "The phone shows the computer's name, platform and fingerprint",
+      "status": "PASS",
+      "detail": "227A-1235-1B1B"
+    },
+    {
+      "id": "T29f",
+      "name": "Remembered pairing reconnects after reloading both pages (no QR)",
+      "status": "PASS",
+      "detail": "path direct"
+    },
+    {
+      "id": "T29g",
+      "name": "Cancel after the check number stores nothing on either device",
+      "status": "PASS",
+      "detail": "phone: \"Linking was cancelled.\""
+    },
+    {
+      "id": "T29h",
+      "name": "Typed code (lower case, space) pairs and connects",
+      "status": "PASS",
+      "detail": "CHWXZ-BWXX7 → direct"
+    },
+    {
+      "id": "T30a",
+      "name": "A used QR code is refused (\"already been used\")",
+      "status": "PASS",
+      "detail": "This code has already been used. Make a new one on your computer."
+    },
+    {
+      "id": "T30b",
+      "name": "A wrong code is refused (\"not found\")",
+      "status": "PASS",
+      "detail": "This code was not found. Check it, or make a new one on your computer."
+    },
+    {
+      "id": "T30c",
+      "name": "Malformed, protocol-1, old-sequence, reserved-bit and out-of-range packets dropped",
+      "status": "PASS",
+      "detail": "dropped 6, state x=0 buttons=0"
+    },
+    {
+      "id": "T30d",
+      "name": "A second paired phone sees \"in use\" and cannot steer",
+      "status": "PASS",
+      "detail": "B path direct, B FIRE held → desktop buttons=0"
+    },
+    {
+      "id": "T30e",
+      "name": "When the controlling phone leaves, control passes to the other paired phone",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T30f",
+      "name": "Revocation is immediate: desktop drops control, phone is told and forgets the pairing",
+      "status": "PASS",
+      "detail": "desktop 175 ms, phone 180 ms"
+    },
+    {
+      "id": "T30g",
+      "name": "A revoked phone cannot reconnect (needs a new QR)",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T30h",
+      "name": "A page on another origin cannot open the relay (Origin check)",
+      "status": "PASS",
+      "detail": "refused"
+    },
+    {
+      "id": "T30i",
+      "name": "Content-Security-Policy on both pages; injected inline script blocked",
+      "status": "PASS",
+      "detail": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' ws://127.0.0.1:8787; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    },
+    {
+      "id": "T30j",
+      "name": "Relay fallback: tampered, counter-rewritten and old-link frames refused (no input applied)",
+      "status": "PASS",
+      "detail": "rejected 2 on link 1, 1 old-link frame(s) on link 2"
+    },
+    {
+      "id": "T31a",
+      "name": "Stick in 8 directions matches the Phase 1 joystick curve (within int8, ≤ 1/254)",
+      "status": "PASS",
+      "detail": "1,0:0 1,1:0.001 0,1:0 -1,1:0.001 -1,0:0 -1,-1:0.001 0,-1:0 1,-1:0.001"
+    },
+    {
+      "id": "T31b",
+      "name": "Phone input gives the same simulation state (hash over 180 ticks) as the same local controls",
+      "status": "PASS",
+      "detail": "right+fire:= up-left:= EMP:= BOLT:= down-right+fire:="
+    },
+    {
+      "id": "T31c",
+      "name": "Phone FIRE, EMP, BOLT and PAUSE/RESUME act on the live mission",
+      "status": "PASS",
+      "detail": "ammo 10→9, EMP 100→0, bolt fired true"
+    },
+    {
+      "id": "T31d",
+      "name": "Desktop keyboard still steers while the phone is connected",
+      "status": "PASS",
+      "detail": "x -0.39 → 7.98"
+    },
+    {
+      "id": "T32a",
+      "name": "Only the desktop advances the simulation; the phone has no game state",
+      "status": "PASS",
+      "detail": "desktop ticks +95 in 2 s"
+    },
+    {
+      "id": "T32b",
+      "name": "The controller bundle loads no simulation or three.js code",
+      "status": "PASS",
+      "detail": "phone loaded: controller-D68ZXJiC.js, settings-DS1NNPaA.js, link-CiIOZyiY.js, pairing-C7ke8SWG.js (of 7 js files)"
+    },
+    {
+      "id": "T33a",
+      "name": "Phone closes mid-mission: controls neutral ≤ 0.5 s, auto-pause ≤ 1.5 s (+ test polling)",
+      "status": "PASS",
+      "detail": "neutral 7 ms, paused 152 ms"
+    },
+    {
+      "id": "T33b",
+      "name": "CONTINUE WITHOUT PHONE resumes at once and does not re-pause",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T33c",
+      "name": "Reconnect with FIRE held: ignored until released, then works",
+      "status": "PASS",
+      "detail": "while held: buttons=0, waiting for neutral=true"
+    },
+    {
+      "id": "T33d",
+      "name": "After reconnecting the game stays paused until resumed (from the phone here)",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T33e",
+      "name": "Disconnect in the menu only changes the status chip",
+      "status": "PASS",
+      "detail": "chip waiting"
+    },
+    {
+      "id": "T33f",
+      "name": "Relay restart mid-session: the direct link keeps steering; signalling reconnects",
+      "status": "PASS",
+      "detail": "while relay down: reconnecting"
+    },
+    {
+      "id": "T34a",
+      "name": "Direct path delivers input; latency measured",
+      "status": "PASS",
+      "detail": "send→receive median 10.2 ms, p95 183.6 ms; send→frame median 24.2 ms"
+    },
+    {
+      "id": "T34b",
+      "name": "Direct path sends nothing through the relay during play",
+      "status": "PASS",
+      "detail": "0 relay messages/hour"
+    },
+    {
+      "id": "T34c",
+      "name": "Relay fallback delivers authenticated input; latency measured",
+      "status": "PASS",
+      "detail": "send→receive median 12.3 ms, p95 31.1 ms; send→frame median 20.6 ms"
+    },
+    {
+      "id": "T34d",
+      "name": "Fallback relay usage is coalesced (well under 60 Hz)",
+      "status": "PASS",
+      "detail": "idle 25904/h, typical 51352/h, worst 68270/h (60 Hz would be 252000/h)"
+    },
+    {
+      "id": "T35a",
+      "name": "Not paired: no network code is loaded at startup",
+      "status": "PASS",
+      "detail": "none"
+    },
+    {
+      "id": "T35b",
+      "name": "Relay down: remembered pairing never blocks play; panel explains; no errors",
+      "status": "PASS",
+      "detail": "ticks 118 in 2901 ms, chip reconnecting"
+    },
+    {
+      "id": "T35c",
+      "name": "Controller page offline opens from the cache and shows \"No connection\"",
+      "status": "PASS",
+      "detail": "This phone is offline. Connect to the internet to use it as a controller."
+    },
+    {
+      "id": "T35d",
+      "name": "Build without a relay: Settings row and panel say unavailable; controller page too",
+      "status": "PASS",
+      "detail": "\"Not available in this build\""
+    },
+    {
+      "id": "T20p",
+      "name": "Settings row, phone panel and QR view fit, ≥ 44 px buttons, at all 15 viewports",
+      "status": "PASS",
+      "detail": "QR 144–240 px"
+    },
+    {
+      "id": "T35x",
+      "name": "No page errors on desktop or phone during the run",
+      "status": "PASS",
+      "detail": ""
+    }
+  ],
+  "metrics": {
+    "revocation": {
+      "desktopMs": 175,
+      "phoneToldMs": 180
+    },
+    "stick8": [
+      {
+        "dir": [
+          1,
+          0
+        ],
+        "local": [
+          0.8032,
+          0
+        ],
+        "desktop": [
+          0.8031,
+          0
+        ],
+        "maxErr": 0
+      },
+      {
+        "dir": [
+          1,
+          1
+        ],
+        "local": [
+          0.5679,
+          0.5679
+        ],
+        "desktop": [
+          0.5669,
+          0.5669
+        ],
+        "maxErr": 0.001
+      },
+      {
+        "dir": [
+          0,
+          1
+        ],
+        "local": [
+          0,
+          0.8032
+        ],
+        "desktop": [
+          0,
+          0.8031
+        ],
+        "maxErr": 0
+      },
+      {
+        "dir": [
+          -1,
+          1
+        ],
+        "local": [
+          -0.5679,
+          0.5679
+        ],
+        "desktop": [
+          -0.5669,
+          0.5669
+        ],
+        "maxErr": 0.001
+      },
+      {
+        "dir": [
+          -1,
+          0
+        ],
+        "local": [
+          -0.8032,
+          0
+        ],
+        "desktop": [
+          -0.8031,
+          0
+        ],
+        "maxErr": 0
+      },
+      {
+        "dir": [
+          -1,
+          -1
+        ],
+        "local": [
+          -0.5679,
+          -0.5679
+        ],
+        "desktop": [
+          -0.5669,
+          -0.5669
+        ],
+        "maxErr": 0.001
+      },
+      {
+        "dir": [
+          0,
+          -1
+        ],
+        "local": [
+          0,
+          -0.8032
+        ],
+        "desktop": [
+          0,
+          -0.8031
+        ],
+        "maxErr": 0
+      },
+      {
+        "dir": [
+          1,
+          -1
+        ],
+        "local": [
+          0.5679,
+          -0.5679
+        ],
+        "desktop": [
+          0.5669,
+          -0.5669
+        ],
+        "maxErr": 0.001
+      }
+    ],
+    "hashEquivalence": [
+      {
+        "name": "right+fire",
+        "equal": true,
+        "ticksA": 180,
+        "sampled": {
+          "mx": 0.8031496062992126,
+          "my": 0,
+          "sx": 0,
+          "sy": 0,
+          "fire": true,
+          "taps": 1,
+          "spc": 0,
+          "sec": 0,
+          "dx": 0,
+          "dy": 0
+        }
+      },
+      {
+        "name": "up-left",
+        "equal": true,
+        "ticksA": 180,
+        "sampled": {
+          "mx": -0.5669291338582677,
+          "my": 0.5669291338582677,
+          "sx": 0,
+          "sy": 0,
+          "fire": false,
+          "taps": 0,
+          "spc": 0,
+          "sec": 0,
+          "dx": 0,
+          "dy": 0
+        }
+      },
+      {
+        "name": "EMP",
+        "equal": true,
+        "ticksA": 180,
+        "sampled": {
+          "mx": 0,
+          "my": 0,
+          "sx": 0,
+          "sy": 0,
+          "fire": false,
+          "taps": 0,
+          "spc": 1,
+          "sec": 0,
+          "dx": 0,
+          "dy": 0
+        }
+      },
+      {
+        "name": "BOLT",
+        "equal": true,
+        "ticksA": 180,
+        "sampled": {
+          "mx": 0,
+          "my": 0,
+          "sx": 0,
+          "sy": 0,
+          "fire": false,
+          "taps": 0,
+          "spc": 0,
+          "sec": 1,
+          "dx": 0,
+          "dy": 0
+        }
+      },
+      {
+        "name": "down-right+fire",
+        "equal": true,
+        "ticksA": 180,
+        "sampled": {
+          "mx": 0.5669291338582677,
+          "my": -0.5669291338582677,
+          "sx": 0,
+          "sy": 0,
+          "fire": true,
+          "taps": 1,
+          "spc": 0,
+          "sec": 0,
+          "dx": 0,
+          "dy": 0
+        }
+      }
+    ],
+    "disconnect": {
+      "neutralMs": 7,
+      "autoPauseMs": 152
+    },
+    "latency_direct": {
+      "sendToReceiveMs": {
+        "n": 372,
+        "median": 10.2,
+        "p95": 183.6,
+        "max": 471.5
+      },
+      "sendToFrameMs": {
+        "n": 169,
+        "median": 24.2,
+        "p95": 57.9,
+        "max": 483.2
+      }
+    },
+    "relayMessages_direct_idle": {
+      "phonePerS": 0,
+      "desktopPerS": 0,
+      "perHour": 0
+    },
+    "latency_relay": {
+      "sendToReceiveMs": {
+        "n": 92,
+        "median": 12.3,
+        "p95": 31.1,
+        "max": 278.5
+      },
+      "sendToFrameMs": {
+        "n": 91,
+        "median": 20.6,
+        "p95": 41.5,
+        "max": 287.2
+      }
+    },
+    "relayMessages_fallback": {
+      "idle": {
+        "phonePerS": 3.9,
+        "desktopPerS": 3.3,
+        "perHour": 25904
+      },
+      "steeringConstantly": {
+        "phonePerS": 15.57,
+        "desktopPerS": 3.39,
+        "perHour": 68270
+      },
+      "typicalPlay": {
+        "phonePerS": 10.97,
+        "desktopPerS": 3.29,
+        "perHour": 51352
+      }
+    },
+    "t20phone": [
+      {
+        "name": "desktop-1920x1080",
+        "settings": true,
+        "list": true,
+        "qr": true,
+        "qrSize": 240,
+        "detail": []
+      },
+      {
+        "name": "desktop-1440x900",
+        "settings": true,
+        "list": true,
+        "qr": true,
+        "qrSize": 240,
+        "detail": []
+      },
+      {
+        "name": "desktop-1366x768",
+        "settings": true,
+        "list": true,
+        "qr": true,
+        "qrSize": 240,
+        "detail": []
+      },
+      {
+        "name": "desktop-1280x800",
+        "settings": true,
+        "list": true,
+        "qr": true,
+        "qrSize": 240,
+        "detail": []
+      },
+      {
+        "name": "desktop-1024x768",
+        "settings": true,
+        "list": true,
+        "qr": true,
+        "qrSize": 240,
+        "detail": []
+      },
+      {
+        "name": "short-1280x600",
+        "settings": true,
+        "list": true,
+        "qr": true,
+        "qrSize": 240,
+        "detail": []
+      },
+      {
+        "name": "short-1280x500",
+        "settings": true,
+        "list": true,
+        "qr": true,
+        "qrSize": 200,
+        "detail": []
+      },
+      {
+        "name": "short-1024x600",
+        "settings": true,
+        "list": true,
+        "qr": true,
+        "qrSize": 240,
+        "detail": []
+      },
+      {
+        "name": "short-800x600",
+        "settings": true,
+        "list": true,
+        "qr": true,
+        "qrSize": 240,
+        "detail": []
+      },
+      {
+        "name": "portrait-390x844",
+        "settings": true,
+        "list": true,
+        "qr": true,
+        "qrSize": 234,
+        "detail": []
+      },
+      {
+        "name": "portrait-375x667",
+        "settings": true,
+        "list": true,
+        "qr": true,
+        "qrSize": 225,
+        "detail": []
+      },
+      {
+        "name": "portrait-360x740",
+        "settings": true,
+        "list": true,
+        "qr": true,
+        "qrSize": 216,
+        "detail": []
+      },
+      {
+        "name": "landscape-844x390",
+        "settings": true,
+        "list": true,
+        "qr": true,
+        "qrSize": 156,
+        "detail": []
+      },
+      {
+        "name": "landscape-667x375",
+        "settings": true,
+        "list": true,
+        "qr": true,
+        "qrSize": 150,
+        "detail": []
+      },
+      {
+        "name": "landscape-740x360",
+        "settings": true,
+        "list": true,
+        "qr": true,
+        "qrSize": 144,
+        "detail": []
+      }
+    ]
+  }
+}

@@ -62,6 +62,10 @@ tests/e2e/responsive.mjs  T20 responsive-layout check at 15 viewports (no known-
 tests/e2e/restore.mjs     T25 Phase 2.0 restore fixtures F1–F6
 tests/e2e/offline.mjs     T26 offline cache: offline start, safe updates, eviction
 tests/e2e/edges.mjs       T28 ship at the 4 edges and 4 corners: keyboard, joystick, drag
+tests/e2e/phone.mjs       T29–T35 phone controller: pairing, security, input, disconnects, latency
+src/net/              phone controller: pairing (AKE), identity keys, WebRTC link, relay client
+src/controller/       the phone controller page (controller.html)
+relay/                Cloudflare Worker + Durable Objects relay (local development only so far)
 build/                Vite plugin that generates dist/sw.js (service worker)
 docs/                 Phase 0 and Phase 1 checklists, test plan, QA reports, results and screenshots
 ```
@@ -83,6 +87,10 @@ docs/                 Phase 0 and Phase 1 checklists, test plan, QA reports, res
 - **Offline cache** (`build/swPlugin.js`, `build/sw-template.js`, `src/core/offline.js`): after
   one online visit the game starts offline. Only the build's own files are cached; updates
   install atomically in the background and are applied at the next start, never mid-mission.
+- **Phone controller (Phase 2.1)** (`src/net/`, `src/controller/`, `relay/`): a phone pairs by QR
+  or typed code (authenticated key exchange with a check number), then sends 8-byte input packets
+  over a WebRTC DataChannel, or authenticated relay frames as a fallback. The desktop stays the only
+  simulation; the phone has no game state. See `docs/PHASE2_1_PLAN.md` and `docs/PHASE2_1_REPORT.md`.
 - **Pooling** (`src/core/pool.js`, `src/render/entities.js`, `src/render/fx.js`): bullets,
   enemies, power-ups and particles are reused on shared geometry. **LightPool**
   (`src/render/lights.js`) keeps a fixed set of 12 lights, so the shader set never changes.
@@ -97,6 +105,8 @@ npm run qa:responsive    # T20 only: responsive layout at 15 viewports; any defe
 node tests/e2e/restore.mjs   # T25 only, against an existing dist/ (npm run build first)
 node tests/e2e/offline.mjs   # T26 only, against an existing dist/
 node tests/e2e/edges.mjs     # T28 only, against an existing dist/ (or a dist folder given as argument)
+node tests/e2e/phone.mjs     # T29–T35 phone controller; starts the relay locally (cd relay && npm install first)
+cd relay && npm test         # relay protocol tests against wrangler dev
 ```
 
 The QA suite needs the `playwright` package and a Chromium build available on the machine
@@ -117,4 +127,4 @@ hashed assets long-lived cache headers.
 4. CLI alternative: `npm i -g vercel`, then `vercel` (preview) from the project root.
    `vercel --prod` only when you are ready to promote.
 
-No environment variables are needed. The Phase 2 controller relay (Cloudflare) is not configured yet.
+No environment variables are needed. The phone controller (Phase 2.1) needs a relay address at build time (`VITE_RELAY_URL`); without one the feature shows "Not available in this build" and the game is unchanged. The relay (Cloudflare) has not been deployed yet.
