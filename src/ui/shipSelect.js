@@ -11,6 +11,7 @@ import { LS } from '../core/storage.js';
 import { SHIPS } from '../data/ships.js';
 import { createPreviewMesh, createThumbMesh } from '../render/meshes/ships.js';
 import { showToast } from './overlays.js';
+import { getPreviewRenderer } from '../render/previewRenderer.js';
 
 const THUMB_W = 54, THUMB_H = 44;
 let detailR = null, thumbR = null, raf = 0;
@@ -41,7 +42,7 @@ export function buildShipSelect(){
 
     el.onclick=()=>{
       if(locked){showToast('🔒 Requires '+lockLabel(s));return;}
-      ui.si=i; G.sel=i;
+      ui.si=i; G.sel=i; LS.set('lastShip',s.id);
       document.querySelectorAll('.vsl-item').forEach((e,j)=>e.classList.toggle('vsl-sel',j===i));
       renderDetail(i);
     };
@@ -69,11 +70,7 @@ function getThumbRenderer(){
 }
 
 function getDetailRenderer(){
-  if(!detailR){
-    detailR=new THREE.WebGLRenderer({antialias:true,alpha:true});
-    detailR.setClearColor(0x000000,0);
-    detailR.domElement.style.cssText='position:absolute;inset:0;width:100%;height:100%;';
-  }
+  if(!detailR) detailR=getPreviewRenderer();
   return detailR;
 }
 

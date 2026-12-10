@@ -36,7 +36,7 @@ export function startGame() {
   buildShip(ui.si);
   document.querySelectorAll('.screen').forEach(el => el.classList.add('off'));
   $('hud').style.display = 'block'; $('chint').style.display = 'block';
-  document.body.classList.add('in-game');
+  document.body.classList.add('in-game'); document.body.classList.remove('on-splash');
   resetHUD();
   $('lvlup').classList.add('off'); $('boss-warn').classList.add('off'); $('pause-panel').classList.add('off');
   updateHUD(); buildAmmo(); showWave(1, false);
@@ -120,7 +120,12 @@ export function gameOver() {
   const newHi = G.score > LS.get('hiScore', 0); if (newHi) LS.set('hiScore', G.score);
   LS.set('totalKills', LS.get('totalKills', 0) + G.kills);
   LS.set('bestWave', Math.max(LS.get('bestWave', 0), G.wave));
-  if (G.isDaily) { LS.set('dailyDate', new Date().toDateString()); G.isDaily = false; }
+  if (G.isDaily) {
+    const date = new Date().toDateString();
+    LS.set('dailyDate', date);
+    LS.set('dailyLast', { date, score: G.score, wave: G.wave, kills: G.kills });
+    G.isDaily = false;
+  }
 
   const sec = Math.floor((Date.now() - G.startT) / 1000);
   const ids = { sc: fmtN(G.score), wv: G.wave, kl: G.kills, co: '×' + G.bestCombo, ti: fmtTime(sec), hi: fmtN(LS.get('hiScore', 0)) };

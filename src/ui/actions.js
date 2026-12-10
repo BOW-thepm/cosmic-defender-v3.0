@@ -1,13 +1,16 @@
 // Delegated click handling for [data-action] elements (replaces inline onclick).
 import { toggleMusic } from '../audio/audio.js';
 import * as life from '../game/lifecycle.js';
-import { goTo, clearScores, loadLB } from './screens.js';
+import { goTo, clearScores, loadLB, menuShipIndex } from './screens.js';
+import { G, ui } from '../core/state.js';
 import { openSettings, closeSettings } from './settingsPanel.js';
 
 const ACTIONS = {
   goTo: arg => goTo(arg),
   startGame: () => life.startGame(),
   startDaily: () => life.startDaily(),
+  // Main-menu LAUNCH MISSION: fly the ship last chosen in the Hangar (Viper if it is locked or none was chosen).
+  quickLaunch: () => { ui.si = G.sel = menuShipIndex(); life.startGame(); },
   restartGame: () => life.restartGame(),
   quitGame: () => life.quitGame(),
   quitConfirm: () => life.quitConfirm(),

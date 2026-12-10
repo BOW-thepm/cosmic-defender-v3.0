@@ -35,19 +35,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--void);font-fam
 .bbtn:hover{color:var(--c);border-color:var(--c);}
 
 /* ── SPLASH ── */
-#splash{background:radial-gradient(ellipse at 50% 30%,#0a1628 0%,var(--void) 70%);}
-.logo-float{animation:floatY 3.5s ease-in-out infinite;text-align:center;margin-bottom:2.5rem;}
-.logo-text{font-family:'Orbitron',sans-serif;font-size:clamp(2.4rem,7vw,5rem);font-weight:900;letter-spacing:.15em;
-  background:linear-gradient(135deg,#00f5ff,#ffffff,#ff00e5);-webkit-background-clip:text;-webkit-text-fill-color:transparent;
-  filter:drop-shadow(0 0 18px #00f5ff99);}
-.logo-sub{font-family:'Orbitron',sans-serif;font-size:clamp(.65rem,1.5vw,.95rem);letter-spacing:.5em;color:#00f5ffbb;margin-top:.5rem;}
-.splash-tag{color:#8899aa;font-size:1.05rem;letter-spacing:.1em;margin-bottom:2.8rem;font-weight:300;}
-.splash-grid{display:grid;grid-template-columns:1fr 1fr;gap:.85rem;width:min(360px,90vw);margin-bottom:1.8rem;}
-.splash-hi{color:#8ea6b6;font-size:.82rem;letter-spacing:.15em;}
-.splash-hi b{color:var(--g);}
-.daily-btn{margin-top:.9rem;padding:.45rem 1.6rem;border:1px solid rgba(255,215,0,.28);background:rgba(255,215,0,.04);
-  font-size:.68rem;letter-spacing:.11em;color:#c9a227;cursor:pointer;transition:all .18s;font-family:'Rajdhani',sans-serif;}
-.daily-btn:hover{border-color:var(--g);color:var(--g);}
+/* The main menu (command centre) lives in menu.css. */
 
 /* ── HOW TO PLAY ── */
 #htp{background:radial-gradient(ellipse at 50% 15%,#07161e 0%,var(--void) 65%);}
@@ -533,15 +521,6 @@ body.touch-ui #ach-pop{top:calc(var(--st) + 4.6rem);}
 @media (max-height:540px) and (max-width:700px){ .vs-list{width:190px;} }
 /* Narrow portrait: BACK sits above the title instead of beside it. */
 @media (max-width:600px){ #ship-select .vs-hdr{padding:3.3rem 1rem .5rem;} }
-/* Main menu on short screens: tighter spacing, menu buttons on one row. */
-@media (max-height:560px){
-  .logo-float{margin-bottom:.7rem;}
-  .logo-text{font-size:clamp(1.6rem,9vh,3rem);}
-  .logo-sub{margin-top:.25rem;}
-  .splash-tag{margin-bottom:.9rem;font-size:.9rem;}
-  .splash-grid{grid-template-columns:repeat(4,auto);width:auto;gap:.6rem;margin-bottom:.8rem;}
-  .daily-btn{margin-top:.5rem;}
-}
 /* Narrow list: the lock requirement goes on its own line so it never covers the ship name. */
 @media (max-width:700px){
   .vsl-item{flex-wrap:wrap;row-gap:.2rem;}

@@ -1,5 +1,6 @@
 // Cosmic Defender — entry point.
 import './styles/main.css';
+import './styles/menu.css';
 import { initThree } from './render/scene.js';
 import { initEntityLights } from './render/entities.js';
 import { frame } from './game/loop.js';

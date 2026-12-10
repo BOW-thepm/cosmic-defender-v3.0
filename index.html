@@ -8,25 +8,69 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&amp;family=Rajdhani:wght@300;400;600;700&amp;display=swap">
 </head>
-<body>
+<body class="on-splash">
 <canvas id="gc"></canvas>
 
 <!-- ══ SPLASH ══ -->
-<div id="splash" class="screen">
-  <div class="logo-float fa">
-    <div class="logo-text">COSMIC DEFENDER</div>
-    <div class="logo-sub">GALACTIC WARFARE · v3.0</div>
+<div id="splash" class="screen cc">
+  <div class="cc-bg" aria-hidden="true"><i class="cc-neb cc-neb1"></i><i class="cc-neb cc-neb2"></i><i class="cc-scan"></i></div>
+  <header class="cc-top fa">
+    <div class="cc-brand">
+      <div class="cc-mark" aria-hidden="true"><i></i></div>
+      <div class="cc-brand-t">
+        <h1 class="logo-text">COSMIC DEFENDER</h1>
+        <div class="logo-sub">GALACTIC WARFARE · v3.0</div>
+      </div>
+    </div>
+    <div class="cc-tagline">The last line between humanity and the void.</div>
+    <button class="sp-set" data-action="openSettings" aria-label="Settings"><span aria-hidden="true">⚙</span><span class="sp-t"> SETTINGS</span></button>
+  </header>
+  <div class="cc-grid">
+    <nav class="cc-nav fa d1" aria-label="Main menu">
+      <button class="cc-launch" data-action="quickLaunch"><span class="cc-l-t">▶ LAUNCH MISSION</span><span class="cc-l-s" id="cc-launch-ship">VIPER MK-IV</span></button>
+      <button class="cc-nb" data-action="goTo" data-arg="ship-select"><span class="cc-ni" aria-hidden="true">⬡</span><span class="cc-nt">HANGAR<small>Choose your ship</small></span></button>
+      <button class="cc-nb" data-action="goTo" data-arg="leaderboard"><span class="cc-ni" aria-hidden="true">▤</span><span class="cc-nt">RECORDS<small>Your best runs</small></span></button>
+      <button class="cc-nb" data-action="goTo" data-arg="achievements"><span class="cc-ni" aria-hidden="true">✦</span><span class="cc-nt">MEDALS<small id="cc-nav-med">0 / 12 earned</small></span></button>
+      <button class="cc-nb" data-action="goTo" data-arg="htp"><span class="cc-ni" aria-hidden="true">?</span><span class="cc-nt">HOW TO PLAY<small>Controls &amp; systems</small></span></button>
+    </nav>
+    <section class="cc-show fa d2" aria-label="Selected ship">
+      <div class="cc-show-v" id="cc-show-v"></div>
+      <div class="cc-cap">
+        <div class="cc-cap-k">READY FOR LAUNCH</div>
+        <div class="cc-sn" id="cc-sn">VIPER MK-IV</div>
+        <div class="cc-sc" id="cc-sc">INTERCEPTOR · TIER II</div>
+      </div>
+    </section>
+    <aside class="cc-side fa d3">
+      <section class="cc-card cc-pilot" aria-labelledby="cc-pilot-h">
+        <div class="cc-card-h" id="cc-pilot-h">PILOT PROFILE</div>
+        <div class="cc-rank">
+          <div class="cc-ins" id="cc-ins" aria-hidden="true"></div>
+          <div class="cc-rank-t"><div class="cc-rn" id="cc-rn">CADET</div><div class="cc-rx" id="cc-rx">50 kills to ENSIGN</div></div>
+        </div>
+        <div class="cc-bar" aria-hidden="true"><i id="cc-rbar"></i></div>
+        <div class="cc-stats">
+          <div class="cc-st"><span class="cc-sl">HIGH SCORE</span><b id="sp-hi">0</b></div>
+          <div class="cc-st"><span class="cc-sl">BEST WAVE</span><b id="cc-bw">0</b></div>
+          <div class="cc-st"><span class="cc-sl">KILLS</span><b id="cc-kl">0</b></div>
+          <div class="cc-st"><span class="cc-sl">MEDALS</span><b id="cc-md">0/12</b></div>
+        </div>
+        <div class="cc-prog">
+          <div class="cc-prog-t"><span id="cc-ships">SHIPS 3/7</span><span id="cc-next">NEXT: NOVA PRIME · WAVE 0/5</span></div>
+          <div class="cc-bar cc-bar-s" aria-hidden="true"><i id="cc-nbar"></i></div>
+        </div>
+      </section>
+      <section class="cc-card cc-daily" aria-labelledby="cc-daily-h">
+        <div class="cc-card-h" id="cc-daily-h">★ DAILY CHALLENGE <span class="cc-tag" id="cc-dstat">AVAILABLE</span></div>
+        <p class="cc-dd">One attempt per day, flying the <b>VIPER MK-IV</b> from wave 1.<span class="cc-dd-x"> No ship choice — pure piloting.</span></p>
+        <div class="cc-rw"><span class="cc-rw-h">REWARDS</span> Kills count toward rank &amp; ship unlocks · medals can be earned · run saved to Records</div>
+        <div class="cc-dfoot">
+          <span class="cc-dres" id="cc-dres">Resets in —</span>
+          <button class="daily-btn" id="daily-btn" data-action="startDaily">START DAILY</button>
+        </div>
+      </section>
+    </aside>
   </div>
-  <div class="splash-tag fa d1">The last line between humanity and the void.</div>
-  <div class="splash-grid fa d2">
-    <button class="btn" data-action="goTo" data-arg="ship-select" style="padding:.72rem 1rem">⚡ LAUNCH</button>
-    <button class="btn bsm" style="font-size:.62rem" data-action="goTo" data-arg="htp">📋 HOW TO PLAY</button>
-    <button class="btn bm" data-action="goTo" data-arg="leaderboard">🏆 SCORES</button>
-    <button class="btn bg" data-action="goTo" data-arg="achievements">🎖 MEDALS</button>
-  </div>
-  <div class="splash-hi fa d3">HIGH SCORE: <b id="sp-hi">0</b></div>
-  <div class="daily-btn fa d4" data-action="startDaily" id="daily-btn">★ DAILY CHALLENGE — CLAIM TODAY'S RECORD</div>
-  <button class="sp-set fa d4" data-action="openSettings" aria-label="Settings">⚙ SETTINGS</button>
 </div>
 
 <!-- ══ HOW TO PLAY ══ -->
