@@ -7,6 +7,7 @@ import { execSync, spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { runResponsive, summarise } from './responsive.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -30,6 +31,11 @@ const results = [];
 const record = (id, name, ok, detail = '', expectedDeviation = false) => {
   results.push({ id, name, status: ok ? 'PASS' : expectedDeviation ? 'DEVIATION' : 'FAIL', detail });
   console.log(`${ok ? 'PASS' : expectedDeviation ? 'DEV ' : 'FAIL'} ${id} ${name}${detail ? ' — ' + detail : ''}`);
+};
+// KNOWN: the check ran and found only defects already recorded in a baseline file.
+const recordRow = row => {
+  results.push(row);
+  console.log(`${row.status === 'KNOWN' ? 'KNWN' : row.status} ${row.id} ${row.name}${row.detail ? ' — ' + row.detail : ''}`);
 };
 
 let server = null;
@@ -364,6 +370,13 @@ try {
   }));
   record('T19', 'HUD does not rebuild DOM nodes every frame', churn.added < churn.frames, JSON.stringify(churn), MODE === 'legacy');
 
+  // T20 Responsive layout at 15 viewports, compared with tests/e2e/responsive-baseline.json
+  console.log('T20 responsive layout (15 viewports, about 3.5 minutes)');
+  const shotDir = path.join(OUT, 'responsive'); mkdirSync(shotDir, { recursive: true });
+  const resp = await runResponsive({ browser, url, shotDir, log: console.log });
+  writeFileSync(path.join(OUT, 'responsive.json'), JSON.stringify(resp, null, 2));
+  summarise(resp).forEach(recordRow);
+
   record('T00', 'No runtime errors during the suite', errors.length === 0, errors.slice(0, 5).join(' | '));
 } catch (e) {
   record('ERR', 'Suite aborted', false, e.stack);
@@ -372,6 +385,6 @@ try {
   await browser.close();
   if (server) server.kill();
   const fails = results.filter(r => r.status === 'FAIL').length;
-  console.log(`\n${MODE}: ${results.filter(r => r.status === 'PASS').length} pass, ${results.filter(r => r.status === 'DEVIATION').length} expected deviation, ${fails} fail`);
+  console.log(`\n${MODE}: ${results.filter(r => r.status === 'PASS').length} pass, ${results.filter(r => r.status === 'KNOWN').length} known baseline issues, ${results.filter(r => r.status === 'DEVIATION').length} expected deviation, ${fails} fail`);
   process.exit(fails ? 1 : 0);
 }
