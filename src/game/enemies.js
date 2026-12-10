@@ -1,6 +1,7 @@
 // Enemies and the boss: spawning, homing movement, firing and taking hits.
 import * as THREE from 'three';
 import { G } from '../core/state.js';
+import { clock } from '../core/clock.js';
 import { LS } from '../core/storage.js';
 import { ET } from '../data/enemies.js';
 import { playSFX } from '../audio/audio.js';
@@ -24,7 +25,7 @@ export function spawnEnemy(boss) {
 }
 
 export function updateEnemies(dt) {
-  const t = G.clock.getElapsedTime();
+  const t = clock.time;
   for (let i = G.enemies.length - 1; i >= 0; i--) {
     const e = G.enemies[i]; if (!e || !e.mesh) continue;
     if (G.ship) {

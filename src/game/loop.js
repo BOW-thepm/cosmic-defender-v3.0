@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { G, isLive } from '../core/state.js';
 import { $ } from '../core/utils.js';
+import { clock } from '../core/clock.js';
 import { updateHUD } from '../ui/hud.js';
 import { updateParticles } from '../render/fx.js';
 import { syncEntityLights } from '../render/entities.js';
@@ -12,8 +13,7 @@ import { updatePowerups } from './powerups.js';
 import { spawnLogic, checkWave } from './waves.js';
 import { updateCombo, checkAchs } from './scoring.js';
 
-let lastF = 0;
-export function resetFrameTiming() { lastF = 0; }
+export function resetFrameTiming() { clock.resetFrame(); }
 
 /** Frame hook for the render loop; returns true when it rendered the frame. */
 export function frame() {
@@ -23,9 +23,7 @@ export function frame() {
 }
 
 function gameLoop() {
-  const now = performance.now();
-  const dt = lastF === 0 ? 0 : Math.min((now - lastF) / 1000, .05);
-  lastF = now;
+  const dt = clock.tick(performance.now());
 
   moveShip(dt); updateBullets(dt); updateEnemies(dt);
   updateParticles(dt); updatePowerups(dt); spawnLogic(dt);
@@ -43,7 +41,7 @@ function gameLoop() {
   pulseShipGlow();
 
   // Throttled achievement check (once/sec)
-  const sec = Math.floor((Date.now() - G.startT) / 1000);
+  const sec = Math.floor(clock.time);
   if (sec !== G._achSec) { G._achSec = sec; checkAchs(); }
 
   updateHUD(); camLerp(dt);

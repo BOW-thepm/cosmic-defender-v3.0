@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview --port 4173 --strictPort",
-    "test": "node --test tests/unit/",
+    "test": "node --test \"tests/unit/**/*.test.js\"",
     "qa": "node tests/e2e/qa.mjs build",
     "qa:legacy": "node tests/e2e/qa.mjs legacy"
   },

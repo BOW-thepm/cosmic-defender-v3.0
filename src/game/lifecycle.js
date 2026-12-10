@@ -1,6 +1,7 @@
 // Run lifecycle: start, restart, quit, pause/resume, guide, game over, daily challenge.
 import { G, ui } from '../core/state.js';
 import { LS } from '../core/storage.js';
+import { clock } from '../core/clock.js';
 import { $, fmtN, fmtTime } from '../core/utils.js';
 import { SHIPS } from '../data/ships.js';
 import { initAudio, getAudioContext } from '../audio/audio.js';
@@ -25,8 +26,9 @@ export function startGame() {
   clearObjs();
   G.ammo = G.maxAmmo = 10; G.reloading = false; G.reloadT = 0;
   G.eLeft = 8; G.lastSpawn = 0; G.wTrans = false; G.bossSpawning = false;
-  G.rf = false; G.rfT = 0; G.lastShot = 0;
+  G.rf = false; G.rfT = 0; G.lastShot = -Infinity;
   G.fBonus = 1; G.spdBonus = 1; G.pierce = false; G.sRegen = 1.8;
+  clock.reset();
   G.startT = Date.now(); G.runAchs = []; G._flawless = true; G._achSec = -1;
   buildShip(ui.si);
   document.querySelectorAll('.screen').forEach(el => el.classList.add('off'));
@@ -47,6 +49,7 @@ function clearObjs() {
 
 export function quitGame() {
   G.running = false; G.paused = false; G.guideOpen = false; G.lvlUp = false; G.isDaily = false;
+  clock.reset();
   clearObjs();
   ['hud', 'chint', 'rf-ind'].forEach(id => { const el = $(id); if (el) el.style.display = 'none'; });
   ['pause-panel', 'guide-ov', 'lvlup', 'boss-warn'].forEach(id => { const el = $(id); if (el) el.classList.add('off'); });

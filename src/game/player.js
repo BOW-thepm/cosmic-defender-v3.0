@@ -1,5 +1,6 @@
 // Player ship: mesh lifecycle, movement, engine trail and damage intake.
 import { G } from '../core/state.js';
+import { clock } from '../core/clock.js';
 import { SHIPS } from '../data/ships.js';
 import { createShipMesh } from '../render/meshes/ships.js';
 import { trailPuff } from '../render/fx.js';
@@ -34,7 +35,7 @@ export function moveShip(dt) {
   // Bank on horizontal movement
   const bank = L ? .36 : R ? -.36 : 0;
   G.ship.rotation.z += (bank - G.ship.rotation.z) * dt * 7;
-  G.ship.rotation.x = -.28 + Math.sin(Date.now() * .0009) * .04;
+  G.ship.rotation.x = -.28 + Math.sin(clock.ms * .0009) * .04;
   G.ship.rotation.y = 0;
   if (Math.random() < .5) trail();
 }
@@ -46,7 +47,7 @@ function trail() {
 
 export function pulseShipGlow() {
   const l = G.ship && G.ship.userData.glow;
-  if (l) l.intensity = 2.2 + Math.sin(Date.now() * .0045) * .5;
+  if (l) l.intensity = 2.2 + Math.sin(clock.ms * .0045) * .5;
 }
 
 export function takeDmg(amt) {

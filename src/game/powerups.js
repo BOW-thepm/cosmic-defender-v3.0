@@ -1,5 +1,6 @@
 // Power-ups: drop, float, collect and apply.
 import { G } from '../core/state.js';
+import { clock } from '../core/clock.js';
 import { PUS } from '../data/powerups.js';
 import { playSFX } from '../audio/audio.js';
 import { makePowerup, release } from '../render/entities.js';
@@ -13,7 +14,7 @@ export function spawnPU(pos) {
 }
 
 export function updatePowerups(dt) {
-  const t = G.clock.getElapsedTime();
+  const t = clock.time;
   for (let i = G.powerups.length - 1; i >= 0; i--) {
     const p = G.powerups[i]; p.life -= dt;
     p.mesh.rotation.y += dt * 3.5; p.mesh.rotation.x += dt * 1.9;

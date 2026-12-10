@@ -1,5 +1,6 @@
 // Player weapon: cooldown, 10-round clip with reload, bullet flight and hits.
 import { G } from '../core/state.js';
+import { clock } from '../core/clock.js';
 import { SHIPS } from '../data/ships.js';
 import { playSFX } from '../audio/audio.js';
 import { makePlayerBullet, release } from '../render/entities.js';
@@ -16,9 +17,9 @@ export function tryShoot() {
   if (!G.running || G.paused || G.guideOpen || G.over || !G.ship || G.lvlUp) return;
   if (G.reloading) return;
   const cd = SHIPS[G.sel].fMs * G.fBonus * (G.rf ? .32 : 1);
-  if (Date.now() - G.lastShot < cd) return;
+  if (clock.ms - G.lastShot < cd) return;
   if (G.ammo <= 0) { if (!G.reloading) { G.reloading = true; G.reloadT = RELOAD_TIME; buildAmmo(); showToast('CLIP EMPTY — RELOADING'); } return; }
-  G.lastShot = Date.now(); G.energy = Math.max(0, G.energy - 4.5); G.ammo--; buildAmmo();
+  G.lastShot = clock.ms; G.energy = Math.max(0, G.energy - 4.5); G.ammo--; buildAmmo();
 
   const p = G.ship.position;
   (DUAL.includes(SHIPS[G.sel].id) ? [-.42, .42] : [0]).forEach(ox => {

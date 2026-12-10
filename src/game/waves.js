@@ -1,5 +1,6 @@
 // Wave flow: spawn quota, wave clear, level-up choice, boss waves, banners.
 import { G } from '../core/state.js';
+import { clock } from '../core/clock.js';
 import { $ } from '../core/utils.js';
 import { UPGRADES } from '../data/upgrades.js';
 import { playSFX } from '../audio/audio.js';
@@ -24,7 +25,7 @@ export function checkWave() {
     G.wTrans = true;
     const bon = G.wave * 60; G.score += bon;
     if (G._flawless) G.score += 200;
-    setTimeout(() => { if (G.running && !G.over) showLvlUp(bon); }, 1000);
+    clock.after(1, () => { if (G.running && !G.over) showLvlUp(bon); });
   }
 }
 
@@ -50,8 +51,8 @@ export function applyUpgrade(u) {
   if (boss) {
     G.bossSpawning = true;
     $('boss-warn').classList.remove('off');
-    setTimeout(() => $('boss-warn').classList.add('off'), 2500);
-    setTimeout(() => { G.bossSpawning = false; if (G.running && !G.over) spawnEnemy(true); }, 2900);
+    clock.after(2.5, () => $('boss-warn').classList.add('off'));
+    clock.after(2.9, () => { G.bossSpawning = false; if (G.running && !G.over) spawnEnemy(true); });
     playSFX('boss');
   }
   resetFrameTiming(); updateHUD(); buildAmmo();
