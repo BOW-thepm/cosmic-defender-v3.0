@@ -50,7 +50,7 @@ src/debug/qaHook.js   window.__CD__ hook used by the QA suite
 tests/unit/           node:test unit tests (npm test)
 tests/e2e/qa.mjs      Playwright QA suite (npm run qa / npm run qa:legacy)
 tests/e2e/responsive.mjs  T20 responsive-layout check at 15 viewports (no known-issue baseline)
-docs/                 Phase 0 checklist, test plan, QA report, Phase 1 stabilisation list
+docs/                 Phase 0 and Phase 1 checklists, test plan, QA reports, results and screenshots
 ```
 
 ### Architecture notes

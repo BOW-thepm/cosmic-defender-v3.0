@@ -125,3 +125,6 @@ replaced by `transform`.
 See `docs/PHASE1_STABILISATION.md`: the enemy-parking defect (a wave can become unwinnable when
 enemies settle on a stationary ship; reproduced in both builds), the T20 responsive defects above, and
 the other defects deferred from Phase 0.
+
+## Phase 1
+Phase 1 results are in `docs/PHASE1_QA_REPORT.md`. The known issues above are resolved there.

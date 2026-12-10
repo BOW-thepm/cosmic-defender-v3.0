@@ -44,7 +44,7 @@ export function safeRect(w = innerWidth, h = innerHeight) {
 // ship is horizontally in line with it, so the ship can still fly low between the
 // joystick and the fire buttons, and high between the HUD corners.
 const TOP_ZONES = '.hud-L, .hud-C, .hud-btns, .hud-R';
-const BOTTOM_ZONES = '.ammo-row, #chint, #tc-fire, #tc-spc, #tc-sec, #tc-stick';
+const BOTTOM_ZONES = '.ammo-row, #rf-ind, #chint, #tc-fire, #tc-spc, #tc-sec, #tc-stick';
 const GAP = 6;                     // px kept between the ship and a zone
 let zones = null;
 
