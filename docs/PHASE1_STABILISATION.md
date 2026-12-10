@@ -1,58 +1,80 @@
-# Phase 1 — Stabilisation Checklist
+# Phase 1 — Stabilisation and Responsive Redesign
 
-Status: **not started.** Phase 1 begins only after Phase 0 is approved.
-This list collects the known defects carried over unchanged from the original game.
-Phase 0 kept them on purpose so that it stayed functionally equivalent.
+Status: **implemented, awaiting review.** Phase 2 (QR phone controller) has not been started.
+Branch: `feature/cosmic-defender-upgrade`. `main` is unchanged.
 
-## S1 — Unwinnable waves: enemies parking on the player (priority: high)
+| Commit | Scope |
+|--------|-------|
+| `0e09c1c` | Gameplay: no unwinnable waves, deferred Phase 0 defects (S1, S3) |
+| `a35b6a7` | Camera: whole ship always on screen, portrait field of view (S2) |
+| `a05e6e9` | Mobile controls: joystick, hold-to-fire, EMP special, heavy-bolt secondary, settings (S4) |
+| `963ced2` | Responsive HUD, ship select and menu at short heights, contrast pass (S2, S3) |
+| `973789e` | T20 expects the corrected behaviour; known-issue baseline removed |
+| `0346692` | Last T20 findings (tag contrast, small-desktop HUD size) |
+| `0b9ef80` | Hidden LAUNCH button swallowed BOLT taps in portrait; T23 touch-control checks |
 
-**Observed.** If the ship stays still, enemies close in and settle on or next to it. They stop
-advancing, never pass the despawn line (`z > 10`) and are never destroyed, so the wave-clear
-condition (`eLeft <= 0 && enemies.length === 0`) is never met and the wave never ends.
-Reproduced identically in the original single-file game (commit `f5b30f2`) and in the Phase 0 build.
+## S1 — Unwinnable waves: enemies parking on the player
 
-**Cause** (`src/game/enemies.js`, `updateEnemies`). Each enemy homes toward the ship at
-`spd × 0.58` and drifts forward at `spd × 0.42`. Once an enemy reaches the ship's depth, the homing
-pull back toward the ship is stronger than the forward drift, so the enemy settles at an
-equilibrium point on the ship. Nothing else removes it: body contact does no damage and there is
-no time limit.
+**Cause.** Each enemy homed toward the ship more strongly than it drifted forward, so once it reached
+the ship's depth it settled on the ship. Body contact did nothing and nothing removed it.
 
-**Acceptance criteria**
-- [ ] No enemy can stay stationary indefinitely. Every non-boss enemy either reaches the player and
-      resolves (collides, deals damage and is destroyed) or passes the despawn line within a bounded time.
-- [ ] Enemies cannot overlap the player's ship and remain there. An enemy whose body overlaps the ship
-      resolves the contact (damage and removal, or pass-through) on that frame.
-- [ ] A wave always ends with a stationary or idle player: with no input at all, every wave reaches its
-      clear condition (or game over) within a fixed upper bound.
-- [ ] The boss is exempt from forced despawn but must not park on the ship either.
-- [ ] Automated regression test: start a wave, give no input for at least 60 s of game time, and assert
-      that the wave clears or the run ends. Run it at waves 1, 4 (fast enemies) and 5 (boss).
-- [ ] Same result in single-player and in the 2-player slot layout (homing must pick a valid target
-      when a player is absent or dead).
+**Fix** (`src/game/enemies.js`). Regular enemies home only while they are more than 2 units in front
+of the ship, then fly straight on. Body contact (radius 1.35) deals `15 + 2 × wave` damage and destroys
+the enemy. An enemy alive for more than 30 s speeds up ×3 so it passes the despawn line. The boss homes
+sideways only and holds at z = −18, well in front of the ship.
 
-## S2 — Responsive layout (tracked by QA check T20)
+- [x] No enemy can stay stationary indefinitely (homing cut-off, 30 s straggler speed-up). — T21
+- [x] An enemy overlapping the ship resolves the contact on that frame (damage + removal). — T22e
+- [x] With no input at all, waves clear: wave 1 in 36 s, wave 4 in 49 s of game time. — T21
+- [x] The boss does not park on the ship: it holds at z −18, never closer than 10 units. — T21
+- [x] Automated regression test with no input at waves 1, 4 and the boss wave (T21, fast-forwarded game time).
+- [ ] 2-player slot layout — not applicable yet: the game has one player and homing targets that
+      ship. Target selection for two ships belongs to the co-op / phone-controller work (Phase 2).
 
-The known defects are recorded per viewport in `tests/e2e/responsive-baseline.json`. Remove each
-entry from the baseline once it is fixed. T20 then guards against it coming back.
+## S2 — Responsive layout (QA check T20, 15 viewports)
 
-- [ ] HUD overlap: the top-right stats panel overlaps the corner buttons, kill feed and medal pop-up;
-      top-centre panel overlaps toasts; ammo counter overlaps the control hint; in portrait also
-      left × centre and centre × corner buttons (`hud.overlap:*`)
-- [ ] HUD text smaller than 9 px (`hud.textBelow9px`); HUD covers more than 10 % of phone screens
-      (`hud.coverageOver10pct`)
-- [ ] Portrait and narrow viewports: camera shows only part of the ship's legal range
-      (`ship.legalRangeWiderThanView`); the steering vector from the launch tap/click carries the ship
-      off-screen (`ship.leavesViewAfterLaunchTap`)
-- [ ] No on-screen touch movement and fire controls on phones (`touch.noOnScreenControls`)
-- [ ] Ship select: list and detail need scrolling at short heights, stats below the fold in phone
-      landscape, BACK button box overlaps the header title (`shipselect.*`)
-- [ ] Main menu overflows in phone landscape (`menu.*`)
+The Phase 0 known-issue baseline (174 defects) is deleted. T20 now **fails on any defect**.
+
+- [x] HUD overlaps removed. Corner buttons, counters, radar and kill feed share one right-hand column;
+      the medal pop-up moved left; toast, rapid-fire bar and ammo row no longer cover the score or the
+      control hint. — T20c
+- [x] HUD text ≥ 9 px; HUD ≤ 10 % of desktop screens, ≤ 16 % of phone screens. — T20c
+- [x] Ship always fully on screen: portrait widens the field of view (up to 100°), and the ship is
+      clamped to the measured screen area clear of the HUD and the touch controls. Driven into all four
+      corners at every viewport, it stays visible and clear of them. — T20e, T23b
+- [x] A tap on LAUNCH no longer steers the ship on phones. — T20e, T23a
+- [x] On-screen touch controls on phones, each at least 44 px and reachable by a tap. — T20d, T23
+- [x] Ship select fits without scrolling down to 500 px high windows and in phone landscape (compact
+      list, two-column detail); BACK no longer overlaps the title; LAUNCH no longer under the music
+      button; locked ships stay readable. — T20b
+- [x] Main menu fits in phone landscape. — T20a
 
 ## S3 — Other defects deferred from Phase 0
 
-- [ ] UNTOUCHABLE medal awarded at the start of a run
-- [ ] Opening the guide during pause can soft-lock the game
-- [ ] Nova bomb deletes bosses outright
-- [ ] PIERCING upgrade can hit the same enemy twice
-- [ ] Kills are lost when quitting a run
-- [ ] Text contrast and bloom
+- [x] UNTOUCHABLE medal awarded at the start of a run → now needs one wave cleared without damage. — T22a
+- [x] Guide opened from the pause menu soft-locked the game → returns to the pause menu. — T22b
+- [x] Nova bomb deleted bosses → clears regular enemies (with kills and score) and deals 8 damage to the boss. — T22c
+- [x] PIERCING could hit the same enemy twice → each bolt remembers what it hit. — T22d
+- [x] Kills were lost when quitting a run → lifetime kills and best wave are saved on quit and restart. — T22f
+- [x] Run kept going in a background tab → pauses when the page is hidden. — T22g
+- [x] Text contrast → all menu, ship-select and HUD text meets WCAG AA (4.5:1, 3:1 for large text),
+      measured by T20 at every viewport. Colours stay in the original blue-grey/neon palette.
+- [ ] Bloom — not changed. The glow comes from CSS drop-shadows and Three.js materials; there is no
+      bloom post-processing pass, and adding one would be a visual change, not a stabilisation fix.
+
+## S4 — Mobile controls (new requirement)
+
+| # | Requirement | Implementation | Verified |
+|---|-------------|----------------|----------|
+| 1 | Virtual joystick, left side | Floating stick: appears where the left thumb lands, 56 px radius, 12 % dead zone, response curve | T23b |
+| 2 | Large hold-to-fire button, right | 96 px FIRE button; works while the other thumb steers (multi-touch) | T23c |
+| 3 | Special ability button | **EMP burst**: charges from kills (+10, boss +40, +0.5/s); damages enemies within 22 units, clears enemy bullets | T23d |
+| 4 | Secondary weapon button | **Heavy bolt**: 30 energy, 0.6 s cooldown, 3× damage, pierces (Energy previously had no use) | T23d |
+| 5 | Adjustable sensitivity | Settings slider 0.5×–2×, applies to joystick and drag | unit tests |
+| 6 | Ship cannot disappear | Screen-space clamp of the whole ship against the measured HUD and controls | T20e, T23b |
+| 7 | Landscape-first mobile HUD | Compact HUD, one 46 px pause button (guide, settings, music, quit in the pause menu) | T20c, T20d |
+| 8 | Drag-to-steer kept as an option | Settings → Controls → Drag to steer (relative finger movement on the left half) | T23e |
+
+Also: keyboard E/Shift = EMP, Q = bolt; right mouse button = bolt; gamepad Y = EMP, X/LB = bolt; the
+remote packet gained a SECONDARY bit for Phase 2. Settings (touch controls Auto/On/Off, joystick or
+drag, sensitivity) are stored in `cd_v3.settings`; no existing progress field is changed.

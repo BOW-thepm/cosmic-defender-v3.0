@@ -1,4 +1,4 @@
-# Phase 0 — Baseline Test Plan
+# Test Plan (Phase 0 baseline, extended in Phase 1)
 
 The same automated suite (`tests/e2e/qa.mjs`) runs against:
 1. **Legacy** — the original single-file `index.html` from commit `f5b30f2`, with the cdnjs
@@ -34,30 +34,28 @@ rates are low; checks are logical, not timing-exact.
 | T17 | Memory | Geometry count and shader-program count after 20 s of continuous fire |
 | T19 | HUD DOM | HUD nodes are not rebuilt every frame (legacy: expected deviation) |
 | T18 | Audio | AudioContext created on launch; music toggle works without errors |
-| T20a–e | Responsive layout | 15 viewports (5 desktop, 4 short desktop, 3 phone portrait, 3 phone landscape; phones with touch emulation). Main menu: content overflow, LAUNCH visible, buttons inside the viewport. Ship select: LAUNCH visible, list/detail scroll, stats below the fold, BACK × title overlap. Gameplay after a real LAUNCH tap/click: ship on screen at spawn, legal movement range inside the camera view, ship still on screen once it has come to rest after the launch input, HUD overlap/off-screen/smallest text/coverage in a busy state, on-screen touch controls on phones. No page errors. Compared with `tests/e2e/responsive-baseline.json` |
+| T20a–f | Responsive layout | 15 viewports (5 desktop, 4 short desktop, 3 phone portrait, 3 phone landscape; phones with touch emulation). **a** main menu: no overflow, LAUNCH and buttons on screen, text contrast. **b** ship select: LAUNCH visible, list and detail need no scrolling, stats above the fold, BACK clear of the title, text contrast. **c** HUD in a busy state: no overlaps or off-screen panels, text ≥ 9 px, coverage ≤ 10 % (phones ≤ 16 %), text contrast, HUD buttons ≥ 44 px on phones. **d** touch controls on phones: joystick, FIRE, EMP, BOLT present, ≥ 44 px, on screen, clear of the HUD and of each other, and a tap on each reaches it; none shown on desktop. **e** ship: on screen at spawn, a launch tap does not move it (phones), and when driven into each corner the whole ship stays on screen and clear of the HUD and touch controls. **f** no page errors |
+| T21 | Gameplay (build) | No input: waves 1 and 4 clear; the boss holds at z −18 and never comes within 10 units (fast-forwarded game time) |
+| T22a–g | Deferred defects (build) | UNTOUCHABLE timing, guide from pause, Nova vs boss, piercing once per enemy, enemy contact, kills kept on quit, auto-pause when hidden |
+| T23a–e | Touch controls (build) | Real multi-touch at 844×390 and 390×844: launch tap does not steer; joystick moves the ship and it stays on screen at the edge; FIRE held with a second finger while steering; EMP and BOLT buttons; drag-to-steer mode, settings saved in `cd_v3` with progress intact |
 
 Unit tests (`npm test`, Node's built-in runner, no extra dependencies) cover storage
-compatibility, GameClock, the object pool, InputManager merging and the remote packet decoder.
+compatibility, GameClock, the object pool, InputManager merging, the remote packet decoder, the
+joystick maths, settings sanitising and the ship's screen-zone bounds.
 
 ## Status values
 - **PASS** — check succeeded.
-- **DEVIATION** — a known legacy defect that Phase 0 is meant to fix (only allowed on the legacy run).
-- **KNOWN** — the check ran and found only defects already listed in a baseline file (T20:
-  `tests/e2e/responsive-baseline.json`). Known issues are reported but do not fail the suite.
-- **FAIL** — regression; must be zero on the new build.
+- **DEVIATION** — a defect of the original game that a later phase fixed (only allowed on the legacy run:
+  T03b, T13b, T13c, T17, T19 from Phase 0; T20a–e, T21, T22, T23 from Phase 1).
+- **FAIL** — must be zero on the new build.
 
-## T20 baseline
+## T20 rules
 T20 turns each layout measurement into a defect key per viewport (for example
-`hud.overlap:hudR×hudBtns`, `ship.leavesViewAfterLaunchTap`). The keys present at Phase 0 sign-off
-are stored in `tests/e2e/responsive-baseline.json`. A run:
-- reports a key in the baseline as **KNOWN**;
-- **fails** on any key that is not in the baseline (a regression) and on any page error;
-- reports a baseline key that no longer appears as *resolved*, so the baseline can be tightened.
-
-The baseline was recorded from the Phase 0 build, and the original game (legacy) produces exactly the
-same keys. Regenerate it only after an intended layout fix: `npm run qa:responsive:baseline`.
-Measurements depend on fonts: the suite blocks Google Fonts and uses the system fallback, the same in
-every run, so the baseline is valid for this harness, not as absolute pixel values for real devices.
+`hud.overlap:hudR×hudBtns`, `ship.underHudAtCorner:topRight×hudR`). At Phase 0 the existing defects were
+kept in a known-issue baseline; Phase 1 fixed them and removed the baseline, so **any defect fails**.
+Measurements depend on fonts: the suite blocks Google Fonts and uses the system fallback in every run.
+Contrast is computed from the computed text colour, the element's opacity and its ancestors'
+backgrounds over the game's near-black backdrop, after screen fade-in animations have finished.
 
 Baseline (legacy) results: `docs/qa/baseline-legacy.json`: 18 PASS, 5 DEVIATION (T03b, T13b, T13c, T17, T19), 0 FAIL.
 Phase 0 results: `docs/qa/phase0-build.json`: 23 PASS, 0 FAIL. See `docs/QA_REPORT.md`.
