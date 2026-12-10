@@ -37,7 +37,7 @@ const RULES = {
   minHudFontPx: 9,           // smallest readable HUD text
   maxHudCoveragePct: 10,     // share of the screen covered by HUD panels
   overlapTolerancePx: 2,     // ignore touching edges
-  driftSeconds: 8,           // how long to watch the ship after the launch input
+  settleTimeoutSeconds: 25,  // max wait for the ship to come to rest after the launch input
 };
 
 // The ship's legal movement range, from src/game/player.js (x ±12, y −5..6.5).
@@ -135,9 +135,17 @@ async function measureViewport(browser, url, [name, width, height, phone], shotD
     const corners = [[b.xMin, b.yMin], [b.xMin, b.yMax], [b.xMax, b.yMin], [b.xMax, b.yMax]].filter(([x, y]) => !onScreen(x, y)).length;
     return { visibleX: [lo, hi], cornersOffScreen: corners };
   }, SHIP_BOUNDS);
-  await page.waitForTimeout(RULES.driftSeconds * 1000);
-  const afterDrift = await shipNow();
-  m.ship = { atSpawn, afterDrift, driftSeconds: RULES.driftSeconds, legalX: [SHIP_BOUNDS.xMin, SHIP_BOUNDS.xMax], ...range };
+  // The launch tap/click leaves a steering target behind. Wait until the ship has come to rest
+  // (not a fixed time, so a slow machine gives the same answer), then check where it ended up.
+  const t0 = Date.now(); let afterDrift = await shipNow(), still = 0;
+  while (still < 3 && Date.now() - t0 < RULES.settleTimeoutSeconds * 1000) {
+    await page.waitForTimeout(500);
+    const p = await shipNow();
+    still = Math.hypot(p.world[0] - afterDrift.world[0], p.world[1] - afterDrift.world[1]) < 0.02 ? still + 1 : 0;
+    afterDrift = p;
+  }
+  afterDrift.settled = still >= 3; afterDrift.secondsToRest = +((Date.now() - t0) / 1000).toFixed(1);
+  m.ship = { atSpawn, afterDrift, legalX: [SHIP_BOUNDS.xMin, SHIP_BOUNDS.xMax], ...range };
   await shot('3-gameplay');
 
   // ── Gameplay HUD in a busy state: enemies, two power-up timers, kill feed, medal pop-up ──
@@ -202,6 +210,7 @@ export function defectsOf(m) {
   if (!sh.atSpawn || !sh.atSpawn.onScreen) d.push('ship.notVisibleAtSpawn');
   if (sh.visibleX[0] !== sh.legalX[0] || sh.visibleX[1] !== sh.legalX[1]) d.push('ship.legalRangeWiderThanView');
   if (!sh.afterDrift || !sh.afterDrift.onScreen) d.push('ship.leavesViewAfterLaunchTap');
+  if (sh.afterDrift && !sh.afterDrift.settled) d.push('ship.neverComesToRest');
 
   const h = m.hud;
   for (const o of h.overlaps) d.push(`hud.overlap:${o.pair}`);

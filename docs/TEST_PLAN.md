@@ -34,7 +34,7 @@ rates are low; checks are logical, not timing-exact.
 | T17 | Memory | Geometry count and shader-program count after 20 s of continuous fire |
 | T19 | HUD DOM | HUD nodes are not rebuilt every frame (legacy: expected deviation) |
 | T18 | Audio | AudioContext created on launch; music toggle works without errors |
-| T20a–e | Responsive layout | 15 viewports (5 desktop, 4 short desktop, 3 phone portrait, 3 phone landscape; phones with touch emulation). Main menu: content overflow, LAUNCH visible, buttons inside the viewport. Ship select: LAUNCH visible, list/detail scroll, stats below the fold, BACK × title overlap. Gameplay after a real LAUNCH tap/click: ship on screen at spawn, legal movement range inside the camera view, ship still on screen after 8 s, HUD overlap/off-screen/smallest text/coverage in a busy state, on-screen touch controls on phones. No page errors. Compared with `tests/e2e/responsive-baseline.json` |
+| T20a–e | Responsive layout | 15 viewports (5 desktop, 4 short desktop, 3 phone portrait, 3 phone landscape; phones with touch emulation). Main menu: content overflow, LAUNCH visible, buttons inside the viewport. Ship select: LAUNCH visible, list/detail scroll, stats below the fold, BACK × title overlap. Gameplay after a real LAUNCH tap/click: ship on screen at spawn, legal movement range inside the camera view, ship still on screen once it has come to rest after the launch input, HUD overlap/off-screen/smallest text/coverage in a busy state, on-screen touch controls on phones. No page errors. Compared with `tests/e2e/responsive-baseline.json` |
 
 Unit tests (`npm test`, Node's built-in runner, no extra dependencies) cover storage
 compatibility, GameClock, the object pool, InputManager merging and the remote packet decoder.
