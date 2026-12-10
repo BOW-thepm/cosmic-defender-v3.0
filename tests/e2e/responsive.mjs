@@ -250,7 +250,9 @@ async function measureViewport(browser, url, [name, width, height, phone], shotD
       for (let j = i + 1; j < keys.length; j++) if (hit(boxes[keys[i]], boxes[keys[j]])) overlaps.push(`${keys[i]}×${keys[j]}`);
       for (const [h, b] of Object.entries(hud)) if (hit(boxes[keys[i]], b)) overlaps.push(`${keys[i]}×${h}`);
     }
-    return { boxes, overlaps, offscreen: keys.filter(k => { const b = boxes[k]; return b[0] < 0 || b[1] < 0 || b[2] > innerWidth || b[3] > innerHeight; }) };
+    // A tap on the centre of each button must reach the touch layer, not something on top of it.
+    const blocked = keys.filter(k => k !== 'stick').filter(k => { const b = boxes[k], e = document.elementFromPoint((b[0] + b[2]) / 2, (b[1] + b[3]) / 2); return !e || !e.closest('#touch-ui'); });
+    return { boxes, overlaps, blocked, offscreen: keys.filter(k => { const b = boxes[k]; return b[0] < 0 || b[1] < 0 || b[2] > innerWidth || b[3] > innerHeight; }) };
   }, { touch: TOUCH_SELECTORS, sel: HUD_SELECTORS, panels: [...HUD_PANELS, 'rapidBar', 'toast', 'musicBtn'], tol: RULES.overlapTolerancePx });
   await shot('4-hud');
 
@@ -308,6 +310,7 @@ export function defectsOf(m) {
     }
     for (const o of t.overlaps) d.push(`touch.overlap:${o}`);
     for (const k of t.offscreen) d.push(`touch.offscreen:${k}`);
+    for (const k of t.blocked || []) d.push(`touch.blockedByOtherElement:${k}`);
   } else if (m.touch && Object.keys(m.touch.boxes).length) d.push('touch.controlsShownOnDesktop');
   return d.sort();
 }

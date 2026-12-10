@@ -8,6 +8,7 @@ import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { runResponsive, summarise } from './responsive.mjs';
+import { runTouchControls } from './touchControls.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -486,6 +487,10 @@ try {
     });
     record('T22g', 'Run pauses when the page is hidden', t22g.paused, JSON.stringify(t22g));
   }
+
+  // T23 Touch controls with real multi-touch input (build only: the original game has none)
+  if (MODE === 'legacy') record('T23', 'Touch controls: joystick, hold-to-fire, EMP, bolt, drag mode', false, 'Phase 1 feature; the original game has no touch controls', true);
+  else (await runTouchControls({ browser, url, threeJs: THREE_JS, log: console.log })).forEach(recordRow);
 
   // T20 Responsive layout at 15 viewports: every layout rule must hold
   if (process.env.QA_SKIP_RESPONSIVE) console.log('T20 skipped (QA_SKIP_RESPONSIVE set)');

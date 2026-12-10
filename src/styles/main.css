@@ -549,3 +549,6 @@ body.touch-ui #ach-pop{top:calc(var(--st) + 4.6rem);}
 }
 /* Small desktop windows: slimmer bars and radar keep the HUD under 10% of the screen. */
 @media (max-width:900px){ body:not(.touch-ui) .bw{width:112px;} body:not(.touch-ui) .mmap{width:74px;height:54px;} .hr-stats{gap:.5rem;} .abil-bar{width:28px;} .abil-row{gap:.35rem;} }
+/* A hidden screen never takes input, whatever its children's own pointer-events say
+   (the ship-select LAUNCH button used to catch taps on the BOLT button mid-game). */
+.screen.off, .screen.off *{pointer-events:none !important;}

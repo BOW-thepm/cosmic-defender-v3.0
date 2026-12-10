@@ -196,7 +196,7 @@ function renderDetail(idx){
   const lb=document.getElementById('launch-btn');
   if(lm) lm.style.display=locked?'flex':'none';
   if(lt&&locked) lt.innerHTML=`Requires <b style="color:var(--o)">${lockLabel(s)}</b> to access this vessel`;
-  if(lb){ lb.dataset.locked=locked?'true':'false'; lb.style.opacity=locked?'.3':'1'; lb.style.pointerEvents=locked?'none':'all'; }
+  if(lb){ lb.dataset.locked=locked?'true':'false'; lb.style.opacity=locked?'.3':'1'; lb.style.pointerEvents=locked?'none':''; }
 
   showPreview(idx);
 }
