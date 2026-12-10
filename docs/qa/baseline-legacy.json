@@ -1,6 +1,6 @@
 {
   "mode": "legacy",
-  "date": "2026-12-10T00:49:48.358Z",
+  "date": "2026-12-10T02:09:51.869Z",
   "results": [
     {
       "id": "T01",
@@ -84,7 +84,7 @@
       "id": "T13a",
       "name": "Pause freezes simulation, resume continues",
       "status": "PASS",
-      "detail": "{\"panel\":true,\"p0\":-48.88985943808956,\"p1\":-48.88985943808956,\"p2\":-45.40268880957232}"
+      "detail": "{\"panel\":true,\"p0\":-48.988578929813144,\"p1\":-48.988578929813144,\"p2\":-45.49497680892583}"
     },
     {
       "id": "T13b",
@@ -108,7 +108,7 @@
       "id": "T15",
       "name": "Input: keyboard, mouse hold, touch tap, gamepad",
       "status": "PASS",
-      "detail": "kbd dx=9.84 mouseShots=4 touchShots=1 pad=n/a (legacy has no gamepad support)"
+      "detail": "kbd dx=9.52 mouseShots=4 touchShots=1 pad=n/a (legacy has no gamepad support)"
     },
     {
       "id": "T18",
@@ -126,13 +126,43 @@
       "id": "T17",
       "name": "Memory: no geometry growth during 20 s of fire",
       "status": "DEVIATION",
-      "detail": "{\"m5\":{\"geo\":2244,\"tex\":0,\"programs\":26,\"live\":29,\"heapMB\":13.6},\"m20\":{\"geo\":2986,\"tex\":0,\"programs\":50,\"live\":31,\"heapMB\":13.6},\"geoGrowth\":742,\"fpsSwiftShader\":47.7}"
+      "detail": "{\"m5\":{\"geo\":1739,\"tex\":0,\"programs\":26,\"live\":26,\"heapMB\":12.8},\"m20\":{\"geo\":2509,\"tex\":0,\"programs\":46,\"live\":34,\"heapMB\":12.8},\"geoGrowth\":770,\"fpsSwiftShader\":36}"
     },
     {
       "id": "T19",
       "name": "HUD does not rebuild DOM nodes every frame",
       "status": "DEVIATION",
-      "detail": "{\"added\":610,\"removed\":609,\"frames\":105}"
+      "detail": "{\"added\":622,\"removed\":621,\"frames\":107}"
+    },
+    {
+      "id": "T20a",
+      "name": "Responsive: main menu",
+      "status": "KNOWN",
+      "detail": "15 viewports, 4 known baseline issues in 3 viewports, 0 new"
+    },
+    {
+      "id": "T20b",
+      "name": "Responsive: ship selection",
+      "status": "KNOWN",
+      "detail": "15 viewports, 32 known baseline issues in 15 viewports, 0 new"
+    },
+    {
+      "id": "T20c",
+      "name": "Responsive: gameplay HUD, overlap and touch controls",
+      "status": "KNOWN",
+      "detail": "15 viewports, 126 known baseline issues in 15 viewports, 0 new"
+    },
+    {
+      "id": "T20d",
+      "name": "Responsive: ship visibility",
+      "status": "KNOWN",
+      "detail": "15 viewports, 12 known baseline issues in 7 viewports, 0 new"
+    },
+    {
+      "id": "T20e",
+      "name": "Responsive: no page errors at any viewport",
+      "status": "PASS",
+      "detail": "15 viewports"
     },
     {
       "id": "T00",
