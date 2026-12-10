@@ -1,0 +1,14 @@
+{
+  "name": "cosmic-defender-relay",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pairing and signalling relay for the Cosmic Defender phone controller (Cloudflare Worker + Durable Objects)",
+  "scripts": {
+    "dev": "wrangler dev --local --port 8787",
+    "test": "node --test \"test/**/*.test.js\""
+  },
+  "devDependencies": {
+    "wrangler": "^4.173.1"
+  }
+}

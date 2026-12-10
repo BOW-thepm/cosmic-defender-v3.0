@@ -1,41 +1,63 @@
-// Remote controller source (phone controller, Phase 2).
+// Remote controller source (the paired phone, Phase 2.1).
 //
-// Transport-agnostic: whatever delivers packets (WebSocket relay, WebRTC data
-// channel) calls `receive(packet)`. Out-of-order or duplicate packets are
-// dropped by sequence number, and if the link goes quiet for `staleMs` the
-// controls return to neutral so the ship never keeps flying or firing on its own.
+// Transport-agnostic: the link (WebRTC data channel, or the authenticated relay
+// fallback) calls `receive(packet)` for packets that arrived on the *current* link only.
+// Rules (docs/PHASE2_1_PLAN.md §6):
+//  - a packet is applied only if its seq is greater than the last applied one on this link;
+//  - `beginLink()` starts a new link: the sequence restarts and the buttons are ignored
+//    until the phone has sent one packet with no buttons held, so a reconnect can never
+//    resume a held FIRE (or repeat EMP/BOLT/pause);
+//  - if no packet arrives for `staleMs`, the controls return to neutral, so the ship
+//    never keeps flying or firing on its own;
+//  - `endLink()` (disconnect, unpair, lease lost) releases everything at once.
 import { decodeInput, isNewer, BTN, BTN_MASK } from '../remoteProtocol.js';
+
+const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 export class RemoteSource {
   constructor({ staleMs = 500, name = 'remote' } = {}) {
     this.name = name;
     this.staleMs = staleMs;
+    this.active = false;
+    this.stats = { applied: 0, dropped: 0 };
     this.reset();
   }
 
   reset() {
-    this.lastSeq = null;
+    this.lastSeq = 0;
     this.lastAt = -Infinity;
     this.state = { x: 0, y: 0, buttons: 0 };
     this.prevButtons = 0;
+    this.awaitNeutral = true;
   }
 
-  /** Accepts an encoded packet (ArrayBuffer / typed array) or a decoded object. Returns true if applied. */
-  receive(packet, nowMs = (typeof performance !== 'undefined' ? performance.now() : Date.now())) {
-    const p = packet && typeof packet.seq === 'number' && 'buttons' in packet ? packet : decodeInput(packet);
-    if (!p || !isNewer(p.seq, this.lastSeq)) return false;
+  /** A new link to the controlling phone is up: restart the sequence, wait for released buttons. */
+  beginLink() { this.reset(); this.active = true; }
+
+  /** The link ended (or the phone lost control): neutral at once, ignore everything until the next link. */
+  endLink() { this.release(); this.reset(); this.active = false; }
+
+  /** Accepts an encoded packet (ArrayBuffer / typed array). Returns true if applied. */
+  receive(packet, nowMs = now()) {
+    const p = decodeInput(packet);
+    if (!this.active || !p || !isNewer(p.seq, this.lastSeq)) { this.stats.dropped++; return false; }
     this.lastSeq = p.seq;
     this.lastAt = nowMs;
-    this.state.x = Math.max(-1, Math.min(1, +p.x || 0));
-    this.state.y = Math.max(-1, Math.min(1, +p.y || 0));
-    this.state.buttons = p.buttons & BTN_MASK;
+    if (this.awaitNeutral && p.buttons === 0) this.awaitNeutral = false;
+    this.state.x = Math.max(-1, Math.min(1, p.x));
+    this.state.y = Math.max(-1, Math.min(1, p.y));
+    this.state.buttons = this.awaitNeutral ? 0 : p.buttons & BTN_MASK;
+    this.stats.applied++;
     return true;
   }
 
-  get connected() { return this.lastSeq !== null; }
+  get connected() { return this.active && this.lastSeq > 0; }
+
+  /** Milliseconds since the last applied packet (Infinity if none on this link). */
+  quietFor(nowMs = now()) { return nowMs - this.lastAt; }
 
   contribute(p, nowMs) {
-    const live = nowMs - this.lastAt <= this.staleMs;
+    const live = this.active && nowMs - this.lastAt <= this.staleMs;
     const b = live ? this.state.buttons : 0;
     if (live) { p.moveX += this.state.x; p.moveY += this.state.y; }
     const fire = (b & BTN.FIRE) !== 0;

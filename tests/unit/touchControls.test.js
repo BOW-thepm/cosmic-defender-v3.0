@@ -64,7 +64,8 @@ test('remote packets carry special and secondary buttons', () => {
   const pkt = decodeInput(encodeInput({ seq: 3, buttons: BTN.ABILITY | BTN.SECONDARY }));
   assert.equal(pkt.buttons, BTN.ABILITY | BTN.SECONDARY);
   const im = new InputManager(); const r = im.add(new RemoteSource());
-  r.receive(pkt, 0); im.update(1);
+  r.beginLink(); r.receive(encodeInput({ seq: 1 }), 0);
+  r.receive(encodeInput({ seq: 2, buttons: pkt.buttons }), 0); im.update(1);
   assert.equal(im.consume(0, 'special'), 1);
   assert.equal(im.consume(0, 'secondary'), 1);
 });

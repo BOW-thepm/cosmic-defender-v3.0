@@ -1,6 +1,6 @@
 # Phase 2.1 execution plan: QR pairing and phone-as-controller
 
-**Status: plan for review.** Nothing in this document has been implemented, and no infrastructure or account has been created. It builds on the approved architecture (`PHASE2_ARCHITECTURE.md` revision 2: §4 ownership, §5 communication, §5.3 pairing, §8 relay, §12 standalone) and refines it where implementation detail was needed. Every change from the architecture is marked **(refined)**.
+**Status: revision 2, approved with clarifications (P1–P7).** Revision 2 adds the three details requested at review: the full input protocol (§6.4–6.5), the recalculated relay costs with an efficient fallback (§10), and strengthened pairing (§4–5). Steps 2.1a–2.1e are being implemented and tested locally; no Cloudflare or other infrastructure has been created, and none will be until you authorise it. It builds on the approved architecture (`PHASE2_ARCHITECTURE.md` revision 2) and refines it where implementation detail was needed; changes are marked **(refined)** or **(revision 2)**.
 
 ## 1. Scope
 
@@ -19,213 +19,314 @@
 - cloud-authoritative simulation;
 - result sharing between devices.
 
-The epoch field exists in the protocol but stays fixed at 1. Handoff (2.2) is what will increment it.
+The epoch exists in the link protocol but stays fixed at 1 (§6.4). Handoff (2.2) is what will increment it.
 
 **Unchanged:**
 - gameplay balance, speeds and the fixed 60 Hz simulation;
 - the Phase 1 menu layout (pairing lives in the existing Settings panel);
 - standalone and offline play.
 
-## 2. Decisions needed from you before infrastructure
+## 2. Decisions (approved)
 
-Everything up to the final deployment step can be built and tested **locally, with no account and no cost** (§11.1). These decisions are only needed before deployment:
-
-| # | Decision | Recommendation |
+| # | Decision | Approved |
 |---|---|---|
-| P1 | Cloudflare account for the relay: who creates it, and which plan. | You create a free account. Start on the **Workers Free plan ($0)**, which now includes SQLite-backed Durable Objects. Move to **Workers Paid ($5/month)** before a public launch, or earlier if the free daily limits are reached (§10). |
-| P2 | TURN service: create a Cloudflare Realtime TURN key. | Yes. The first 1,000 GB a month is free; there is no charge unless that is exceeded. Cloudflare may ask for a payment method when the key is created; I'll confirm that with you at that step. |
-| P3 | Relay address. | The free `*.workers.dev` address to start (`cosmic-relay.<your-subdomain>.workers.dev`). A custom domain is optional and can come later. |
-| P4 | QR code generator. | Add the small MIT-licensed `qrcode-generator` package (no dependencies, about 20 KB minified). It is loaded only when the pairing panel opens, never at startup. The alternative is a self-written encoder of about 400 lines. |
-| P5 | Relays for preview builds. | Two Workers: **staging** (used by Vercel preview deployments and the tests) and **production**. Both fit in the free plan. |
-| P6 | How deployment credentials are handled. | You either run one deploy command yourself after logging in to Wrangler, or save a scoped Cloudflare API token as an environment secret through the secure form. Secrets are never pasted into chat. |
-| P7 | Add a Content-Security-Policy header to the game. | Yes (§5.6). It limits where the page may connect and what scripts can run, which protects the device keys from injected script. |
+| P1 | Cloudflare account and plan | Free Cloudflare account. |
+| P2 | TURN service | Later, after the payment requirements are confirmed with you. Until then the link uses direct/STUN and the relay fallback. |
+| P3 | Relay address | The free `*.workers.dev` address for staging. |
+| P4 | QR generator | The MIT-licensed `qrcode-generator` package, after dependency review (done: v2.0.4, MIT, no dependencies, no install scripts, no network or `eval`, 7.6 KB gzipped; only the matrix API is used and drawing is done by the game). |
+| P5 | Relays | Separate staging and production relays. |
+| P6 | Deployment credentials | Handled securely: you run the deploy after logging in to Wrangler, or save a scoped token through the secure form. Never pasted into chat. |
+| P7 | Content-Security-Policy | Implemented (§8.4). |
+
+No paid subscription, paid infrastructure or charge is authorised without your separate approval. No Cloudflare infrastructure is created or deployed until you explicitly authorise that step.
 
 ## 3. Components
 
 ```
  Desktop browser (AUTHORITY)                    Cloudflare (relay, no game logic)           Phone browser (CONTROLLER)
 ┌───────────────────────────────┐             ┌────────────────────────────────────┐    ┌───────────────────────────┐
-│ game (unchanged sim, 60 Hz)   │             │ Worker  /v1/ws  (Origin-checked)   │    │ controller.html           │
+│ game (unchanged sim, 60 Hz)   │             │ Worker /v1/offer /v1/pair (Origin) │    │ controller.html           │
 │ InputManager                  │             │  ├ OfferDO  (per pairing code,     │    │  (no three.js, no sim)    │
 │  ├ keyboard / mouse / gamepad │             │  │           120 s, single use)    │    │  joystick FIRE EMP BOLT ⏸ │
 │  └ RemoteSource ◄── lease ──┐ │             │  ├ PairingDO (per pairing: record, │    │  status bar, Wake Lock    │
 │ session-link (lazy-loaded)  │ │◄─ wss ─────►│  │   both sockets, signalling,     │◄──►│ session-link (same module)│
 │  ├ device key (IndexedDB)   │ │  signalling │  │   lease, WS fallback forwarding)│wss │  ├ device key (IndexedDB) │
-│  ├ relay client             │ │             │  ├ DeviceDO (per device: list of   │    │  ├ relay client           │
-│  └ WebRTC peer ─────────────┼─┼─────────────┼──┼─ pairings, "unpair all")        │    │  └ WebRTC peer            │
+│  ├ relay client             │ │             │  ├ RateDO  (attempt limits per IP  │    │  ├ relay client           │
+│  └ WebRTC peer ─────────────┼─┼─────────────┼──┼─ and per device key)            │    │  └ WebRTC peer            │
 │      'input'  (8-byte pkts) ◄┘ │  DataChannels (DTLS, peer-to-peer or via TURN)   │    │                           │
 │      'control' (JSON)          │◄────────────────────────────────────────────────────►│                           │
-└───────────────────────────────┘             │ TURN credentials (10-min, minted   │    └───────────────────────────┘
-                                              │  with a server-side key)           │
+└───────────────────────────────┘             │ TURN credentials: later (P2)       │    └───────────────────────────┘
+                                              │  minted with a server-side key     │
                                               └────────────────────────────────────┘
 ```
 
-- **Game (desktop).** Unchanged simulation. A phone is one more input source (`RemoteSource`, which already exists with its 8-byte packet format and 500 ms staleness guard). It enters the simulation through the same per-frame `TickInput` sampling as the keyboard, so input timing obeys the D5 rules.
+- **Game (desktop).** Unchanged simulation. A phone is one more input source (`RemoteSource`, now on input protocol 2, §6.4). It enters the simulation through the same per-frame `TickInput` sampling as the keyboard, so input timing obeys the D5 rules.
 - **`session-link` module.** All network code, in one lazily loaded chunk. The game boots, plays and saves without it (§9).
 - **`controller.html` (refined).** A separate, lightweight page for the phone: the existing touch-control module, the packet encoder and `session-link`, with no three.js and no simulation code. The architecture had the phone load the full game. A separate page loads faster on mobile data and makes "the phone never simulates" true by construction. Pairing keys live on the same origin, so 2.2 can reuse the pairing from the full game.
-- **Relay.** One Cloudflare Worker with three Durable Object classes. It only authenticates, routes and stores pairing records; it never sees or runs gameplay. Its code lives in a new `relay/` folder in this repository.
+- **Relay.** One Cloudflare Worker with three Durable Object classes. It only authenticates, routes and stores pairing records; it never sees or runs gameplay. Its code lives in a new `relay/` folder in this repository. **(Revision 2)** The per-device DeviceDO is dropped: each device keeps its own pairing list in IndexedDB, and RateDO enforces the attempt limits (§5.5).
 
 ## 4. Pairing flow
 
-### 4.1 First pairing
-```
-Desktop (game, Settings → Phone controller → LINK PHONE)       Relay                          Phone
-1. Lazy-load session-link; create/load device key.
-2. Generate pairing code C = 16 random bytes (WebCrypto).
-   Send to relay only H = SHA-256(C), plus the desktop's
-   public key, device id and name, signed with the device key.
-                                                  3. OfferDO[H]: store {desktop key, id, name},
-                                                     expiry alarm in 120 s, state "open".
-4. Show QR:  https://<game>/controller.html#p=<C, base64url>
-   with a 120 s countdown, plus "Scan with your phone's
-   camera". C is in the URL fragment: browsers never send
-   it to any server, and it is not in referrers or logs.
-                                                                                   ◄── 5. Phone camera opens the URL.
-                                                                                       Page loads, creates/loads its
-                                                                                       device key, computes H from C.
-                                                  ◄── 6. redeem {H, phone key, id, name}, signed.
-                                                  7. OfferDO[H]: open, unexpired, attempts < 5?
-                                                     → state "claimed" (single use: a second
-                                                     redeem is refused), forward the phone's
-                                                     key to the desktop and the desktop's key
-                                                     to the phone.
-8. Both devices compute the check number independently:
-   SAS = first 4 decimal digits of SHA-256("cd-sas-v1" ‖ C ‖ desktopKey ‖ phoneKey)
-   Desktop: "Link 'Phone (Safari)'? Your phone shows 4821."   [CONFIRM] [CANCEL]        Phone: "Check number 4821 —
-                                                                                         confirm on your computer"
-9. Player confirms on the desktop. Desktop signs
-   {pairing: H, desktopKey, phoneKey} ──►       10. Create PairingDO with record
-                                                    {pairingId, desktop key/id/name, phone key/id/name,
-                                                     created, lastUsed, revoked:false};
-                                                    add to both DeviceDOs; OfferDO deleted.
-                                                                                   ──► 11. "Linked". Controller UI opens;
-                                                                                       WebRTC connection starts (§5.3).
-```
-- **Cancel, timeout or wrong number.** The offer is deleted and nothing is stored on either side. A new QR has a new code.
-- **(Refined) The code never reaches the relay.** The relay stores and matches only SHA-256(C). The check number is computed on the devices from C and both public keys. Even a compromised relay cannot pair itself in: it would have to substitute keys so that both check numbers still match, and without C it cannot search for such keys.
-- **No camera available.** The phone page also accepts a 10-character code typed by hand, shown under the QR (Crockford base32, 50 bits). It is protected by the same 120 s expiry, single use and attempt limit, and by the check number.
+**(Revision 2)** Pairing is now an authenticated key exchange (AKE) with proof of possession of both device keys, mutual confirmation, and attempt limits. It replaces the simpler "redeem, then compare hash-based check number" flow of revision 1. Implementation: `src/net/pairingProtocol.js`.
 
-### 4.2 Remembered pairing (no QR)
-- The phone page can be bookmarked or added to the home screen. When it opens, it authenticates to the relay with its device key (§5.2) and joins its PairingDO.
-- The desktop does the same when the game starts and a pairing exists. This happens only **after the menu is shown**, never blocking startup.
-- When both are present in the PairingDO, the desktop starts the WebRTC connection. The phone shows "Connected to 'Desktop'"; the desktop shows a small 📱 status chip.
+### 4.1 Codes and what the relay sees
+- **Pairing code C.** 16 random bytes (128 bits) from WebCrypto, shown as a QR code: `https://<game>/controller.html#p=<C in base64url>`. The code is in the URL fragment, so browsers never send it to any server, and it is not in referrers or logs.
+- **Typed code (no camera).** 10 Crockford base32 characters (50 bits), shown as `ABCDE-FGHJK` under the QR. Typing is forgiving: lower case, spaces, hyphens, `O`→`0`, `I`/`L`→`1`.
+- **Offer id.** The relay only ever sees `oid = base64url(SHA-256("cd-offer-id-v1" ‖ C))`. It cannot work back to C. It indexes the offer by `oid` and never learns the code.
+- **Code key.** `Kc = HKDF(C, salt "cd-pair-v1", info "code-mac")`. Only the two devices that know C can compute it.
 
-### 4.3 Unpairing
-- **Settings → Phone controller → Paired devices** lists name, date paired and last used, each with **UNPAIR**, plus **UNPAIR ALL**. The phone page has the same list.
-- Unpair, on either device, deletes the local pairing at once and asks the relay to revoke it. The PairingDO marks the record revoked, closes both sockets and refuses everything for that pairing from then on.
-- Offline unpairing is remembered locally and sent when next online. The local key material for that pairing is gone immediately.
-- Pairings unused for 90 days expire at the relay (DO alarm).
+All transcripts are encoded with 4-byte length prefixes on every field (`tbytes`), so no two different field lists can produce the same signed bytes.
+
+### 4.2 First pairing
+```
+Desktop (Settings → PHONE CONTROLLER → LINK PHONE)     Relay: OfferDO[oid]                     Phone
+1. Load device key (non-extractable ECDSA P-256).
+   C ← 16 random bytes; oid ← SHA-256(C).
+   Connect /v1/offer/<oid>; relay sends nonce;
+   desktop signs ("cd-relay-auth-v1", "offer:<oid>", nonce)
+   with its device key (proof of possession) ──────►  2. Verify signature. Per-IP and per-desktop
+                                                        limits (§5.5). Create offer: desktop key,
+                                                        state OPEN, expires in 120 s.
+3. Show QR + typed code + 120 s countdown.
+                                                                                       ◄── 4. Camera opens the URL. Page loads
+                                                                                           its own device key; derives oid
+                                                                                           and Kc from C.
+                                                   ◄── 5. Connect /v1/offer/<oid>, sign the relay's nonce
+                                                        (proof of possession). Relay: offer OPEN,
+                                                        unexpired, no other claimant, claims < 3?
+                                                        → claimant = this phone; tell desktop "phone present".
+                                                                                       ◄── 6. m1 = {phone key kP, name, platform,
+                                                                                           ephemeral ECDH key eP, nonce nP}
+                                                                                           sig_kP(T1), MAC_Kc(T1)
+                                                        (forwarded unchanged; relay cannot verify MAC)
+7. Desktop checks MAC_Kc(T1) (the phone knows C) and
+   sig_kP(T1) (the phone holds kP). Either fails →
+   "fail" to relay: failure counted, phone dropped.
+8. m2 = {kD, name, platform, eD, nD, created}
+   bound to SHA-256(T1); sig_kD(T2), MAC_Kc(T2) ──►  (forwarded)  ──────────────────────────► 9. Phone checks MAC and signature the same
+                                                                                           way. Fail → abort, nothing stored.
+10. Both: K = HKDF(ECDH(eD, eP), salt C, info SHA-256(T2)).
+    Check number = HMAC(K, "cd-sas-v1") mod 10^6, shown as "123 456".
+    Desktop: "Link this phone?"                                                         Phone: "Does your computer show
+      Android phone · Chrome   key 3F9A-12C0-77B4                                            123 456?"  [IT MATCHES] [CANCEL]
+      check number 123 456     [LINK PHONE] [CANCEL]                                     Shows the computer's name, platform
+                                                                                         and key fingerprint.
+11. Phone taps IT MATCHES → sends confirmPhone = HMAC(K, "cd-confirm-phone-v1" ‖ T2h)
+12. Player taps LINK PHONE. Desktop checks confirmPhone (key confirmation: the phone holds
+    the same K), builds the pairing record, signs it, sends confirmDesktop + record + sigD.
+13. Phone checks confirmDesktop and the record (keys, names as shown), signs it, returns sigP.
+14. Desktop → relay: complete {record, sigD, sigP}  ►  15. Relay verifies both signatures, that the record's
+                                                        keys are the two authenticated sockets' keys, and
+                                                        that pairingId = SHA-256("cd-pairing-id-v1" ‖ T2h).
+                                                        Creates PairingDO[pairingId] with the record.
+                                                        Offer → USED (tombstone until it would have expired).
+                                                        "paired" to both; sockets closed.
+16. Both save the pairing locally (IndexedDB `cd-net`). The phone page opens the controller and connects (§6.3).
+```
+- **Cancel, timeout, wrong number, any failed check.** Nothing is stored on either device or at the relay. The offer is burned on cancel; a new QR has a new code.
+- **Why a compromised relay cannot pair itself in.** It never sees C, so it cannot produce `MAC_Kc` for a key of its own (step 7 or 9 fails). If it swaps the ephemeral keys, K differs on the two sides, so the check numbers differ and key confirmation fails. If it swaps identity keys, the signatures no longer verify. The record it would store is signed by both devices, and the devices only trust the keys they verified in the handshake, never anything the relay returns.
+- **Typed codes.** 50 bits is guessable offline only against a captured transcript; that capture is useful only within the 120 s life of the offer, and an online guess costs a relay claim (3 per offer, §5.5), and anything that gets through still has to pass both people comparing the check number.
+
+### 4.3 Device identification
+Each device is shown to the person on the other side as:
+- **name**: a default from the platform ("Android phone", "Windows computer"), cleaned of control characters and markup, at most 40 characters;
+- **platform**: OS and browser, from the user agent ("iPhone · Safari");
+- **key fingerprint**: 12 hex digits of `SHA-256("cd-fingerprint-v1" ‖ public key)`, as `3F9A-12C0-77B4`;
+- **paired** date and **last used** date.
+
+The confirm step shows all of these plus the check number. The paired-devices list shows them plus the connection state. The device id used by the relay is derived from the public key (`SHA-256("cd-device-id-v1" ‖ key)`), so nobody can claim an id without holding the key.
+
+### 4.4 Remembered pairing (no QR)
+- The phone page can be bookmarked or added to the home screen. When it opens, it connects to `/v1/pair/<pairingId>`, signs the relay's nonce with scope `pair:<pairingId>`, and sends a fresh random **join nonce**.
+- The desktop does the same when the game starts and a pairing exists, but only **after the menu is shown**, never blocking startup.
+- The relay accepts only the two keys in the record, and nothing at all once the pairing is revoked. When both are present it tells the desktop, passing the phone's join nonce, and the desktop starts a new link (§6.3).
+
+### 4.5 Unpairing and immediate revocation
+- **Settings → PHONE CONTROLLER** lists each paired device (§4.3) with **UNPAIR**. The phone page has the same for its computer.
+- Unpair on either device, in this order:
+  1. **Locally, at once.** The live link is closed, `RemoteSource.endLink()` puts the controls to neutral, the link keys are discarded, and the pairing is deleted from IndexedDB. From this moment the device refuses any signalling or frame for that pairing, whatever the relay does.
+  2. **At the relay.** `revoke` on the PairingDO marks it revoked, sends `revoked` to the other device, closes both sockets (code 4001) and keeps a tombstone, so the pairing id can never be used again. The other device deletes its copy when it receives `revoked` or is refused on its next connection.
+- If the relay is unreachable, step 1 still applies; the revoke is queued and sent when next online. Since the desktop has already deleted the phone's key, the phone cannot steer in the meantime.
+- Pairings unused for 90 days expire at the relay (Durable Object alarm) and leave the same tombstone.
 
 ## 5. Security model
 
 ### 5.1 Identities
-- **Device key.** Each browser creates an ECDSA P-256 key pair with WebCrypto on first use of a network feature. The private key is **non-extractable** and stored in IndexedDB. Page script can sign with it but can never read or export it.
-- The public key, a random `deviceId` and an editable name ("Desktop", "Phone (Safari)") form the identity. No account, e-mail or personal data is involved.
+- **Device key.** Each browser creates an ECDSA P-256 key pair with WebCrypto on first use of a network feature. The private key is **non-extractable** and stored in IndexedDB (`cd-net`, separate from the `cd_v3` progress save, which is never touched). Page script can sign with it but can never read or export it.
+- The identity is the public key plus the name and platform shown to people (§4.3). No account, e-mail or personal data is involved.
 
-### 5.2 Authentication to the relay
-1. On connect, the relay sends a random 32-byte nonce.
-2. The device returns `sign(nonce ‖ relayOrigin ‖ deviceId)`.
-3. The relay verifies the signature against the public key in the pairing record (or, for a new offer, the key supplied with it).
-- The authenticated socket gets an in-memory session ticket (10 minutes, renewed while connected). It is **never written to storage**. There are no bearer tokens in `localStorage`.
+### 5.2 Proof of possession
+A device proves it holds its private key in four places, each with its own domain-separation label, so a signature for one purpose is useless for another:
+
+| Where | Signed bytes | Verified by |
+|---|---|---|
+| Every relay connection | `"cd-relay-auth-v1" ‖ scope ‖ nonce` (scope `offer:<oid>` or `pair:<pairingId>`; 16-byte nonce from the relay, fresh per socket) | relay |
+| Pairing handshake | `T1` / `T2` (§4.2) | the other device |
+| Pairing record | `"cd-pair-record-v1" ‖ pairingId ‖ created ‖ both keys, names, platforms` | relay (both signatures) and both devices |
+| Every link | link offer and answer (§6.3) | the other device |
+
+There are no bearer tokens or session tickets. Nothing that grants access is stored anywhere but the non-extractable key.
 
 ### 5.3 Binding the peer-to-peer link to the paired phone
-- WebRTC encrypts the DataChannels with DTLS. Each side's DTLS certificate fingerprint is inside its SDP.
-- **(Refined) Every SDP offer and answer is signed with the sender's device key.** The receiver verifies the signature against the public key it accepted during pairing (confirmed by the check number) before applying it. The encrypted channel is therefore bound end to end to the paired phone's key. A relay that tampered with signalling would break the connection, not take it over.
-- ICE candidates are not signed. A forged candidate can only point the connection somewhere that cannot complete the DTLS handshake with the pinned fingerprint.
+- WebRTC encrypts the DataChannels with DTLS. Each side's DTLS certificate fingerprint is in its SDP.
+- The desktop's link offer (SDP included) is signed with its device key and contains the phone's fresh join nonce. The phone's answer is signed and contains the hash of the offer. Each side verifies against the key it accepted at pairing. The encrypted channel is therefore bound end to end to the paired keys, and an old offer cannot be replayed into a new connection.
+- ICE uses **non-trickle** gathering (candidates are inside the signed SDP; gathering is capped at 2 s). No unsigned signalling is accepted.
 
 ### 5.4 Only the authorised phone can steer
-The desktop accepts gameplay input only when all of these hold:
-1. It arrives on the `input` DataChannel of the connection whose SDP was signed by the paired phone (or, in the WebSocket fallback, carries a valid MAC, §6.4).
-2. That phone currently holds the **control lease**. There is one lease per desktop session; the first authenticated phone gets it. A second paired phone connects as "In use by 'Phone A'" and cannot steer until the desktop switches the lease in Settings.
-3. The packet decodes as a well-formed input packet (8 bytes, type 1, epoch = current), is newer than the last one by sequence number, and its values are clamped to −1…1. Anything else is dropped and counted.
-4. After any (re)connection, held buttons are ignored until the phone has sent one neutral packet (stick centred, no buttons), so a reconnect can never resume a stuck FIRE.
+The desktop applies gameplay input only when all of these hold:
+1. It arrives on the `input` DataChannel of the **current** link (whose answer was signed by the paired phone), or as a fallback frame that verifies with the **current** link's phone→desktop key (§6.5).
+2. That phone holds the **control lease** (the first connected paired phone; a second one sees "In use by …").
+3. It is a well-formed protocol-2 packet with a sequence number above the last applied one (§6.4).
+4. Since the link started, the phone has sent one packet with no buttons held (so a reconnect cannot resume a held FIRE).
 
-Also:
-- The phone can send only the 8-byte input packet and a short list of control messages (§6.3). It has no way to reach menus, quit, settings, upgrades or saves.
-- The desktop's own keyboard, mouse and gamepad stay active alongside the phone, as the architecture specifies.
+The phone can send only input packets and a short list of control messages. It has no path to menus, quit, settings, upgrades or saves. The desktop's keyboard, mouse and gamepad stay active alongside.
 
-### 5.5 Threats and mitigations
+### 5.5 Pairing-attempt limits
+
+| Limit | Value | Enforced by |
+|---|---|---|
+| Offer lifetime | 120 s, then the offer is closed and refused | OfferDO alarm |
+| Claims per offer | 3 phones may try; the 4th is refused and the offer burned | OfferDO |
+| Failed handshakes per offer | 3 (bad MAC, bad signature, timeout, cancel); then burned | OfferDO, reported by the desktop |
+| Claimants at a time | 1; a claimant has 30 s to complete the handshake | OfferDO |
+| Single use | after success the offer is a tombstone; a second redeem gets "code already used" | OfferDO |
+| Offer creation | 5 per desktop key and 10 per IP address per 10 minutes | RateDO |
+| Redeem attempts | 10 per IP address per 10 minutes | RateDO |
+| Pairing connections | 30 per IP address per 10 minutes | RateDO |
+| Message size / rate | relay JSON ≤ 8 KB (64 KB for signalling), frames ≤ 256 B, ≤ 40 messages/s per socket; over the limit the socket is closed | OfferDO / PairingDO |
+
+### 5.6 Threats and mitigations
 
 | Threat | Mitigation |
 |---|---|
-| Someone photographs or later reuses the QR | Single use, 120 s expiry, consumed on first redeem. After pairing it is worthless. |
-| Someone scans the QR before the player's phone does | The desktop must confirm the 4-digit check number. The attacker's phone shows a number the player never sees; the player's phone then fails to redeem ("Code already used") and the player cancels. |
-| Guessing pairing codes | 128-bit codes (50-bit typed codes, 120 s, at most 5 attempts per offer), plus per-IP rate limits on redeem. |
-| Compromised or malicious relay | Can deny service and see metadata (pairing ids, timing). Cannot learn the code, pair itself in (§4.1), take over the peer-to-peer link (§5.3) or inject fallback input (§6.4). |
-| Stolen or lost phone | Unpair from the desktop. Revocation is immediate at the relay, and the live connection is closed. |
-| Replay of input packets | DTLS prevents replay on the peer-to-peer path. Fallback packets carry a 32-bit counter under the MAC. |
-| Another website talks to the relay | The Worker accepts WebSockets only from the game's origins (production, staging and preview pattern). Every operation also needs a device-key signature. |
-| Injected script on the game page | No secrets are readable (non-extractable keys, no stored tokens). A Content-Security-Policy (P7) restricts scripts and connections. |
-| Phone's local IP address exposure | Browsers replace local IPs with mDNS names in candidates. Signalling is forwarded only between the two paired devices and is never stored or logged. |
-| Old cached client with a different protocol | Every relay and control message carries `v` (protocol version). A mismatch gives "Update available" rather than a broken session. |
+| Someone photographs or later reuses the QR | 120 s, single use, then a tombstone. After pairing the code is worthless. |
+| Someone scans the QR before the player's phone | Both screens show the other device's name, platform and fingerprint, and the check number; the player must confirm on both. The player's own phone gets "code already in use"; the player cancels. |
+| Guessing codes online | 128-bit QR codes; 50-bit typed codes with 3 claims per 120 s offer and per-IP limits. |
+| Guessing a code offline from a captured handshake | Only useful while the offer lives (120 s), and only for typed codes. |
+| Compromised or malicious relay | Can deny service and see metadata (ids, timing, sizes). Cannot learn the code, pair itself in (§4.2), take over the link (§5.3), or inject, replay or reorder input (§6.5). |
+| Stolen or lost phone | Unpair on the desktop: local revocation is immediate; relay revocation is immediate when online (§4.5). |
+| Replay of input | DTLS replay protection on the DataChannel; strictly increasing sequence numbers per link; per-link MAC keys and strictly increasing counters on the fallback (§6.4–6.5). |
+| Stale packets after reconnect or epoch change | Validity comes from the link (its channel or its keys), not from a number in the packet; old links' keys and channels are destroyed (§6.4). |
+| Another website talks to the relay | WebSocket upgrades are accepted only from the game's origins (`ALLOWED_ORIGINS`); every operation also needs a device-key signature. |
+| Injected script on the game page | No readable secrets (non-extractable keys, no tokens); Content-Security-Policy (P7, §8.4). |
+| Phone's local IP address exposure | Browsers use mDNS names for local candidates; SDP is forwarded only between the two paired devices and is never stored or logged. |
+| Old cached client with a different protocol | Every relay message and the `hello` control message carry `v`; a mismatch shows "Update available". |
 
-### 5.6 Data held by the relay
-- **Stored:** pairing records (public keys, random device ids, device names, created and last-used dates, revoked flag).
-- **Transient:** open offers (120 s), per-IP rate-limit counters (minutes).
-- **Never stored:** pairing codes (only their hash, for 120 s), SDP, ICE candidates, input, game state or IP addresses beyond the rate-limit window. Worker logs exclude message bodies.
+### 5.7 Data held by the relay
+- **Stored:** pairing records (public keys, names, platforms, created and last-used dates) and revocation tombstones.
+- **Transient:** open offers (120 s, then a tombstone), rate-limit counters (10 minutes, in memory).
+- **Never stored:** pairing codes, SDP, input, game state, IP addresses beyond the rate-limit window. Worker logs exclude message bodies.
 
 ## 6. Communication protocol
 
-### 6.1 Relay WebSocket (`wss://<relay>/v1/ws`)
-JSON messages, each with `v: 1` and a type `t`. Client → relay:
+### 6.1 Relay endpoints
+- `GET /v1/offer/<oid>` (WebSocket): pairing (§4.2), routed to OfferDO `oid`.
+- `GET /v1/pair/<pairingId>` (WebSocket): remembered pairing, signalling, fallback frames, revocation, routed to PairingDO `pairingId`.
+- `GET /v1/health`: `ok`, for monitoring.
 
-| `t` | Fields | Purpose |
+Both WebSocket endpoints check `Origin`, apply the per-IP limits (RateDO), then hand the socket to the Durable Object, which uses the hibernation API. Keep-alive is a text `ping` every 30 s, answered `pong` by the hibernation auto-response without waking the object.
+
+### 6.2 Relay messages (JSON, all with `v: 1`)
+
+| Endpoint | Direction | `t` | Content |
+|---|---|---|---|
+| both | relay → client | `challenge` | `nonce` (16 bytes) |
+| both | client → relay | `auth` | `pub, sig`; offer: `role`; pairing: `joinNonce` (phone) |
+| both | relay → client | `ready` / `error` | `ready` with role and state; `error {code}` then close |
+| offer | relay → desktop | `peer` | a phone has claimed the offer (`deviceId`) |
+| offer | both | `msg` | opaque handshake body (m1, m2, confirmations, record signatures), forwarded to the other side |
+| offer | desktop → relay | `fail` / `cancel` | failed handshake (counted) / burn the offer |
+| offer | desktop → relay | `complete` | `record, sigD, sigP` (§4.2 step 14) |
+| offer | relay → both | `paired` / `burned` / `expired` | outcome |
+| pairing | relay → client | `peer` | the other device is present (to the desktop: with the phone's `joinNonce`) or `gone` |
+| pairing | both | `signal` | signed link offer / answer (§6.3), forwarded |
+| pairing | client → relay | `ice` | request ICE servers (STUN; TURN when configured) |
+| pairing | client → relay | `revoke` | §4.5 |
+| pairing | relay → client | `revoked` | the pairing is revoked; close and delete |
+| pairing | both | binary | fallback frames (§6.5), forwarded unchanged |
+
+### 6.3 Links
+A **link** is one desktop–phone connection: one RTCPeerConnection, its two DataChannels, and its fallback keys. Every reconnection, from either side, creates a new link and destroys the old one.
+
+1. Both devices are on the PairingDO; the relay passes the phone's join nonce `Nj` to the desktop.
+2. Desktop: new `linkId` (16 random bytes), new ephemeral ECDH key `eDl`, RTCPeerConnection with channels `input` (unordered, `maxRetransmits: 0`) and `control` (ordered, reliable); full ICE gathering (≤ 2 s); then
+   `offer = {pairingId, epoch, linkId, sdp, eph: eDl, peerNonce: Nj}`, signed `"cd-link-offer-v1" ‖ …` with the desktop key.
+3. Phone: accepts the offer only if the signature verifies with the paired desktop key, `peerNonce` is its current `Nj`, and `epoch` is the one it expects. Answer `{linkId, sdp, eph: ePl}` signed with the phone key over `"cd-link-answer-v1" ‖ SHA-256(offer bytes) ‖ …`.
+4. Desktop verifies the answer against the paired phone key and the `linkId`.
+5. Both derive the link's fallback keys: `HKDF(ECDH(eDl, ePl), salt linkId, info "cd-link-keys-v1" ‖ SHA-256(offer)) → kP2D ‖ kD2P` (32 bytes each).
+6. **Path.** If the DataChannels open within 8 s, the link is **direct** (or via TURN once configured). Otherwise, or if ICE later fails, the link switches to the **relay fallback** (§6.5) on the same keys.
+7. `hello {v, role, linkId}` on `control` (or as a fallback control frame), then the desktop calls `RemoteSource.beginLink()`.
+
+### 6.4 Input protocol 2 (8 bytes)
+Implementation: `src/input/remoteProtocol.js` and `src/input/sources/remote.js`.
+
+| Byte(s) | Field | Rule |
 |---|---|---|
-| `auth` | `deviceId, sig` | Answer to the nonce challenge |
-| `offer.create` | `h, pub, name, sig` | Desktop opens a pairing offer (`h` = SHA-256 of the code) |
-| `offer.redeem` | `h, pub, name, sig` | Phone claims an offer |
-| `offer.confirm` / `offer.cancel` | `h, phoneKey, sig` | Desktop accepts or rejects after the check number |
-| `join` | `pairingId` | Attach to the pairing's PairingDO |
-| `signal` | `pairingId, kind: sdp\|ice\|restart, body, sig?` | Forwarded to the other device only (SDP signed) |
-| `turn` | `pairingId` | Request 10-minute TURN credentials |
-| `fwd` | `pairingId, data` (base64, ≤ 64 B) | WebSocket-fallback input and control (§6.4) |
-| `lease` | `pairingId, holder` | Desktop assigns the control lease |
-| `unpair` / `unpair.all` / `list` | `pairingId?` | Manage pairings |
+| 0 | type | `0x21` (protocol 2). Anything else is dropped. Protocol-1 packets (`0x01`) are refused. |
+| 1–4 | seq | uint32 little endian. Starts at 1 on every link and increases by 1 per packet sent. Valid range 1 … 2³¹−1. |
+| 5 | stickX | int8, −127 … 127 (−128 is refused). |
+| 6 | stickY | int8, −127 … 127, up positive. |
+| 7 | buttons | bit0 FIRE, bit1 EMP, bit2 PAUSE, bit3 BOLT. Bits 4–7 must be 0, or the packet is refused. |
 
-Relay → client: `challenge {nonce}`, `ok`, `error {code}`, `offer.claimed {phoneKey, name}`, `offer.done {pairingId}`, `peer {present}`, `signal`, `fwd`, `turn {iceServers, ttl}`, `revoked`, `pairings [...]`.
+**Authentication.** The packet itself carries no MAC, because it never travels alone:
+- on the direct path it travels inside DTLS on the link's `input` channel, which is authenticated by the signed SDP (§5.3);
+- on the relay fallback it is the payload of a frame MAC'd with the link's `kP2D` (§6.5).
+The desktop takes packets only from the current link's channel or frame decoder. A packet from any other source never reaches `RemoteSource`.
 
-- Keep-alive uses WebSocket protocol pings answered automatically by the Durable Object's hibernation auto-response, which costs nothing and keeps the object hibernated.
+**Replay protection and ordering.** A packet is applied only if `seq` is greater than the last applied `seq` of the current link. Duplicates, replays and late (reordered) packets are dropped and counted. On the direct path DTLS also rejects replayed records; on the fallback the frame counter does the same before the packet is decoded.
 
-### 6.2 DataChannel `input` (unordered, `maxRetransmits: 0`)
-The existing `src/input/remoteProtocol.js` packet, with the reserved bytes now used for the epoch:
+**Sequence numbers never wrap.** At the maximum rate (60 packets a second) 2³¹ packets would take 414 days. The phone refuses to encode a seq ≥ 2³¹; long before that the link would be renewed, which restarts seq at 1 under new keys. A wrapped or reset seq can therefore never be confused with a new one on the same link.
 
-| Bytes | Field |
+**Epoch.** The epoch identifies the desktop's authority period (it will change only at a mission handoff, which is Phase 2.2; in 2.1 it is always 1). It is a signed field of the link offer, not a packet field. A link belongs to exactly one epoch. When the epoch changes, every link is closed and a new one is set up with the new epoch.
+
+**Why epoch rollover cannot reactivate stale packets.** The 8-byte packet carries neither epoch nor link id, so there is no number in it that could roll over and match again. A packet is valid only because of *where* it arrives: the current link's DTLS channel, or a frame that verifies with the current link's freshly derived key. When a link ends (reconnect, unpair, epoch change), its RTCPeerConnection is closed and its keys are deleted from memory; a new link has a fresh random `linkId` and ECDH keys. Old packets, whatever their `seq`, arrive on a closed channel or fail the MAC under the new key. The epoch in the signed offer is an unsigned 32-bit counter that only ever increases; reaching 2³²−1 would need four billion handoffs, and the phone refuses offers whose epoch is not the expected one.
+
+**Reconnect behaviour.**
+- `beginLink()` restarts the sequence at 0 and ignores all buttons until a packet with `buttons = 0` arrives. The stick is applied at once, so steering resumes immediately while FIRE, EMP, BOLT and PAUSE cannot be "still held" across a reconnect.
+- If no packet arrives for 0.5 s, the controls return to neutral (stick centred, nothing held).
+- `endLink()` releases everything at once and ignores all packets until the next link.
+- During live play, if the phone is silent for 1.5 s the desktop pauses through the normal pause. A reconnect never resumes play by itself (§8.3).
+
+**Send schedule (phone).**
+
+| Path | Packet rate |
 |---|---|
-| 0 | type = 1 |
-| 1–2 | seq, uint16 LE, wraps; only newer packets are applied |
-| 3 | stickX, int8 −127…127 |
-| 4 | stickY, int8 −127…127, up positive |
-| 5 | buttons: bit0 FIRE, bit1 EMP, bit2 PAUSE, bit3 BOLT |
-| 6–7 | **(refined)** epoch, uint16 LE (always 1 in 2.1; was reserved) |
+| Direct (DataChannel) | 60 a second while a control is touched; 10 a second keep-alive when idle |
+| Relay fallback | every button change immediately; stick changes at most 20 a second; keep-alive every 250 ms (4 a second) when nothing changes |
 
-- **Rate.** 60 packets a second while a control is touched; 10 a second when idle. Every packet doubles as a keep-alive.
-- **Mapping.** The phone's stick uses the same `stickVector` curve, radius, dead zone and sensitivity setting as the Phase 1 on-screen joystick, so movement feels identical and balance is unchanged.
-- **Discrete controls.** FIRE hold, EMP, BOLT and PAUSE are edge-detected by `RemoteSource` exactly as now. PAUSE toggles pause and resume, like Esc and P.
+Taps of EMP, BOLT and PAUSE are latched for at least 100 ms on the phone, so a short tap is never lost between two desktop frames. Packets always carry the *current* state, so coalescing loses nothing: the desktop only ever needs the latest stick and buttons.
 
-### 6.3 DataChannel `control` (ordered, reliable), JSON
+**Mapping.** The phone's stick uses the same `stickVector` curve, radius, dead zone and sensitivity setting as the Phase 1 on-screen joystick, so movement and balance are unchanged. FIRE hold, EMP, BOLT and PAUSE are edge-detected by `RemoteSource`; PAUSE toggles like Esc and P.
+
+### 6.5 Relay fallback frames
+Implementation: `src/net/linkFrames.js`. Used when the DataChannels cannot open.
+
+```
+[type u8][counter u32 LE][payload][tag 16 bytes]
+tag = HMAC-SHA-256(direction key, linkId ‖ type ‖ counter ‖ payload), first 16 bytes
+```
+- Types: `0x31` input (payload: one 8-byte packet), `0x32` status (4 bytes: state, health, energy, wave), `0x33` control (JSON).
+- Direction keys `kP2D` and `kD2P` are fresh per link (§6.3), so a frame never verifies on another link or in the other direction.
+- `counter` starts at 1 and strictly increases per link and direction; a frame whose counter is not above the last accepted one is dropped before decoding. Frames are verified one at a time in arrival order.
+- Frames are at most 256 bytes; the relay forwards them unchanged and cannot forge, replay or reorder them undetected.
+- On the fallback, the input keep-alive (4 a second) and the status (4 a second) double as heartbeats; there is no separate heartbeat.
+
+### 6.6 Control messages (`control` channel or `0x33` frames, JSON)
 
 | Direction | `t` | Content |
 |---|---|---|
-| both | `hello` | `v, deviceId, role` (first message; checked against the pairing) |
-| both | `hb` | heartbeat counter, once a second |
-| desktop → phone | `status` | 10 Hz, read-only mirror for the controller display: health, shield, energy, EMP charge, ammo/reload, BOLT ready, phase (menu, playing, paused, levelUp, gameOver), lease holder |
-| desktop → phone | `lease` | you are in control / in use by another phone |
-| phone → desktop | `bye` | phone closing the page normally |
+| both | `hello` | `v, role, linkId` (first message) |
+| both | `hb` | once a second on the direct path only |
+| desktop → phone | `status` | 10 a second direct / 4 a second fallback: phase (menu, playing, paused, over), health, energy, wave, lease |
+| desktop → phone | `lease` | in control / in use by another phone |
+| phone → desktop | `bye` | the page is closing normally |
 
-The `status` mirror only updates the phone's display (for example the EMP charge ring). It never feeds back into the simulation.
+The status mirror only updates the phone's display; it never feeds back into the simulation.
 
-### 6.4 Fallback ladder and the WebSocket fallback
-Tried automatically, as in architecture §5.2:
-1. direct same-network;
-2. STUN across the internet;
-3. TURN (UDP, then TCP, then TLS on 443);
-4. WebSocket forwarding through the PairingDO.
-- **(Refined)** On step 4 the packets pass through the relay, so they are authenticated end to end with a MAC. During the signed SDP exchange each side also includes an ephemeral ECDH P-256 public key. Both derive an HMAC-SHA-256 key from that exchange (HKDF). Each fallback packet is the 8-byte input plus a 32-bit counter plus a 64-bit truncated MAC (16 bytes in all). The desktop drops any packet with a bad MAC or an old counter. The relay therefore cannot inject or replay input even on this path.
-- The fallback sends input at 30 Hz plus on every change, to keep relay requests and latency bursts down.
-
-### 6.5 Timeouts and heartbeats
-- `RemoteSource` returns to neutral after **0.5 s** without a packet (existing behaviour).
-- Heartbeat on `control` every 1 s. The link is **down** after 3 missed heartbeats, or when ICE reports `failed`, or `disconnected` for more than 2 s.
+### 6.7 Timeouts
+- Controls neutral after 0.5 s without a packet; auto-pause after 1.5 s during live play.
+- Link down after 3 s without a heartbeat or packet, on ICE `failed`, or when the relay reports the peer `gone`.
+- Reconnect with backoff 1, 2, 4, 8, 15, 30 s; each attempt is a new link.
 
 ## 7. The phone controller page
 
@@ -273,6 +374,11 @@ Tried automatically, as in architecture §5.2:
 - **In menus.** A disconnect only changes the status chip; nothing is paused.
 - **Desktop tab hidden.** The existing auto-pause applies (T22g). The phone shows "Paused on computer".
 
+### 8.4 Content-Security-Policy (P7)
+Both pages get a CSP `<meta>` tag injected at build time:
+`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' <relay origin>; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'`.
+`'unsafe-inline'` is needed for styles only (the existing markup uses `style=` attributes); scripts stay `'self'`. `frame-ancestors 'none'` and the same policy are also sent as HTTP headers from `vercel.json`, because `frame-ancestors` is ignored in a meta tag.
+
 ## 9. Standalone and offline guarantees
 
 - `session-link` is never loaded at startup.
@@ -289,35 +395,79 @@ Tried automatically, as in architecture §5.2:
 
 | Item | Where | Cost |
 |---|---|---|
-| Game hosting | Vercel, unchanged (the new `controller.html` is a static file in the same build) | No change |
-| Relay Worker + 3 Durable Object classes | Cloudflare account; `relay/` folder deployed with Wrangler; staging and production Workers | Free plan: $0. Paid plan: $5/month (P1) |
-| TURN/STUN | Cloudflare Realtime: one TURN key; secret stored as a Worker secret | STUN free; TURN free up to 1,000 GB/month |
+| Game hosting | Vercel, unchanged (`controller.html` is a static page in the same build) | No change |
+| Relay Worker + 3 Durable Object classes (OfferDO, PairingDO, RateDO) | Cloudflare account (P1), `relay/` folder, staging and production Workers (P5) | Free plan: $0 |
+| STUN | Cloudflare / public STUN | Free |
+| TURN | Cloudflare Realtime, **later** (P2), after the payment requirements are confirmed with you | Free up to 1,000 GB/month |
 | Relay address | `*.workers.dev` (P3) | Free |
-| Game configuration | Vercel environment variable `VITE_RELAY_URL` (production and preview values) | Free |
-| Development tools | `wrangler` as a dev dependency (local relay for tests); `qrcode-generator` runtime dependency (P4) | Free |
+| Game configuration | build-time `VITE_RELAY_URL` (staging and production values) | Free |
+| Development tools | `wrangler` (dev dependency of `relay/`, runs the relay locally); `qrcode-generator` (P4) | Free |
 
-### 10.2 Usage estimates
-- **Signalling per session:** about 1 connection plus 30–60 messages per device: authentication, join, SDP and a handful of ICE candidates. Pairing adds about 10.
-- **Keep-alive:** WebSocket protocol pings, which are free and don't wake the object.
-- **Peer-to-peer input (steps 1–3):** never touches the relay.
-- **TURN (step 3):** about 25 MB per hour of play (architecture §5.2). 1,000 GB covers about 40,000 relayed hours a month.
-- **WebSocket fallback (step 4):** at 30 Hz, about 108,000 incoming messages per hour of play.
+No paid plan, subscription or charge is needed for anything in 2.1a–2.1e, and none will be set up without your separate approval.
 
-### 10.3 Estimated monthly cost
+### 10.2 How Cloudflare counts relay usage
+From Cloudflare's Durable Objects pricing (rechecked for this revision; to be confirmed against the account at deployment):
+- **Requests** include HTTP requests, RPC calls, **WebSocket messages** and alarms. A WebSocket connection counts as one request.
+- **Incoming** WebSocket messages count; messages the Durable Object **sends** do not.
+- On **Workers Paid**, incoming WebSocket messages are billed at a **20:1** ratio (20 messages = 1 billed request). Paid includes 1 M requests and 400,000 GB-s a month, then $0.15 per million requests and $12.50 per million GB-s.
+- On the **free plan** the limits are 100,000 requests and 13,000 GB-s **a day, for the whole account** (every player together). It is not clear from the documentation that the 20:1 ratio applies to the free limit, so the estimates below **assume 1:1** (every message counts) on the free plan.
+- **Duration** is billed while the object is in memory and not hibernating (128 MB × wall-clock time). An object whose sockets are idle can hibernate and is not billed for duration.
+
+### 10.3 What 60 packets a second through the relay would cost
+If the WebSocket fallback forwarded input at the direct-path rate (60 packets a second) plus status at 10 a second, one hour of play would send the relay:
+
+| | Messages per hour | Free plan (1:1) | Paid (20:1) |
+|---|---|---|---|
+| Phone input, 60/s | 216,000 | | |
+| Desktop status, 10/s | 36,000 | | |
+| **Total incoming** | **252,000** | 252,000 requests: the **whole account's daily allowance is gone after about 24 minutes** of one player's fallback play | 12,600 billed requests |
+
+That is not acceptable on the free plan, and wasteful on any plan.
+
+### 10.4 The fallback strategy: coalescing, not 60 Hz
+The desktop only needs the **latest** stick and buttons, never the history. So the fallback sends state when it changes, at a capped rate, instead of a fixed 60 Hz stream:
+- **Buttons:** sent immediately on every change (FIRE, EMP, BOLT and PAUSE stay as responsive as on the direct path). EMP, BOLT and PAUSE taps are latched for 100 ms, so nothing is lost between two packets.
+- **Stick:** sent when it changes, at most 20 times a second (at most 50 ms extra delay on steering).
+- **Keep-alive:** every 250 ms when nothing changes (well inside the 0.5 s neutral timeout).
+- **Status (desktop → phone):** 4 a second instead of 10. It only drives the phone's display.
+- **No separate heartbeat:** keep-alive and status double as heartbeats.
+- **Relay limit:** the PairingDO closes any socket that sends more than 40 messages a second.
+
+Batching (several samples per message) was considered and rejected: it keeps the message rate high or adds latency to every sample, while coalescing removes the redundant samples entirely.
+
+### 10.5 Realistic hourly usage per player
+
+| Path | Incoming relay messages per hour | Free plan (1:1) | Paid (20:1) | Duration |
+|---|---|---|---|---|
+| **Direct** (same Wi-Fi or STUN; the normal case) | about 250: 2 connections, authentication, 2 signed signals, ICE request, plus 30-second pings | 250 requests | about 15 billed | objects hibernate: about 0 |
+| **TURN** (when configured, P2) | about 250, as direct; media goes through TURN, not the relay | 250 | about 15 | about 0; TURN about 25 MB |
+| **Fallback, typical play** (stick moving 60% of the time, 2 button changes a second) | phone 56,200 + desktop 14,400 = **about 70,600** | 70,600 requests | about 3,530 billed | up to 460.8 GB-s (object stays awake) |
+| **Fallback, worst case** (stick always moving) | phone 79,200 + desktop 14,400 = **about 93,600** | 93,600 | about 4,680 billed | up to 460.8 GB-s |
+| *(rejected: fallback at 60 Hz)* | *252,000* | *252,000* | *12,600* | *460.8 GB-s* |
+
+Pairing a phone costs about 15 requests in addition. In money on Workers Paid, beyond the included amounts, one hour of fallback costs about $0.0007 in requests and up to $0.0058 in duration: **under one cent an hour**, dominated by duration, which batching cannot reduce.
+
+What this means for the **free plan** (all players together, per day):
+- **Direct play:** about 400 player-hours a day before the 100,000-request limit.
+- **Fallback play:** about 1 to 1.4 hours a day in total (at 1:1), against 24 minutes at 60 Hz. If Cloudflare applies 20:1 on the free plan as well, about 21–28 hours a day, and then the 13,000 GB-s duration limit (about 28 hours of fallback a day) is the cap.
+- Fallback should be rare: it is used only when no direct path can be found, and once TURN is configured (P2) TURN takes most of those cases.
+- **If the daily limit is reached**, new relay requests fail until the next day. The game is unaffected; the controller says it cannot connect. Usage will be measured on staging (2.1f) before you decide on any plan change.
+
+### 10.6 Estimated monthly cost
 
 | Scenario | Workers / Durable Objects | TURN | Total |
 |---|---|---|---|
-| Development and local testing | none (local `workerd`) | none | **$0** |
-| Staging + early use on the **free plan** (up to about 1,000 controller sessions a day, little fallback traffic) | within 100,000 requests/day and 13,000 GB-s/day | within free 1,000 GB | **$0** |
-| Public launch on **Workers Paid** (recommended) | 1 M requests and 400,000 GB-s included; WebSocket messages billed 20:1, so one hour of fallback ≈ 5,400 billed requests | within free 1,000 GB for about 40,000 relayed hours | **$5/month** |
-| Heavy growth example: 2,000 hours of fallback play and 50,000 TURN hours a month | about 11 M billed requests → about $1.50 over the included 1 M; duration up to about $6.50 (see caveats) | 1,250 GB, about 250 GB over the free tier → about $12.50 | **about $19–26/month** |
+| Development and local testing (2.1a–2.1e) | none: local `wrangler dev` | none | **$0** |
+| Staging and early use on the **free plan** (e.g. 200 direct sessions a day, about 50,000 requests, plus fallback kept under about 40 minutes a day in total) | under 100,000 requests/day, within the free limit | not configured yet (P2) | **$0** |
+| Public launch on Workers Paid (**only with your separate approval**) | $5 minimum, 1 M requests and 400,000 GB-s included | free up to 1,000 GB (about 40,000 relayed hours) | **$5/month** |
+| Heavy growth example: 2,000 hours of fallback and 50,000 TURN hours a month, on Paid | requests: about 9.4 M billed → about $1.25 over the included 1 M; duration: about 921,600 GB-s → about $6.50 over the included 400,000 | 1,250 GB → about $12.50 | **about $25/month** |
+
+For comparison, the same heavy example at 60 Hz fallback would bill about 25 M requests (about $3.60 over) on Paid and would be impossible on the free plan.
 
 Caveats:
-- **Duration while forwarding fallback traffic.** Cloudflare doesn't bill a Durable Object for duration while it is idle and eligible to hibernate. With packets arriving 30 times a second, it may count as active the whole time. As an upper bound: 128 MB × 1 hour ≈ 460 GB-s per hour of fallback play. That gives about $6.50 in the heavy example (about 920,000 GB-s, minus 400,000 included, at $12.50 per million). On the free plan it means at most about 28 hours of fallback play a day before the 13,000 GB-s daily limit. Step 2.1f will measure the real figure.
-- On the free plan, the daily limit is the constraint. Heavy use of the WebSocket fallback could reach it, after which new relay requests fail for the rest of the day. The game itself is unaffected; the controller would report it can't connect. This is the main reason to recommend the $5 plan before a public launch.
-- Prices are from Cloudflare's current pricing pages ([Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/), [Workers](https://developers.cloudflare.com/workers/platform/pricing/), [Realtime TURN](https://developers.cloudflare.com/realtime/turn/faq/)) and should be rechecked when the account is created.
+- Prices and limits are from Cloudflare's pricing pages ([Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/), [Workers](https://developers.cloudflare.com/workers/platform/pricing/), [Realtime TURN](https://developers.cloudflare.com/realtime/turn/faq/)). They will be rechecked against the account before deployment.
+- The duration figure is an upper bound (the full 128 MB for the whole hour); 2.1f measures the real value.
 - Nothing is charged by Vercel beyond the existing plan.
-- I won't create accounts, keys or paid plans; each needs your go-ahead (P1–P2).
 
 ## 11. Delivery steps and tests
 
@@ -326,12 +476,12 @@ All of steps 2.1a–2.1e run locally, with no account. Step 2.1f is the only one
 
 | Step | Work | Exit criterion |
 |---|---|---|
-| 2.1a | Device keys, signing, check number, protocol messages and packet epoch; client relay interface (`connect`, `authenticate`, `send`, `onMessage`) | Unit tests for codes, hashing, SAS, signatures, packet encoding, MAC and counter |
-| 2.1b | Relay Worker: OfferDO, PairingDO, DeviceDO, Origin check, auth, rate limits, revocation, 90-day expiry, signalling and fallback forwarding; TURN-credential endpoint (mocked locally) | Protocol tests against the local relay (`wrangler dev`/Miniflare), including every refusal path |
+| 2.1a | Device keys, pairing AKE, check number, record signatures, link handshake, input protocol 2, fallback frames | Unit tests for codes, AKE refusals, SAS, signatures, packets, MAC, counters, replay |
+| 2.1b | Relay Worker: OfferDO, PairingDO, RateDO, Origin check, auth, rate limits, revocation, 90-day expiry, signalling and fallback forwarding; TURN-credential endpoint (mocked locally) | Protocol tests against the local relay (`wrangler dev`/Miniflare), including every refusal path |
 | 2.1c | WebRTC link: DataChannels, signed SDP, ICE restart, fallback ladder, heartbeats, state machine | Two-page tests: connect, drop, restart, fall back to WebSocket |
 | 2.1d | `controller.html`: touch controls, status bar, Wake Lock, all states; precache | Controller tests at phone viewports; bundle has no sim or three.js |
 | 2.1e | Desktop: Settings row, link panel, paired devices, HUD chip, lease, disconnect pause, CONTINUE WITHOUT PHONE, CSP header | Full suite + new tests below, 0 failures; report to you |
-| 2.1f | **After your approval of P1–P7:** create the Worker(s) and the TURN key, deploy staging, set `VITE_RELAY_URL`, run the tests against staging, then production | TURN path verified on real infrastructure; real-device checklist |
+| 2.1f | **Only after you explicitly authorise infrastructure:** create the Worker(s) and the TURN key, deploy staging, set `VITE_RELAY_URL`, run the tests against staging, then production | TURN path verified on real infrastructure; real-device checklist |
 
 ### 11.2 New automated tests
 Playwright with two or three browser contexts, the desktop and emulated phones, and a local relay:
@@ -339,7 +489,7 @@ Playwright with two or three browser contexts, the desktop and emulated phones, 
 | Test | Checks |
 |---|---|
 | T29 Pairing | QR URL opens the controller; check numbers match on both; confirm creates the pairing; cancel and timeout store nothing; typed-code path; remembered pairing reconnects after reloading both pages with no QR |
-| T30 Security refusals | Expired code; reused code; 6th attempt; unconfirmed pairing cannot connect or send; wrong-origin socket refused; unsigned or wrongly signed SDP refused; revoked phone refused and disconnected at once; a second paired phone cannot steer without the lease; malformed, old-sequence and wrong-epoch packets dropped; fallback packets with a bad MAC or replayed counter dropped; old protocol version gets "Update available" |
+| T30 Security refusals | Expired code; reused code; 6th attempt; unconfirmed pairing cannot connect or send; wrong-origin socket refused; unsigned or wrongly signed SDP refused; revoked phone refused and disconnected at once; a second paired phone cannot steer without the lease; malformed, protocol-1, old-sequence and old-link packets dropped; old link offers refused; fallback packets with a bad MAC or replayed counter dropped; old protocol version gets "Update available" |
 | T31 Controls | Stick in 8 directions, FIRE hold, EMP, BOLT and PAUSE from the phone produce the same simulation effect as the same input from the local touch controls (compared by state hash over fixed ticks); desktop keyboard still works alongside |
 | T32 Authority | The phone page has no simulation (no ticks, no game state) during a whole mission; only the desktop advances ticks |
 | T33 Disconnects | Closing the phone page, taking it offline, or killing the relay: neutral within 0.5 s, auto-pause within 1.5 s, CONTINUE WITHOUT PHONE works, reconnection restores control without stuck FIRE, the game stays paused until resumed; relay restart mid-session |
@@ -366,6 +516,6 @@ The existing T01–T28, all six restoration scenarios and the offline tests are 
 7. **Desktop keys are per browser profile.** Clearing site data or switching browser needs a new pairing.
 
 ## 13. Order of work after approval
-1. You review this plan.
-2. I implement steps 2.1a–2.1e locally and report the results, with no account and no cost.
-3. With your go-ahead on P1–P7, you create the Cloudflare account and the TURN key (or approve my creating them through a token you provide securely). I then deploy staging, run the infrastructure tests (2.1f), and report again before production.
+1. You reviewed and approved this plan (P1–P7, with the clarifications in revision 2).
+2. I implement steps 2.1a–2.1e locally and report the results (`PHASE2_1_REPORT.md`), with no account and no cost.
+3. Only when you explicitly authorise it: you create the free Cloudflare account (P1) and I deploy the staging relay through the secure credential route (P6), run the infrastructure tests (2.1f), and report again before production. TURN (P2) follows only after its payment requirements are confirmed with you.
