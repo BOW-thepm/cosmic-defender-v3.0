@@ -39,7 +39,8 @@ src/audio/            procedural WebAudio music and SFX
 src/debug/qaHook.js   window.__CD__ hook used by the QA suite
 tests/unit/           node:test unit tests (npm test)
 tests/e2e/qa.mjs      Playwright QA suite (npm run qa / npm run qa:legacy)
-docs/                 Phase 0 checklist, test plan, QA report
+tests/e2e/responsive.mjs  T20 responsive-layout check; known issues in responsive-baseline.json
+docs/                 Phase 0 checklist, test plan, QA report, Phase 1 stabilisation list
 ```
 
 ### Architecture notes
@@ -59,6 +60,7 @@ docs/                 Phase 0 checklist, test plan, QA report
 npm test                 # unit tests
 npm run qa               # builds, serves dist/ and runs the browser QA suite
 npm run qa:legacy        # same suite against the original single-file game (commit f5b30f2)
+npm run qa:responsive    # T20 only: responsive layout at 15 viewports vs the known-issue baseline
 ```
 
 The QA suite needs the `playwright` package and a Chromium build available on the machine

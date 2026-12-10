@@ -55,6 +55,7 @@ unless listed under "Intentional deviations" below.
 - [x] Baseline vs new comparison recorded in `docs/QA_REPORT.md`
 - [x] README with dev/build/Vercel instructions
 - [x] Push to `feature/cosmic-defender-upgrade`
+- [x] T20 responsive-layout check (15 viewports) with known pre-existing defects recorded in `tests/e2e/responsive-baseline.json`
 
 ## Intentional deviations (resource fixes only)
 - Launching from ship select after a game over clears the previous run's leftover objects (they used to stay in the scene).
@@ -67,3 +68,6 @@ unless listed under "Intentional deviations" below.
 Bug fixes that change game rules or layout: UNTOUCHABLE awarded at start, guide → pause soft-lock,
 Nova deleting bosses, PIERCING double-hit, kills lost on quit, HUD overlap, portrait camera bounds,
 contrast, bloom. These stay as-is so Phase 0 remains functionally equivalent.
+
+The full list, with acceptance criteria, is in `docs/PHASE1_STABILISATION.md` (including the
+enemy-parking issue that can make a wave unwinnable).
