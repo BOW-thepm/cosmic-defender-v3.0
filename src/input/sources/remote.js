@@ -4,7 +4,7 @@
 // channel) calls `receive(packet)`. Out-of-order or duplicate packets are
 // dropped by sequence number, and if the link goes quiet for `staleMs` the
 // controls return to neutral so the ship never keeps flying or firing on its own.
-import { decodeInput, isNewer, BTN } from '../remoteProtocol.js';
+import { decodeInput, isNewer, BTN, BTN_MASK } from '../remoteProtocol.js';
 
 export class RemoteSource {
   constructor({ staleMs = 500, name = 'remote' } = {}) {
@@ -28,7 +28,7 @@ export class RemoteSource {
     this.lastAt = nowMs;
     this.state.x = Math.max(-1, Math.min(1, +p.x || 0));
     this.state.y = Math.max(-1, Math.min(1, +p.y || 0));
-    this.state.buttons = p.buttons & 0x07;
+    this.state.buttons = p.buttons & BTN_MASK;
     return true;
   }
 
@@ -42,6 +42,8 @@ export class RemoteSource {
     if (fire) p.fireHeld = true;
     if (fire && !(this.prevButtons & BTN.FIRE)) this.manager.tap(this.slot);
     if ((b & BTN.PAUSE) && !(this.prevButtons & BTN.PAUSE)) this.manager.emit('pause', this.slot);
+    if ((b & BTN.ABILITY) && !(this.prevButtons & BTN.ABILITY)) this.manager.press(this.slot, 'special');
+    if ((b & BTN.SECONDARY) && !(this.prevButtons & BTN.SECONDARY)) this.manager.press(this.slot, 'secondary');
     this.prevButtons = b;
   }
 

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <title>COSMIC DEFENDER</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -26,6 +26,7 @@
   </div>
   <div class="splash-hi fa d3">HIGH SCORE: <b id="sp-hi">0</b></div>
   <div class="daily-btn fa d4" data-action="startDaily" id="daily-btn">★ DAILY CHALLENGE — CLAIM TODAY'S RECORD</div>
+  <button class="sp-set fa d4" data-action="openSettings" aria-label="Settings">⚙ SETTINGS</button>
 </div>
 
 <!-- ══ HOW TO PLAY ══ -->
@@ -34,14 +35,15 @@
   <div style="font-family:'Orbitron',sans-serif;font-size:clamp(.9rem,2.4vw,1.4rem);letter-spacing:.28em;color:var(--c);text-transform:uppercase;margin-bottom:.28rem" class="fa">MISSION BRIEFING</div>
   <div style="color:#3a5060;font-size:.8rem;letter-spacing:.1em;margin-bottom:.9rem" class="fa d1">Master these systems before deploying</div>
   <div class="htp-grid fa d2">
-    <div class="hcard"><div class="hcard-ico">🖱️</div><h3>MOVEMENT</h3><p>Move mouse to steer. WASD/Arrows also work. Hold to aim continuously.</p><div class="keys"><span class="k">WASD</span><span class="k">ARROWS</span><span class="k">MOUSE</span></div></div>
-    <div class="hcard"><div class="hcard-ico">🔫</div><h3>FIRING</h3><p>Click or hold to fire. 10-round clip auto-reloads in 1.8s when empty.</p><div class="keys"><span class="k">CLICK/HOLD</span><span class="k">SPACE</span></div></div>
+    <div class="hcard"><div class="hcard-ico">🖱️</div><h3>MOVEMENT</h3><p>WASD/Arrows or mouse to steer. Gamepad stick works too. On phones: joystick on the left (or drag-to-steer in Settings).</p><div class="keys"><span class="k">WASD</span><span class="k">ARROWS</span><span class="k">MOUSE</span></div></div>
+    <div class="hcard"><div class="hcard-ico">🔫</div><h3>FIRING</h3><p>Click or hold to fire. 10-round clip auto-reloads in 1.8s when empty. On phones: hold FIRE.</p><div class="keys"><span class="k">CLICK/HOLD</span><span class="k">SPACE</span></div></div>
+    <div class="hcard"><div class="hcard-ico">⚡</div><h3>EMP & HEAVY BOLT</h3><p>EMP charges with kills; at 100% it clears enemy fire and hits everything nearby. Heavy bolt costs 30 energy and punches through.</p><div class="keys"><span class="k">E / SHIFT</span><span class="k">Q / RIGHT CLICK</span></div></div>
     <div class="hcard"><div class="hcard-ico">💥</div><h3>COMBOS</h3><p>Kill quickly to build ×8 multiplier. Timer resets on each kill for max points.</p></div>
     <div class="hcard"><div class="hcard-ico">⚡</div><h3>POWER-UPS</h3><p>20% drop on kill. Fly into the spinning ring.<br>🔵 Shield ⚡ Rapid 💥 Nova ❤️ Repair ✨ ×2</p></div>
     <div class="hcard"><div class="hcard-ico">🌊</div><h3>WAVES & BOSSES</h3><p>Clear all enemies to advance. Every 5th wave spawns a Boss — multi-hit, double-shot.</p></div>
     <div class="hcard"><div class="hcard-ico">⬆️</div><h3>LEVEL UP</h3><p>After each wave, pick 1 of 3 permanent upgrades for the run.</p></div>
     <div class="hcard"><div class="hcard-ico">🏆</div><h3>SCORING</h3><p>10pts/kill × wave × combo. Flawless wave = +200 bonus. Boss = +200 base.</p></div>
-    <div class="hcard"><div class="hcard-ico">⌨️</div><h3>SHORTCUTS</h3><p>P / ESC — Pause &nbsp;|&nbsp; ? — Guide &nbsp;|&nbsp; M — Music</p><div class="keys"><span class="k">P</span><span class="k">ESC</span><span class="k">?</span><span class="k">M</span></div></div>
+    <div class="hcard"><div class="hcard-ico">⌨️</div><h3>SHORTCUTS</h3><p>P / ESC — Pause &nbsp;|&nbsp; ? — Guide &nbsp;|&nbsp; M — Music &nbsp;|&nbsp; Gamepad: A fire, Y EMP, X bolt</p><div class="keys"><span class="k">P</span><span class="k">ESC</span><span class="k">?</span><span class="k">M</span></div></div>
   </div>
   <button class="btn bg fa d3" data-action="goTo" data-arg="ship-select">CHOOSE VESSEL →</button>
 </div>
@@ -108,7 +110,12 @@
     </div>
   </div>
   <div class="xh"><div class="xring" id="xring"></div></div>
-  <div class="ammo-row"><div class="hl">AMMO</div><div class="ammo-dots" id="ammo-d"></div></div>
+  <div class="ammo-row"><div class="hl">AMMO</div><div class="ammo-dots" id="ammo-d"></div>
+    <div class="abil-row">
+      <div class="abil" id="ab-spc"><span class="abil-n">EMP</span><span class="abil-k">E</span><span class="abil-bar"><span class="abil-f" id="ab-spc-f"></span></span></div>
+      <div class="abil" id="ab-sec"><span class="abil-n">BOLT</span><span class="abil-k">Q</span></div>
+    </div>
+  </div>
   <div class="hud-btns">
     <button class="hbtn" style="color:#e05060;border-color:#3a1020" data-action="quitConfirm">← MENU</button>
     <button class="hbtn" data-action="pauseGame">⏸ P</button>
@@ -116,6 +123,14 @@
   </div>
   <div class="pu-timers" id="pu-timers"></div>
   <div class="kfeed" id="kfeed"></div>
+</div>
+<!-- ══ TOUCH CONTROLS (phones/tablets) ══ -->
+<div id="touch-ui">
+  <div class="tc-stick" id="tc-stick" aria-hidden="true"><div class="tc-knob" id="tc-knob"></div></div>
+  <div class="tc-drag-hint" aria-hidden="true">DRAG TO STEER</div>
+  <div class="tc-btn tc-sec" id="tc-sec" data-tc="secondary" role="button" aria-label="Heavy bolt"><span>BOLT</span></div>
+  <div class="tc-btn tc-spc" id="tc-spc" data-tc="special" role="button" aria-label="EMP burst"><span>EMP</span></div>
+  <div class="tc-btn tc-fire" id="tc-fire" data-tc="fire" role="button" aria-label="Fire"><span>FIRE</span></div>
 </div>
 <div id="rf-ind">⚡ RAPID FIRE<div id="rf-bar"><div id="rf-fill" style="width:100%"></div></div></div>
 <div id="chint">WASD/MOUSE — move &nbsp;|&nbsp; CLICK/SPACE — fire &nbsp;|&nbsp; P — pause &nbsp;|&nbsp; ? — guide</div>
@@ -136,6 +151,9 @@
         <div class="g-sec"><h4>COMBAT</h4>
           <div class="g-row"><span class="gk">CLICK/HOLD</span>Fire continuously</div>
           <div class="g-row"><span class="gk">SPACE</span>Single shot</div>
+          <div class="g-row"><span class="gk">E / SHIFT</span>EMP burst (when charged)</div>
+          <div class="g-row"><span class="gk">Q / R-CLICK</span>Heavy bolt (30 energy)</div>
+          <div class="g-row"><span class="gk">TOUCH</span>Joystick left · FIRE / EMP / BOLT right</div>
           <div class="g-row"><span class="gk">P / ESC</span>Pause</div>
           <div class="g-row"><span class="gk">?</span>Toggle guide</div>
           <div class="g-row"><span class="gk">M</span>Toggle music</div>
@@ -143,7 +161,7 @@
         <div class="g-sec"><h4>BARS</h4>
           <div class="g-row"><span class="gk" style="border-color:#00ff88;color:#00ff88">GREEN</span>Hull — 0 = game over</div>
           <div class="g-row"><span class="gk" style="border-color:#4488ff;color:#4488ff">BLUE</span>Shields — absorbs hits first</div>
-          <div class="g-row"><span class="gk" style="border-color:#ffaa00;color:#ffaa00">AMBER</span>Energy — cost per shot</div>
+          <div class="g-row"><span class="gk" style="border-color:#ffaa00;color:#ffaa00">AMBER</span>Energy — spent by shots and the heavy bolt</div>
         </div>
       </div>
       <div>
@@ -182,6 +200,7 @@
     <div class="pbtns">
       <button class="btn" data-action="resumeGame">▶ RESUME</button>
       <button class="btn bm bsm" data-action="showGuide">? VIEW GUIDE</button>
+      <button class="btn bsm" data-action="openSettings">⚙ SETTINGS</button>
       <button class="btn br bsm" data-action="quitGame">✕ ABORT MISSION</button>
     </div>
   </div>
@@ -195,6 +214,34 @@
     <div class="lu-bon" id="lu-bon">Wave bonus: <b>+60 pts</b></div>
     <div class="lu-sub">CHOOSE YOUR UPGRADE</div>
     <div class="lu-choices" id="lu-choices"></div>
+  </div>
+</div>
+
+<!-- ══ SETTINGS ══ -->
+<div id="settings-ov" class="off" role="dialog" aria-modal="true" aria-labelledby="set-ttl">
+  <div class="set-box">
+    <div class="set-ttl" id="set-ttl">⚙ SETTINGS</div>
+    <div class="set-row">
+      <div class="set-lbl" id="set-l-touch">TOUCH CONTROLS</div>
+      <div class="seg" role="radiogroup" aria-labelledby="set-l-touch">
+        <button class="seg-b" data-set="touchUI" data-val="auto" role="radio">AUTO</button>
+        <button class="seg-b" data-set="touchUI" data-val="on" role="radio">ON</button>
+        <button class="seg-b" data-set="touchUI" data-val="off" role="radio">OFF</button>
+      </div>
+    </div>
+    <div class="set-row">
+      <div class="set-lbl" id="set-l-mode">TOUCH MOVEMENT</div>
+      <div class="seg" role="radiogroup" aria-labelledby="set-l-mode">
+        <button class="seg-b" data-set="controls" data-val="stick" role="radio">JOYSTICK</button>
+        <button class="seg-b" data-set="controls" data-val="drag" role="radio">DRAG TO STEER</button>
+      </div>
+    </div>
+    <div class="set-row">
+      <label class="set-lbl" for="set-sens">SENSITIVITY <b id="set-sens-v">1.0×</b></label>
+      <input type="range" id="set-sens" min="0.5" max="2" step="0.1" value="1">
+    </div>
+    <div class="set-note">Settings are saved on this device.</div>
+    <button class="btn" data-action="closeSettings">✓ DONE</button>
   </div>
 </div>
 

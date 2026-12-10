@@ -9,6 +9,7 @@ import { screenFlash } from '../ui/overlays.js';
 import { gameOver } from './lifecycle.js';
 import { clampToView } from '../render/viewport.js';
 
+const DRAG_WORLD = 16;
 const shipCache = new Map(); // one mesh per ship, built once and reused across runs
 
 export function buildShip(idx) {
@@ -36,11 +37,15 @@ export function moveShip(dt, ctl) {
   p.y += ctl.moveY * spd * .65;
   // Gentle mouse/touch steering nudge
   p.x += ctl.steerX * spd * .18; p.y += ctl.steerY * spd * .14;
+  // Drag-to-steer (touch): the ship follows the finger. Displacement is in screen
+  // heights; map one screen height to the visible play height (~16 world units).
+  const dragX = ctl.dragX || 0;
+  if (ctl.dragX || ctl.dragY) { p.x += ctl.dragX * DRAG_WORLD; p.y += ctl.dragY * DRAG_WORLD; ctl.dragX = 0; ctl.dragY = 0; }
   p.x = Math.max(-12, Math.min(12, p.x));
   p.y = Math.max(-5, Math.min(6.5, p.y));
   clampToView(p); // never off-screen or under the HUD/controls, on any screen shape
   // Bank on horizontal movement
-  const bank = -ctl.moveX * .36;
+  const bank = -Math.max(-1, Math.min(1, ctl.moveX + dragX / Math.max(dt, 1e-3) * .25)) * .36;
   G.ship.rotation.z += (bank - G.ship.rotation.z) * dt * 7;
   G.ship.rotation.x = -.28 + Math.sin(clock.ms * .0009) * .04;
   G.ship.rotation.y = 0;

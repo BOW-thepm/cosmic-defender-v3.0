@@ -8,6 +8,10 @@
 //   steerX, steerY -1..1  pointer steering nudge (mouse / touch position)
 //   fireHeld       bool   a fire control is held (auto-repeat)
 //   fireTaps       int    discrete fire presses since the game last consumed them
+//   specialTaps    int    special-ability presses (EMP burst)
+//   secondaryTaps  int    secondary-weapon presses (heavy bolt)
+//   dragX, dragY   float  drag-to-steer displacement since the last frame, in
+//                         screen heights (already scaled by sensitivity)
 //
 // Sources are bound to a player slot. Single-player binds everything to slot 0;
 // co-op only needs `assign(source, 1)` for the second player's device. Discrete
@@ -15,7 +19,7 @@
 export const MAX_PLAYERS = 2;
 
 export function createControlState() {
-  return { moveX: 0, moveY: 0, steerX: 0, steerY: 0, fireHeld: false, fireTaps: 0 };
+  return { moveX: 0, moveY: 0, steerX: 0, steerY: 0, fireHeld: false, fireTaps: 0, specialTaps: 0, secondaryTaps: 0, dragX: 0, dragY: 0 };
 }
 
 const clamp1 = v => (v > 1 ? 1 : v < -1 ? -1 : v);
@@ -69,8 +73,21 @@ export class InputManager {
     const p = this.players[slot]; const n = p.fireTaps; p.fireTaps = 0; return n;
   }
 
+  /** Take pending presses of 'special' or 'secondary'. */
+  consume(slot, kind) {
+    const p = this.players[slot], k = kind + 'Taps'; if (!p) return 0;
+    const n = p[k]; p[k] = 0; return n;
+  }
+
+  /** Take the drag-to-steer displacement accumulated since the last call. */
+  consumeDrag(slot = 0) {
+    const p = this.players[slot]; const d = [p.dragX, p.dragY]; p.dragX = 0; p.dragY = 0; return d;
+  }
+
   /** Drop presses made while gameplay is not live (menus, pause, level-up). */
-  discardTaps() { for (const p of this.players) p.fireTaps = 0; }
+  discardTaps() {
+    for (const p of this.players) { p.fireTaps = 0; p.specialTaps = 0; p.secondaryTaps = 0; p.dragX = 0; p.dragY = 0; }
+  }
 
   /** Release everything held (e.g. window lost focus). */
   releaseAll() {
@@ -80,6 +97,8 @@ export class InputManager {
 
   // ── called by sources ──
   tap(slot) { const p = this.players[slot]; if (p) p.fireTaps++; }
+  press(slot, kind) { const p = this.players[slot]; if (p && (kind === 'special' || kind === 'secondary')) p[kind + 'Taps']++; }
+  drag(slot, dx, dy) { const p = this.players[slot]; if (p) { p.dragX += dx; p.dragY += dy; } }
   setSteer(slot, x, y) { const p = this.players[slot]; if (p) { p.steerX = clamp1(x); p.steerY = clamp1(y); } }
 
   // ── actions ──

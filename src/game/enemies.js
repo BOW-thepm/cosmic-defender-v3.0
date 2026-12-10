@@ -10,6 +10,7 @@ import { explode } from '../render/fx.js';
 import { floatScore, killFeed } from '../ui/overlays.js';
 import { spawnPU } from './powerups.js';
 import { takeDmg } from './player.js';
+import { chargeSpecial, SPECIAL_PER_KILL, SPECIAL_PER_BOSS } from './abilities.js';
 
 const _dir = new THREE.Vector3();
 
@@ -90,6 +91,7 @@ export function hitEnemy(ei, pos) {
     explode(pos, e.col, e.boss ? 2 : 1);
     release(e.mesh); G.enemies.splice(ei, 1);
     G.kills++;
+    chargeSpecial(e.boss ? SPECIAL_PER_BOSS : SPECIAL_PER_KILL);
     if (e.boss) { G.bossKills++; LS.set('totalBossKills', LS.get('totalBossKills', 0) + 1); G.eLeft = 0; }
     G.combo = Math.min(G.combo + 1, 8); G.comboTimer = 3; G.bestCombo = Math.max(G.bestCombo, G.combo);
     const base = e.boss ? 200 : 10 + G.wave * 5;

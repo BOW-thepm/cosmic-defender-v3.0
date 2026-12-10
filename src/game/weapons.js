@@ -7,7 +7,7 @@ import { makePlayerBullet, release } from '../render/entities.js';
 import { muzzleFlash } from '../render/fx.js';
 import { buildAmmo } from '../ui/hud.js';
 import { showToast, fireRingPulse } from '../ui/overlays.js';
-import { hitEnemy } from './enemies.js';
+import { hitEnemy, damageEnemy } from './enemies.js';
 import { takeDmg } from './player.js';
 
 export const RELOAD_TIME = 1.8;
@@ -60,9 +60,9 @@ export function updateBullets(dt) {
       for (let j = G.enemies.length - 1; j >= 0; j--) {
         const e = G.enemies[j]; if (!e || !e.mesh) continue;
         if (b.hit && b.hit.includes(e)) continue; // a piercing bolt hits each enemy once
-        if (b.mesh.position.distanceTo(e.mesh.position) < (e.boss ? 2.3 : 1.4)) {
+        if (b.mesh.position.distanceTo(e.mesh.position) < (e.boss ? 2.3 : 1.4) * (b.heavy ? 1.3 : 1)) {
           if (b.hit) b.hit.push(e);
-          hitEnemy(j, e.mesh.position.clone());
+          if (b.dmg > 1) damageEnemy(e, b.dmg); else hitEnemy(j, e.mesh.position.clone());
           if (!b.pierce) { removeBullet(i); break; }
           else { b.ph++; if (b.ph >= 2) { removeBullet(i); break; } }
         }
@@ -76,6 +76,8 @@ export function updateBullets(dt) {
   }
 }
 
-function removeBullet(i) { const b = G.bullets[i]; if (b) release(b.mesh); G.bullets.splice(i, 1); }
+function releaseBullet(b) { if (b.heavy) b.mesh.scale.setScalar(1); release(b.mesh); }
 
-export function clearBullets() { G.bullets.forEach(b => release(b.mesh)); G.bullets = []; }
+function removeBullet(i) { const b = G.bullets[i]; if (b) releaseBullet(b); G.bullets.splice(i, 1); }
+
+export function clearBullets() { G.bullets.forEach(releaseBullet); G.bullets = []; }

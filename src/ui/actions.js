@@ -2,6 +2,7 @@
 import { toggleMusic } from '../audio/audio.js';
 import * as life from '../game/lifecycle.js';
 import { goTo, clearScores, loadLB } from './screens.js';
+import { openSettings, closeSettings } from './settingsPanel.js';
 
 const ACTIONS = {
   goTo: arg => goTo(arg),
@@ -15,6 +16,8 @@ const ACTIONS = {
   showGuide: () => life.showGuide(),
   hideGuide: () => life.hideGuide(),
   toggleMusic: () => toggleMusic(),
+  openSettings: () => openSettings(),
+  closeSettings: () => closeSettings(),
   clearRecords: () => { if (confirm('Clear all records?')) { clearScores(); loadLB(); } },
 };
 

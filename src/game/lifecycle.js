@@ -29,11 +29,13 @@ export function startGame() {
   G.eLeft = 8; G.lastSpawn = 0; G.wTrans = false; G.bossSpawning = false;
   G.rf = false; G.rfT = 0; G.lastShot = -Infinity;
   G.fBonus = 1; G.spdBonus = 1; G.pierce = false; G.sRegen = 1.8;
+  G.special = 0; G.lastBolt = -Infinity;
   clock.reset();
   G.startT = Date.now(); G.runAchs = []; G._flawless = true; G._achSec = -1; G.flawlessWaves = 0;
   buildShip(ui.si);
   document.querySelectorAll('.screen').forEach(el => el.classList.add('off'));
   $('hud').style.display = 'block'; $('chint').style.display = 'block';
+  document.body.classList.add('in-game');
   resetHUD();
   $('lvlup').classList.add('off'); $('boss-warn').classList.add('off'); $('pause-panel').classList.add('off');
   updateHUD(); buildAmmo(); showWave(1, false);
@@ -63,6 +65,7 @@ export function quitGame() {
   clock.reset();
   clearObjs();
   ['hud', 'chint'].forEach(id => { const el = $(id); if (el) el.style.display = 'none'; });
+  document.body.classList.remove('in-game');
   hideRapidFire();
   ['pause-panel', 'guide-ov', 'lvlup', 'boss-warn'].forEach(id => { const el = $(id); if (el) el.classList.add('off'); });
   goTo('splash');
@@ -132,5 +135,6 @@ export function gameOver() {
   } else if (ga) ga.style.display = 'none';
 
   $('hud').style.display = 'none'; $('chint').style.display = 'none'; hideRapidFire();
+  document.body.classList.remove('in-game');
   setTimeout(() => goTo('gameover'), 950);
 }

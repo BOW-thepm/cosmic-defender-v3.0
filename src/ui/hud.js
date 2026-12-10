@@ -5,7 +5,8 @@
 // elements instead of being rebuilt every frame as in the original build.
 import { G } from '../core/state.js';
 import { $, fmtN } from '../core/utils.js';
-import { setText, setStyle, setClass, pct } from './dom.js';
+import { setText, setStyle, setClass, setVar, toggleClass, pct } from './dom.js';
+import { SPECIAL_MAX, BOLT_ENERGY } from '../game/abilities.js';
 
 const HP_OK = 'linear-gradient(90deg,#00ff88,#00e5ff)', HP_LOW = 'linear-gradient(90deg,#ff4444,#ff8800)';
 let el = null;
@@ -16,6 +17,7 @@ function refs() {
     hpb: $('hpb'), shb: $('shb'), enb: $('enb'), sc: $('sc-d'), wv: $('wv-d'), en: $('en-d'), kl: $('kl-d'),
     mm: $('mmap'), pu: $('pu-timers'), ammo: $('ammo-d'), rf: $('rf-ind'), rfFill: $('rf-fill'),
     shipDot: null, dots: [], ammoDots: [], rfTimer: null, dsTimer: null,
+    abSpc: $('ab-spc'), abSpcF: $('ab-spc-f'), abSec: $('ab-sec'), tcSpc: $('tc-spc'), tcSec: $('tc-sec'),
   };
   return el;
 }
@@ -30,7 +32,17 @@ export function updateHUD() {
   setText(r.wv, 'WAVE ' + G.wave);
   setText(r.en, G.enemies.length);
   setText(r.kl, G.kills);
-  minimap(); puTimers();
+  minimap(); puTimers(); abilities(r);
+}
+
+// ── Special / secondary readiness (HUD row and touch buttons) ──
+function abilities(r) {
+  const sp = Math.min(1, (G.special || 0) / SPECIAL_MAX), spReady = sp >= 1;
+  const en = Math.min(1, G.energy / BOLT_ENERGY), boltReady = G.energy >= BOLT_ENERGY;
+  setStyle(r.abSpcF, 'width', pct(sp));
+  toggleClass(r.abSpc, 'ready', spReady); toggleClass(r.abSec, 'ready', boltReady);
+  setVar(r.tcSpc, '--p', pct(sp)); toggleClass(r.tcSpc, 'ready', spReady);
+  setVar(r.tcSec, '--p', pct(en)); toggleClass(r.tcSec, 'ready', boltReady);
 }
 
 // ── Ammo ──

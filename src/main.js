@@ -7,12 +7,14 @@ import { initInput } from './input/index.js';
 import { togglePause, toggleGuide, initAutoPause } from './game/lifecycle.js';
 import { toggleMusic } from './audio/audio.js';
 import { initActions } from './ui/actions.js';
+import { initSettingsPanel } from './ui/settingsPanel.js';
 import { refreshSplash } from './ui/screens.js';
 import { installQAHook } from './debug/qaHook.js';
 
 initThree(frame);
 initEntityLights();
 initActions();
+initSettingsPanel();
 initInput({ onPause: togglePause, onGuide: toggleGuide, onMusic: toggleMusic });
 initAutoPause();
 refreshSplash();

@@ -7,6 +7,7 @@ import { updateParticles } from '../render/fx.js';
 import { syncEntityLights } from '../render/entities.js';
 import { moveShip, pulseShipGlow } from './player.js';
 import { updateBullets, tickReload, handleFire } from './weapons.js';
+import { handleAbilities } from './abilities.js';
 import { input } from '../input/index.js';
 import { updateEnemies } from './enemies.js';
 import { updatePowerups } from './powerups.js';
@@ -39,6 +40,7 @@ function gameLoop() {
 export function step(dt) {
   const ctl = input.player(0);
   moveShip(dt, ctl); handleFire(dt, ctl, input.consumeTaps(0));
+  handleAbilities(dt, input.consume(0, 'special'), input.consume(0, 'secondary'));
   updateBullets(dt); updateEnemies(dt);
   updateParticles(dt); updatePowerups(dt); spawnLogic(dt);
   checkWave(); updateCombo(dt);

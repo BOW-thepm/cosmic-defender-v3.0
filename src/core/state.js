@@ -12,13 +12,14 @@ export const G = {
   /* powerups */ rf: false, rfT: 0, rfMax: 5,
   /* ammo */ ammo: 10, maxAmmo: 10, reloading: false, reloadT: 0,
   /* fire */ lastShot: 0, fBonus: 1, spdBonus: 1, pierce: false, sRegen: 1.8,
+  /* abilities */ special: 0, lastBolt: -Infinity,
   /* session */ startT: 0, runAchs: [], _flawless: true, _achSec: -1, flawlessWaves: 0,
   /* bg */ nebulas: [], bgStars: null,
-  isDaily: false, bossSpawning: false,
+  isDaily: false, bossSpawning: false, settingsOpen: false,
 };
 
 // Menu-side selection (the original `_si`).
 export const ui = { si: 0 };
 
 /** True while the simulation should advance. */
-export const isLive = () => G.running && !G.paused && !G.guideOpen && !G.over && !G.lvlUp;
+export const isLive = () => G.running && !G.paused && !G.guideOpen && !G.over && !G.lvlUp && !G.settingsOpen;
