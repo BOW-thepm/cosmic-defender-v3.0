@@ -1,6 +1,6 @@
 # Phase 1 — Stabilisation and Responsive Redesign
 
-Status: **implemented, awaiting review** (including the main-menu redesign, S5). Phase 2 (QR phone controller) has not been started.
+Status: **approved by the project owner, subject to the real-device acceptance checks** (`docs/PHASE1_DEVICE_ACCEPTANCE.md`). Phase 2 architecture: `docs/PHASE2_ARCHITECTURE.md`; implementation not started.
 Branch: `feature/cosmic-defender-upgrade`. `main` is unchanged.
 
 | Commit | Scope |
