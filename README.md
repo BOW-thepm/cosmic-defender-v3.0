@@ -17,12 +17,22 @@ Node 20.19+ is required (Vite 8).
 
 ## Controls
 
-| Input | Move | Fire | Other |
-|-------|------|------|-------|
-| Keyboard | WASD / arrows | Space | P / Esc pause · ? guide · M music |
-| Mouse | cursor steers | click / hold | — |
-| Touch | touch position steers | tap | — |
-| Gamepad | left stick / D-pad | A, RB or RT (hold) | Start pause · Back guide |
+| Input | Move | Fire | EMP burst (special) | Heavy bolt (secondary) | Other |
+|-------|------|------|---------------------|------------------------|-------|
+| Keyboard | WASD / arrows | Space (hold) | E or Shift | Q | P / Esc pause · ? guide · M music |
+| Mouse | cursor steers | left button (hold) | — | right button | — |
+| Touch (phones, tablets) | virtual joystick, left half of the screen | FIRE button (hold) | EMP button | BOLT button | ⏸ pause (pause menu: guide, settings, music, quit) |
+| Gamepad | left stick / D-pad | A, RB or RT (hold) | Y | X or LB | Start pause · Back guide |
+
+- **EMP burst** charges from kills (+10 per kill, +40 per boss, slowly over time). At full charge it
+  damages every enemy near the ship and clears enemy bullets.
+- **Heavy bolt** costs 30 energy and has a short cooldown. It deals 3× damage and pierces.
+- **Settings** (⚙ on the main menu and in the pause menu): touch controls Auto/On/Off, joystick or
+  drag-to-steer, and steering sensitivity (0.5×–2×). Settings are saved inside `cd_v3`, next to
+  your progress.
+- On touch screens the joystick appears where your left thumb lands. Drag-to-steer is the optional
+  alternative: the ship follows your finger's movement anywhere on the left half.
+- The ship always stays fully on screen and out from under the HUD and the touch buttons.
 
 ## Project layout
 
@@ -31,7 +41,7 @@ index.html            markup for every screen (no inline script)
 src/main.js           entry point
 src/core/             state, storage (cd_v3), GameClock, Pool, utils
 src/data/             ships, enemies, power-ups, upgrades, achievements
-src/input/            InputManager + keyboard, mouse, touch, gamepad, remote sources
+src/input/            InputManager + keyboard, mouse, touch controls, gamepad, remote sources
 src/render/           scene, ship meshes, pooled entities, particles, LightPool
 src/game/             player, weapons, enemies, power-ups, waves, scoring, lifecycle, loop
 src/ui/               screens, ship select, HUD, overlays, data-action wiring
@@ -39,7 +49,7 @@ src/audio/            procedural WebAudio music and SFX
 src/debug/qaHook.js   window.__CD__ hook used by the QA suite
 tests/unit/           node:test unit tests (npm test)
 tests/e2e/qa.mjs      Playwright QA suite (npm run qa / npm run qa:legacy)
-tests/e2e/responsive.mjs  T20 responsive-layout check; known issues in responsive-baseline.json
+tests/e2e/responsive.mjs  T20 responsive-layout check at 15 viewports (no known-issue baseline)
 docs/                 Phase 0 checklist, test plan, QA report, Phase 1 stabilisation list
 ```
 
@@ -60,7 +70,7 @@ docs/                 Phase 0 checklist, test plan, QA report, Phase 1 stabilisa
 npm test                 # unit tests
 npm run qa               # builds, serves dist/ and runs the browser QA suite
 npm run qa:legacy        # same suite against the original single-file game (commit f5b30f2)
-npm run qa:responsive    # T20 only: responsive layout at 15 viewports vs the known-issue baseline
+npm run qa:responsive    # T20 only: responsive layout at 15 viewports; any defect fails
 ```
 
 The QA suite needs the `playwright` package and a Chromium build available on the machine

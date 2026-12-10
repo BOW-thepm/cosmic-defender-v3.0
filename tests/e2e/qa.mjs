@@ -42,10 +42,12 @@ const record = (id, name, ok, detail = '', expectedDeviation = false) => {
   results.push({ id, name, status: ok ? 'PASS' : expectedDeviation ? 'DEVIATION' : 'FAIL', detail });
   console.log(`${ok ? 'PASS' : expectedDeviation ? 'DEV ' : 'FAIL'} ${id} ${name}${detail ? ' — ' + detail : ''}`);
 };
-// KNOWN: the check ran and found only defects already recorded in a baseline file.
+// T20 rows. On the original game the layout defects that Phase 1 fixed are expected, so a
+// failed layout row there is a DEVIATION; page errors (T20f) always fail.
 const recordRow = row => {
+  if (MODE === 'legacy' && row.status === 'FAIL' && row.id !== 'T20f') row = { ...row, status: 'DEVIATION' };
   results.push(row);
-  console.log(`${row.status === 'KNOWN' ? 'KNWN' : row.status} ${row.id} ${row.name}${row.detail ? ' — ' + row.detail : ''}`);
+  console.log(`${row.status === 'DEVIATION' ? 'DEV ' : row.status} ${row.id} ${row.name}${row.detail ? ' — ' + row.detail : ''}`);
 };
 
 let server = null;
@@ -485,7 +487,7 @@ try {
     record('T22g', 'Run pauses when the page is hidden', t22g.paused, JSON.stringify(t22g));
   }
 
-  // T20 Responsive layout at 15 viewports, compared with tests/e2e/responsive-baseline.json
+  // T20 Responsive layout at 15 viewports: every layout rule must hold
   if (process.env.QA_SKIP_RESPONSIVE) console.log('T20 skipped (QA_SKIP_RESPONSIVE set)');
   else {
     console.log('T20 responsive layout (15 viewports, about 4 minutes)');
@@ -503,6 +505,6 @@ try {
   await browser.close();
   if (server) server.kill();
   const fails = results.filter(r => r.status === 'FAIL').length;
-  console.log(`\n${MODE}: ${results.filter(r => r.status === 'PASS').length} pass, ${results.filter(r => r.status === 'KNOWN').length} known baseline issues, ${results.filter(r => r.status === 'DEVIATION').length} expected deviation, ${fails} fail`);
+  console.log(`\n${MODE}: ${results.filter(r => r.status === 'PASS').length} pass, ${results.filter(r => r.status === 'DEVIATION').length} expected deviation, ${fails} fail`);
   process.exit(fails ? 1 : 0);
 }
