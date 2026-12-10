@@ -95,7 +95,8 @@ const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));
-page.on('console', m => { if (m.type() === 'error' && !/fonts\.g|ERR_|Failed to load resource/.test(m.text())) errors.push(m.text()); });
+// example.com: the T27 probe, which the page's Content-Security-Policy also refuses (expected).
+page.on('console', m => { if (m.type() === 'error' && !/fonts\.g|ERR_|Failed to load resource|https:\/\/example\.com\//.test(m.text())) errors.push(m.text()); });
 await page.route(/cdnjs\.cloudflare\.com/, r => r.fulfill({ path: THREE_JS, contentType: 'application/javascript' }));
 await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ body: '', contentType: 'text/css' }));
 await page.addInitScript(seed => {
