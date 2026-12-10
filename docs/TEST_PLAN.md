@@ -64,3 +64,4 @@ backgrounds over the game's near-black backdrop, after screen fade-in animations
 Baseline (legacy) results: `docs/qa/baseline-legacy.json`: 18 PASS, 5 DEVIATION (T03b, T13b, T13c, T17, T19), 0 FAIL.
 Phase 0 results: `docs/qa/phase0-build.json`: 23 PASS, 0 FAIL. See `docs/QA_REPORT.md`.
 Phase 1 results: `docs/qa/phase1-build.json`: 47 PASS, 0 FAIL; original game 19 PASS, 20 DEVIATION, 0 FAIL. See `docs/PHASE1_QA_REPORT.md`.
+Phase 2.0 results: `docs/qa/phase2.0-build.json`: 61 PASS, 0 FAIL; original game 20 PASS, 22 DEVIATION, 0 FAIL. See `docs/PHASE2_0_REPORT.md`.

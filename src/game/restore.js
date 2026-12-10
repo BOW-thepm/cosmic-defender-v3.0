@@ -33,6 +33,7 @@ export function restore(snap) {
   resetHUD(); hideRapidFire();
   $('pause-panel').classList.toggle('off', !(G.paused && !G.guideOpen && inGame));
   $('guide-ov').classList.toggle('off', !(G.guideOpen && inGame));
+  const wann = $('wann'); if (wann) wann.classList.add('off'); // a previous mission's wave banner
   renderLvlUp(); renderBossWarn();
   updateHUD(); buildAmmo();
   measureSafeZones();

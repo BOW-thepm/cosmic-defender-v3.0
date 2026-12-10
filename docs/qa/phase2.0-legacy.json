@@ -1,0 +1,258 @@
+{
+  "mode": "legacy",
+  "date": "2026-12-10T18:25:36.672Z",
+  "results": [
+    {
+      "id": "T01",
+      "name": "Boot",
+      "status": "PASS",
+      "detail": "splash=true hi=12.3K errors=0"
+    },
+    {
+      "id": "T02",
+      "name": "Existing cd_v3 data read, not reset",
+      "status": "PASS",
+      "detail": "medals=\"2 / 12 earned\" lbRows=1 totalKills=600"
+    },
+    {
+      "id": "T03",
+      "name": "Ship select and unlock rules",
+      "status": "PASS",
+      "detail": "locks=[false,false,false,false,false,true,true] launchLockedAfterLockedClick=false"
+    },
+    {
+      "id": "T03b",
+      "name": "Ship-select thumbnails animate; canvases do not accumulate",
+      "status": "DEVIATION",
+      "detail": "{\"thumbsAnimating\":0,\"totalCanvasesAfter3Visits\":8}"
+    },
+    {
+      "id": "T04",
+      "name": "All 7 ships: stats, shot pattern, cooldown",
+      "status": "PASS",
+      "detail": "viper:ok titan:ok phantom:ok nova:ok wraith:ok zeus:ok seraph:ok"
+    },
+    {
+      "id": "T05",
+      "name": "Clip of 10 and 1.8 s reload",
+      "status": "PASS",
+      "detail": "{\"empty\":0,\"reloading\":true,\"reloaded\":true}"
+    },
+    {
+      "id": "T06",
+      "name": "Wave 1 spawning against quota of 8",
+      "status": "PASS",
+      "detail": "{\"eLeft\":6,\"live\":2}"
+    },
+    {
+      "id": "T07",
+      "name": "Wave clear, level-up choices, wave 2",
+      "status": "PASS",
+      "detail": "{\"choices\":3,\"score\":305,\"visible\":true,\"wave\":2,\"eLeft\":12,\"lvlUp\":false}"
+    },
+    {
+      "id": "T08",
+      "name": "Boss wave: warning, 30 HP boss, boss kill counted",
+      "status": "PASS",
+      "detail": "{\"wave\":5,\"warn\":true,\"bossUp\":true,\"bossHp\":30,\"bossKills\":1,\"total\":3}"
+    },
+    {
+      "id": "T09",
+      "name": "Power-ups: shield, rapid, nova, repair, x2",
+      "status": "PASS",
+      "detail": "{\"shield\":true,\"rapid\":true,\"nova\":true,\"repair\":true,\"score\":true}"
+    },
+    {
+      "id": "T10",
+      "name": "All 7 upgrades apply",
+      "status": "PASS",
+      "detail": "{\"overdrive\":true,\"regen\":true,\"pierce\":true,\"mag\":true,\"afterburner\":true,\"scoreBoost\":true,\"hull\":true}"
+    },
+    {
+      "id": "T11",
+      "name": "Kill score formula and combo cap",
+      "status": "PASS",
+      "detail": "{\"a\":15,\"b\":30,\"c\":120,\"combo\":8,\"best\":8}"
+    },
+    {
+      "id": "T12",
+      "name": "FIRST BLOOD awarded and persisted",
+      "status": "PASS",
+      "detail": "{\"achs\":[\"wave5\",\"flawless\",\"combo5\",\"combo8\",\"firstblood\"],\"kills\":1,\"running\":true,\"paused\":false,\"lvlUp\":false,\"guide\":false,\"over\":false}"
+    },
+    {
+      "id": "T13a",
+      "name": "Pause freezes simulation, resume continues",
+      "status": "PASS",
+      "detail": "{\"panel\":true,\"p0\":-48.87151800118596,\"p1\":-48.87151800118596,\"p2\":-45.38775452873303}"
+    },
+    {
+      "id": "T13b",
+      "name": "Gameplay timers respect pause",
+      "status": "DEVIATION",
+      "detail": "{\"bossWhilePaused\":true,\"bossAfter\":true}"
+    },
+    {
+      "id": "T13c",
+      "name": "Restart cancels pending timers of the previous run",
+      "status": "DEVIATION",
+      "detail": "{\"lvlUpInNewRun\":true}"
+    },
+    {
+      "id": "T14",
+      "name": "Game over screen and save persistence",
+      "status": "PASS",
+      "detail": "{\"goShown\":true,\"before\":{\"n\":1,\"k\":1000},\"after\":{\"n\":2,\"k\":1001,\"seeded\":true,\"achsKept\":true,\"sc\":\"15\"}}"
+    },
+    {
+      "id": "T15",
+      "name": "Input: keyboard, mouse hold, touch tap, gamepad",
+      "status": "PASS",
+      "detail": "kbd dx=9.37 mouseShots=4 touchShots=1 pad=n/a (legacy has no gamepad support)"
+    },
+    {
+      "id": "T18",
+      "name": "Audio context and music toggle",
+      "status": "PASS",
+      "detail": "{\"ctx\":true,\"btn\":\"♪\"}"
+    },
+    {
+      "id": "T16",
+      "name": "Desktop and mobile layouts render",
+      "status": "PASS",
+      "detail": "screenshots in tests/e2e/artifacts/legacy/"
+    },
+    {
+      "id": "T17",
+      "name": "Memory: no geometry growth during 20 s of fire",
+      "status": "DEVIATION",
+      "detail": "{\"m5\":{\"geo\":1715,\"tex\":0,\"programs\":25,\"live\":30,\"heapMB\":11.3},\"m20\":{\"geo\":2466,\"tex\":0,\"programs\":39,\"live\":33,\"heapMB\":11.3},\"geoGrowth\":751,\"fpsSwiftShader\":37.7}"
+    },
+    {
+      "id": "T19",
+      "name": "HUD does not rebuild DOM nodes every frame",
+      "status": "DEVIATION",
+      "detail": "{\"added\":455,\"removed\":454,\"frames\":79}"
+    },
+    {
+      "id": "T21",
+      "name": "No unwinnable waves: idle player, waves 1 and 4 clear; boss keeps its distance",
+      "status": "DEVIATION",
+      "detail": "Phase 1 fix; defect present in the original game"
+    },
+    {
+      "id": "T22a",
+      "name": "UNTOUCHABLE not awarded at the start, awarded after a flawless wave",
+      "status": "DEVIATION",
+      "detail": "Phase 1 fix; defect present in the original game"
+    },
+    {
+      "id": "T22b",
+      "name": "Guide from pause returns to the pause menu (no soft-lock)",
+      "status": "DEVIATION",
+      "detail": "Phase 1 fix; defect present in the original game"
+    },
+    {
+      "id": "T22c",
+      "name": "Nova bomb clears regular enemies and wounds the boss",
+      "status": "DEVIATION",
+      "detail": "Phase 1 fix; defect present in the original game"
+    },
+    {
+      "id": "T22d",
+      "name": "Piercing bolt damages each enemy once",
+      "status": "DEVIATION",
+      "detail": "Phase 1 fix; defect present in the original game"
+    },
+    {
+      "id": "T22e",
+      "name": "Enemy contact damages the ship and resolves",
+      "status": "DEVIATION",
+      "detail": "Phase 1 fix; defect present in the original game"
+    },
+    {
+      "id": "T22f",
+      "name": "Quitting mid-run keeps lifetime kills",
+      "status": "DEVIATION",
+      "detail": "Phase 1 fix; defect present in the original game"
+    },
+    {
+      "id": "T22g",
+      "name": "Run pauses when the page is hidden",
+      "status": "DEVIATION",
+      "detail": "Phase 1 fix; defect present in the original game"
+    },
+    {
+      "id": "T23",
+      "name": "Touch controls: joystick, hold-to-fire, EMP, bolt, drag mode",
+      "status": "DEVIATION",
+      "detail": "Phase 1 feature; the original game has no touch controls"
+    },
+    {
+      "id": "T24",
+      "name": "Main menu: profile, navigation, quick launch, daily challenge, ship showcase",
+      "status": "DEVIATION",
+      "detail": "Phase 1 feature; the original game has a different main menu"
+    },
+    {
+      "id": "T25",
+      "name": "Restore a mission in progress (F1–F6)",
+      "status": "DEVIATION",
+      "detail": "Phase 2.0 feature; the original game has no snapshot/restore"
+    },
+    {
+      "id": "T26",
+      "name": "Offline start and safe updates (service worker)",
+      "status": "DEVIATION",
+      "detail": "Phase 2.0 feature; the original game loads three.js from a CDN and has no offline cache"
+    },
+    {
+      "id": "T27",
+      "name": "Standalone: suite runs with relay, STUN, TURN and all outside hosts blocked",
+      "status": "PASS",
+      "detail": "probe: blocked"
+    },
+    {
+      "id": "T20a",
+      "name": "Responsive: main menu fits, readable contrast",
+      "status": "DEVIATION",
+      "detail": "19 defects: desktop-1920x1080: menu.lowContrastText; desktop-1440x900: menu.lowContrastText; desktop-1366x768: menu.lowContrastText; desktop-1280x800: menu.lowContrastText; desktop-1024x768: menu.lowContrastText; short-1280x600: menu.lowContrastText; …"
+    },
+    {
+      "id": "T20b",
+      "name": "Responsive: ship selection fits without scrolling",
+      "status": "DEVIATION",
+      "detail": "47 defects: desktop-1920x1080: shipselect.backOverlapsTitle; desktop-1920x1080: shipselect.lowContrastText; desktop-1440x900: shipselect.backOverlapsTitle; desktop-1440x900: shipselect.lowContrastText; desktop-1366x768: shipselect.backOverlapsTitle; desktop-1366x768: shipselect.lowContrastText; …"
+    },
+    {
+      "id": "T20c",
+      "name": "Responsive: HUD has no overlaps, readable text and contrast",
+      "status": "DEVIATION",
+      "detail": "133 defects: desktop-1920x1080: hud.lowContrastText; desktop-1920x1080: hud.overlap:ammo×controlHint; desktop-1920x1080: hud.overlap:hudC×toast; desktop-1920x1080: hud.overlap:hudR×hudBtns; desktop-1920x1080: hud.overlap:hudR×killFeed; desktop-1920x1080: hud.overlap:hudR×medalPop; …"
+    },
+    {
+      "id": "T20d",
+      "name": "Responsive: touch controls present, 44px+, clear of the HUD",
+      "status": "DEVIATION",
+      "detail": "42 defects: portrait-390x844: touch.missing:fire; portrait-390x844: touch.missing:secondary; portrait-390x844: touch.missing:special; portrait-390x844: touch.missing:stick; portrait-390x844: touch.smallTarget:? GUIDE; portrait-390x844: touch.smallTarget:← MENU; …"
+    },
+    {
+      "id": "T20e",
+      "name": "Responsive: ship stays on screen and clear of HUD/controls at every corner",
+      "status": "DEVIATION",
+      "detail": "66 defects: desktop-1920x1080: ship.leavesViewAtCorner:topRight; desktop-1920x1080: ship.underHudAtCorner:topRight×hudR; desktop-1440x900: ship.leavesViewAtCorner:bottomRight; desktop-1440x900: ship.leavesViewAtCorner:topRight; desktop-1440x900: ship.underHudAtCorner:topLeft×hudL; desktop-1366x768: ship.leavesViewAtCorner:topRight; …"
+    },
+    {
+      "id": "T20f",
+      "name": "Responsive: no page errors at any viewport",
+      "status": "PASS",
+      "detail": "15 viewports"
+    },
+    {
+      "id": "T00",
+      "name": "No runtime errors during the suite",
+      "status": "PASS",
+      "detail": ""
+    }
+  ]
+}

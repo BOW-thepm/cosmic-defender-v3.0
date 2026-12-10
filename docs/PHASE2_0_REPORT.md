@@ -72,7 +72,57 @@ Scope, as approved (D5, D6 of `PHASE2_ARCHITECTURE.md` revision 2):
 
 ## 2. Results
 
-RESULTS_PLACEHOLDER
+All runs use Playwright with Chromium (SwiftShader) on the built game. Raw results:
+- `docs/qa/phase2.0-build.json`, `docs/qa/phase2.0-legacy.json`;
+- restore details in `docs/qa/phase2.0-restore.json`;
+- screenshots in `docs/qa/screenshots/phase2.0/`.
+
+| Suite | Result |
+|---|---|
+| Unit tests (`npm test`) | **37 / 37 pass**. New: generator sequence and state copy, shuffle, fixed step at 60 Hz and 120 Hz, catch-up cap, named timers fire in order and after a copy. The GameClock tests were removed with GameClock. |
+| Full QA, new build (`npm run qa`) | **61 PASS, 0 FAIL**: T01–T19, T21–T24 unchanged and passing; T20a–f **0 defects at all 15 viewports**; new T25a–g, T26a–f, T27 |
+| Same suite on the original game (`npm run qa:legacy`) | 20 PASS, 22 expected DEVIATION, 0 FAIL. T25/T26 are new expected deviations: the original has neither feature. T27 passes on the original too. |
+| Standalone (T27) | The whole suite ran with every outside host unreachable: relay, STUN, TURN, CDNs. All traffic goes to a dead local proxy, and a probe request to an outside host failed. No startup delay or errors were caused. |
+
+Phase 1 numbers held steady:
+- T17: 5 shader programs and 1 geometry of growth over 20 s of fire.
+- T21: wave 1 cleared at 31.6 s of game time, wave 4 at 49.3 s; the boss held at z −18, minimum distance 23.
+
+### 2.1 The six restoration scenarios (T25, §10.1)
+Each fixture is built by real play on page A:
+- waves cleared by destroying spawned enemies;
+- upgrades picked from the offered three;
+- power-ups dropped by kills and collected through the normal path;
+- the clip emptied with held fire, EMP and bolt used through tick input.
+
+| Fixture | At the snapshot | Round trip | §6 fields (9 rows) | A = B, 600 ticks | Phone C | Other checks |
+|---|---|---|---|---|---|---|
+| F1 mid-wave combat | wave 3 after 2 upgrades; 7 enemies of 2 types with 2 health values; 7 player and 9 enemy bullets; 2 power-ups; rapid fire and ×2 score running; combo ×6; reload half-way (0.82 s left); EMP 96 % charged; bolt cooling down; shield regenerating | equal | all kept | 10/10 hashes | **10/10 identical** | Ship steered to x = 8.0 on the desktop is clamped to 3.8 on the phone; every other fact is equal after the tick |
+| F2 boss warning | wave 5, warning shown, boss spawn timer pending | equal | all kept | 10/10: the boss spawns on the same tick | clamp moved ship | Warning banner shown after restore |
+| F3 boss fight | boss alive at reduced health, boss shot in flight, 3 regular enemies, Nova on the field | equal | all kept | 10/10 | **10/10 identical** | Boss mesh present |
+| F4 level-up open | wave 3 cleared, three offers | equal | all kept | 10/10 | clamp moved ship | All three pages show the same three upgrades; clicking the second gives the same state hash on A, B and C |
+| F5 paused, guide from pause | guide open over the pause menu in combat | equal | all kept | 10/10 | clamp moved ship | Restored with the guide showing; closing it returns to the pause menu (T22b path); resume continues |
+| F6 daily run | daily, Viper, combat with bullets, power-ups, rapid fire and combo | equal | all kept | 10/10 | clamp moved ship | Daily seed derived from the date |
+
+Every fixture also passed these checks:
+- **Rendering.** Mesh count per kind equals entity count per kind (enemies, boss, power-ups, player bullets, enemy bullets, ship). The menu is hidden, the HUD is shown, and the arena is not blank.
+- **No leakage.** Each restore page first ran a different mission: another ship, entities in flight, and a level-up timer pending. After restore, no extra pooled mesh and no timer from it remained.
+- **Page errors.** No page errors on any page (T25g).
+
+**About copy C (390×844 portrait).** A, B and C are first compared one tick after restore:
+- A and B: the full hash is equal;
+- A and C: every fact the ship's position cannot change within a tick is equal.
+
+In F1 and F3 the ship stayed inside the phone's view, so C matched A exactly for all 600 ticks. In F2, F4, F5 and F6 the scripted steering took the ship below the phone's safe area. The Phase 1 clamp then moved it, so the run legitimately diverged from that tick. That is the documented limitation 6 (§4 below).
+
+### 2.2 Offline cache (T26)
+| Test | Result |
+|---|---|
+| T26a Offline after one online visit | Started offline and played 300 ticks with firing |
+| T26b Nothing outside the build cached | 1 cache, holding exactly the 3 build files. Requests for `/api/session?token=…`, `/relay/connect?pair=…` and `/pair/claim?code=…`, a POST, and a page URL with `?pair=…#key=…` left nothing in the cache. |
+| T26c Update during a mission | The new version waited while the mission ran. The mission tab was not reloaded and kept playing. A new tab started on the new version, and the old cache was removed. |
+| T26d Failed update | A release whose file list included a missing file never installed. The working version stayed in control and still started offline. |
+| T26e Eviction | After all caches were deleted, the game loaded from the network, the cache rebuilt itself, and the next offline start worked. |
 
 ## 3. Changes in behaviour you may notice
 1. **Mission time** on the pause and game-over screens now counts play time only. It used to count wall-clock time, including pauses. This follows from removing `Date.now()` from gameplay.
@@ -90,10 +140,7 @@ The only difference is where the random numbers come from. T21 still clears wave
 ## 4. Remaining limitations
 1. **Portrait clamp after a desktop → phone restore** (architecture §13, limitation 6).
    - The ship keeps its world position. If the phone cannot show it there, the Phase 1 clamp moves it on the first tick. In F1, a ship steered to x = 9.7 on the desktop appears at x ≈ 4.3 on a 390×844 phone. From then on the two copies legitimately differ, because the ship is somewhere else.
-   - In the tests, the desktop's rest position is below the portrait safe area, so copy C always diverges after the first tick. T25 therefore checks C differently:
-     - C equals A exactly at restore;
-     - after one tick, every fact the ship's position cannot affect is equal;
-     - the ship is on screen.
+   - T25 shows both cases. Where the ship stays inside the phone's view, the phone runs identically (F1, F3: 600 ticks). Where it does not, the runs diverge from the clamp onwards, and T25 checks that only the clamp differs.
 2. **Medals depend on the device's saved progress.** `checkAchs` compares against the medals already saved in `cd_v3` on that device. Two devices with different save files can therefore award a medal at different moments. Gameplay is unaffected. Hash comparisons leave out `runAchs`, and Phase 2.2 handoff will carry the medals earned in the run.
 3. **Determinism holds within one browser engine.** It relies on IEEE-754 doubles and `Math.sin` / `Math.sqrt`.
    - The tests prove it for Chromium on one machine: A, B and C are separate pages and contexts.
@@ -107,7 +154,14 @@ The only difference is where the random numbers come from. T21 still clears wave
    - smoothness on a 120 Hz screen.
 
 ## 5. Regressions
-REGRESSIONS_PLACEHOLDER
+**No regressions found.** The full Phase 0/1 suite passes unchanged in what it checks, on all 15 viewports. Two kinds of test changes were needed, neither weakening a check:
+- Tests that read or moved entities through `mesh.position` now use a helper `posOf()`, which reads `pos` on the new build and `mesh.position` on the original. This keeps the comparison suite runnable on both.
+- T20's menu measurement now waits for the menu's 0.48 s fade-in to finish, as the other T20 screens already did. One run on a heavily loaded machine measured mid-animation and reported a 6 px overflow at 667×375. The same build measured 0 px once the animation had finished.
+
+**Found during this step, present since Phase 1 (not changed).** If the player holds the ship against the left or right edge, it slowly sinks: holding → for 8 s moves it from y = 0 to y ≈ −4.2.
+- Cause: the Phase 1 on-screen clamp moves the ship along a camera ray, and with the angled camera that ray is not level.
+- I measured the same numbers on the Phase 1 build (`72b5c0f`) and on 2.0, so this is not a regression.
+- I have not changed it, because it alters Phase 1 gameplay. The fix is small: when only the horizontal position needs clamping, solve for x at the ship's current height. I can include it whenever you approve it.
 
 ## 6. Files
 

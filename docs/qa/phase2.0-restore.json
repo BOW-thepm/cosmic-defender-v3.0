@@ -1,0 +1,1140 @@
+{
+  "F1": {
+    "name": "Mid-wave combat",
+    "facts": {
+      "wave": 3,
+      "phase": "playing",
+      "enemies": 7,
+      "types": 2,
+      "hps": 2,
+      "pbullets": 7,
+      "ebullets": 9,
+      "bossBullets": 0,
+      "powerups": 2,
+      "nova": true,
+      "rf": true,
+      "ds": true,
+      "combo": 6,
+      "comboTimer": 2.233333333333336,
+      "reloading": true,
+      "reloadT": 0.816666666666669,
+      "special": 96.10833333333426,
+      "boltCooldown": true,
+      "upgrades": 2,
+      "shieldRegen": true,
+      "boss": null,
+      "bossTimer": false,
+      "bossWarn": false,
+      "lvlUp": false,
+      "choices": 0,
+      "paused": false,
+      "guide": false,
+      "daily": false,
+      "sel": 1,
+      "regulars": 7,
+      "over": false
+    },
+    "upgrades": [
+      "upgrade PIERCING",
+      "upgrade SCORE BOOST"
+    ],
+    "trace": [
+      "Power-ups: d:15/9/4",
+      "Enemy fire i:0/6/0",
+      "Combo: three:65/8/6",
+      "Rapid fire:65/8/6",
+      "Empty the cl:65/8/6",
+      "Heavy bolt:96/7/9"
+    ],
+    "fixture": [
+      {
+        "n": "wave ≥ 3",
+        "ok": true
+      },
+      {
+        "n": "≥ 6 enemies",
+        "ok": true
+      },
+      {
+        "n": "≥ 2 enemy types",
+        "ok": true
+      },
+      {
+        "n": "different health",
+        "ok": true
+      },
+      {
+        "n": "≥ 5 player bullets",
+        "ok": true
+      },
+      {
+        "n": "≥ 3 enemy bullets",
+        "ok": true
+      },
+      {
+        "n": "≥ 2 power-ups",
+        "ok": true
+      },
+      {
+        "n": "rapid fire active",
+        "ok": true
+      },
+      {
+        "n": "double score active",
+        "ok": true
+      },
+      {
+        "n": "combo ≥ 3 timer running",
+        "ok": true
+      },
+      {
+        "n": "reload half-way",
+        "ok": true
+      },
+      {
+        "n": "EMP partly charged",
+        "ok": true
+      },
+      {
+        "n": "bolt on cooldown",
+        "ok": true
+      },
+      {
+        "n": "≥ 2 upgrades",
+        "ok": true
+      },
+      {
+        "n": "shield regenerating",
+        "ok": true
+      }
+    ],
+    "decoy": {
+      "enemies": 8,
+      "bullets": 3,
+      "timers": 0,
+      "runId": "3d9c3133-3515-44d0-aa70-21160b4a81c8"
+    },
+    "fields": {
+      "Current wave": "ok",
+      "Player position": "ok",
+      "Health and shield": "ok",
+      "Ammo and energy": "ok",
+      "Weapons and abilities": "ok",
+      "Enemies and enemy fire": "ok",
+      "Score and combo": "ok",
+      "Upgrades and power-ups": "ok",
+      "Timers and mission progress": "ok"
+    },
+    "render": {
+      "counts": {
+        "enemy": 7,
+        "boss": 0,
+        "pu": 2,
+        "pbullet": 7,
+        "ebullet": 9,
+        "ship": 1
+      },
+      "views": {
+        "enemy": 7,
+        "boss": 0,
+        "pu": 2,
+        "pbullet": 7,
+        "ebullet": 9,
+        "ship": 1
+      },
+      "pixels": {
+        "lit": 153,
+        "colours": 70
+      },
+      "activePoolMeshes": 25,
+      "dom": {
+        "hud": true,
+        "pause": false,
+        "guide": false,
+        "lvlup": false,
+        "bossWarn": false,
+        "choices": [],
+        "splashOff": true
+      }
+    },
+    "tick1": {
+      "restoredEqual": true,
+      "AeqB": true,
+      "CdiffersIn": [],
+      "shipA": {
+        "x": -3.356065264065095,
+        "y": 0,
+        "z": 5
+      },
+      "shipC": {
+        "x": -3.356065264065095,
+        "y": 0,
+        "z": 5
+      }
+    },
+    "behaviour": {
+      "hashesA": [
+        "641a9ab7@3640",
+        "b2a5c708@3700",
+        "b4c93a28@3760",
+        "0f773f88@3820",
+        "a4310b76@3880",
+        "ed6e3ab5@3940",
+        "24ce5db7@4000",
+        "7c8e1aa9@4060",
+        "910704eb@4120",
+        "d29f784d@4180"
+      ],
+      "matchB": true,
+      "matchC": true,
+      "firstDiffC": -1,
+      "clampMovesOnC": 0
+    },
+    "portraitClamp": {
+      "desktopShip": {
+        "x": 7.985519812504117,
+        "y": 1.2177281791266263,
+        "z": 5
+      },
+      "phoneShip": {
+        "x": 3.7611420025222415,
+        "y": 1.15281547396369,
+        "z": 5
+      },
+      "desktopOnPhoneScreen": true,
+      "phoneOnScreen": true,
+      "sameFacts": true,
+      "differing": [],
+      "a": {
+        "rng": {
+          "s": 1358744413
+        },
+        "tick": 4251,
+        "score": 8634,
+        "hp": 160,
+        "shield": 71.00000000000081,
+        "ammo": 9,
+        "wave": 3,
+        "timers": [],
+        "enemyIds": [
+          "56:4",
+          "70:3",
+          "82:3",
+          "94:3",
+          "112:3",
+          "119:3"
+        ],
+        "pu": [],
+        "bullets": 9
+      },
+      "c": {
+        "rng": {
+          "s": 1358744413
+        },
+        "tick": 4251,
+        "score": 8634,
+        "hp": 160,
+        "shield": 71.00000000000081,
+        "ammo": 9,
+        "wave": 3,
+        "timers": [],
+        "enemyIds": [
+          "56:4",
+          "70:3",
+          "82:3",
+          "94:3",
+          "112:3",
+          "119:3"
+        ],
+        "pu": [],
+        "bullets": 9
+      }
+    },
+    "after600": {
+      "tick": 4251,
+      "phase": "playing",
+      "wave": 3,
+      "enemies": 6,
+      "timers": []
+    },
+    "checks": {
+      "fixture": true,
+      "round trip": true,
+      "fields": true,
+      "behaviour A=B=C": true,
+      "choices/return path": true,
+      "rendering": true,
+      "no leakage": true,
+      "portrait clamp only": true
+    }
+  },
+  "F2": {
+    "name": "Boss warning pending",
+    "facts": {
+      "wave": 5,
+      "phase": "bossWarning",
+      "enemies": 0,
+      "types": 0,
+      "hps": 0,
+      "pbullets": 0,
+      "ebullets": 0,
+      "bossBullets": 0,
+      "powerups": 1,
+      "nova": false,
+      "rf": false,
+      "ds": false,
+      "combo": 8,
+      "comboTimer": 0.9833333333333404,
+      "reloading": false,
+      "reloadT": 0,
+      "special": 44.00833333333315,
+      "boltCooldown": false,
+      "upgrades": 4,
+      "shieldRegen": false,
+      "boss": null,
+      "bossTimer": true,
+      "bossWarn": true,
+      "lvlUp": false,
+      "choices": 0,
+      "paused": false,
+      "guide": false,
+      "daily": false,
+      "sel": 5,
+      "regulars": 0,
+      "over": false
+    },
+    "upgrades": [
+      "upgrade SCORE BOOST",
+      "upgrade PIERCING",
+      "upgrade SHIELD REGEN",
+      "upgrade AFTERBURNER"
+    ],
+    "trace": [],
+    "fixture": [
+      {
+        "n": "wave 5",
+        "ok": true
+      },
+      {
+        "n": "warning shown",
+        "ok": true
+      },
+      {
+        "n": "boss spawn pending",
+        "ok": true
+      },
+      {
+        "n": "no boss yet",
+        "ok": true
+      }
+    ],
+    "decoy": {
+      "enemies": 8,
+      "bullets": 3,
+      "timers": 0,
+      "runId": "dc3fefd9-1c68-491f-a8db-0f22c2d26df8"
+    },
+    "fields": {
+      "Current wave": "ok",
+      "Player position": "ok",
+      "Health and shield": "ok",
+      "Ammo and energy": "ok",
+      "Weapons and abilities": "ok",
+      "Enemies and enemy fire": "ok",
+      "Score and combo": "ok",
+      "Upgrades and power-ups": "ok",
+      "Timers and mission progress": "ok"
+    },
+    "render": {
+      "counts": {
+        "enemy": 0,
+        "boss": 0,
+        "pu": 1,
+        "pbullet": 0,
+        "ebullet": 0,
+        "ship": 1
+      },
+      "views": {
+        "enemy": 0,
+        "boss": 0,
+        "pu": 1,
+        "pbullet": 0,
+        "ebullet": 0,
+        "ship": 1
+      },
+      "pixels": {
+        "lit": 116,
+        "colours": 42
+      },
+      "activePoolMeshes": 1,
+      "dom": {
+        "hud": true,
+        "pause": false,
+        "guide": false,
+        "lvlup": false,
+        "bossWarn": true,
+        "choices": [],
+        "splashOff": true
+      }
+    },
+    "tick1": {
+      "restoredEqual": true,
+      "AeqB": true,
+      "CdiffersIn": [],
+      "shipA": {
+        "x": 2.6752415014714894,
+        "y": 0,
+        "z": 5
+      },
+      "shipC": {
+        "x": 2.6752415014714894,
+        "y": 0,
+        "z": 5
+      }
+    },
+    "behaviour": {
+      "hashesA": [
+        "ada649d1@5936",
+        "4cfb7dc1@5996",
+        "efff0e9b@6056",
+        "52ca8af9@6116",
+        "a68328cc@6176",
+        "a8394e86@6236",
+        "11c17967@6296",
+        "0c95e7eb@6356",
+        "701a5282@6416",
+        "3b68e9d0@6454"
+      ],
+      "matchB": true,
+      "matchC": false,
+      "firstDiffC": 0,
+      "clampMovesOnC": 82
+    },
+    "after600": {
+      "tick": 6454,
+      "phase": "levelUp",
+      "wave": 5,
+      "enemies": 0,
+      "timers": []
+    },
+    "checks": {
+      "fixture": true,
+      "round trip": true,
+      "fields": true,
+      "behaviour A=B=C": true,
+      "choices/return path": true,
+      "rendering": true,
+      "no leakage": true,
+      "portrait clamp only": true
+    }
+  },
+  "F3": {
+    "name": "Boss fight",
+    "facts": {
+      "wave": 5,
+      "phase": "playing",
+      "enemies": 4,
+      "types": 2,
+      "hps": 3,
+      "pbullets": 0,
+      "ebullets": 1,
+      "bossBullets": 1,
+      "powerups": 1,
+      "nova": true,
+      "rf": false,
+      "ds": false,
+      "combo": 2,
+      "comboTimer": 2.966666666666667,
+      "reloading": false,
+      "reloadT": 0,
+      "special": 100,
+      "boltCooldown": false,
+      "upgrades": 4,
+      "shieldRegen": false,
+      "boss": {
+        "hp": 26,
+        "max": 30
+      },
+      "bossTimer": false,
+      "bossWarn": false,
+      "lvlUp": false,
+      "choices": 0,
+      "paused": false,
+      "guide": false,
+      "daily": false,
+      "sel": 5,
+      "regulars": 3,
+      "over": false
+    },
+    "upgrades": [
+      "upgrade HULL REPAIR",
+      "upgrade OVERDRIVE",
+      "upgrade SHIELD REGEN",
+      "upgrade HULL REPAIR"
+    ],
+    "trace": [],
+    "fixture": [
+      {
+        "n": "boss alive and damaged",
+        "ok": true
+      },
+      {
+        "n": "boss bullets in flight",
+        "ok": true
+      },
+      {
+        "n": "regular enemies present",
+        "ok": true
+      },
+      {
+        "n": "nova on the field",
+        "ok": true
+      }
+    ],
+    "decoy": {
+      "enemies": 8,
+      "bullets": 3,
+      "timers": 0,
+      "runId": "7a917aa4-eeeb-4f94-9dda-747ab19a54e6"
+    },
+    "fields": {
+      "Current wave": "ok",
+      "Player position": "ok",
+      "Health and shield": "ok",
+      "Ammo and energy": "ok",
+      "Weapons and abilities": "ok",
+      "Enemies and enemy fire": "ok",
+      "Score and combo": "ok",
+      "Upgrades and power-ups": "ok",
+      "Timers and mission progress": "ok"
+    },
+    "render": {
+      "counts": {
+        "enemy": 3,
+        "boss": 1,
+        "pu": 1,
+        "pbullet": 0,
+        "ebullet": 1,
+        "ship": 1
+      },
+      "views": {
+        "enemy": 3,
+        "boss": 1,
+        "pu": 1,
+        "pbullet": 0,
+        "ebullet": 1,
+        "ship": 1
+      },
+      "pixels": {
+        "lit": 140,
+        "colours": 66
+      },
+      "activePoolMeshes": 6,
+      "dom": {
+        "hud": true,
+        "pause": false,
+        "guide": false,
+        "lvlup": false,
+        "bossWarn": false,
+        "choices": [],
+        "splashOff": true
+      }
+    },
+    "tick1": {
+      "restoredEqual": true,
+      "AeqB": true,
+      "CdiffersIn": [],
+      "shipA": {
+        "x": 0.13948343609611,
+        "y": 0,
+        "z": 5
+      },
+      "shipC": {
+        "x": 0.13948343609611,
+        "y": 0,
+        "z": 5
+      }
+    },
+    "behaviour": {
+      "hashesA": [
+        "7939675b@10888",
+        "3ed7ff68@10948",
+        "2d66255b@11008",
+        "26bb4d52@11068",
+        "9681e12f@11128",
+        "f3170118@11188",
+        "47f6bb03@11248",
+        "e4e6632d@11308",
+        "7d037aff@11368",
+        "80df1077@11428"
+      ],
+      "matchB": true,
+      "matchC": true,
+      "firstDiffC": -1,
+      "clampMovesOnC": 0
+    },
+    "after600": {
+      "tick": 11428,
+      "phase": "playing",
+      "wave": 5,
+      "enemies": 2,
+      "timers": []
+    },
+    "checks": {
+      "fixture": true,
+      "round trip": true,
+      "fields": true,
+      "behaviour A=B=C": true,
+      "choices/return path": true,
+      "rendering": true,
+      "no leakage": true,
+      "portrait clamp only": true
+    }
+  },
+  "F4": {
+    "name": "Level-up choice open",
+    "facts": {
+      "wave": 3,
+      "phase": "levelUp",
+      "enemies": 0,
+      "types": 0,
+      "hps": 0,
+      "pbullets": 0,
+      "ebullets": 0,
+      "bossBullets": 0,
+      "powerups": 1,
+      "nova": false,
+      "rf": false,
+      "ds": false,
+      "combo": 8,
+      "comboTimer": 1.983333333333337,
+      "reloading": false,
+      "reloadT": 0,
+      "special": 65.7583333333335,
+      "boltCooldown": false,
+      "upgrades": 2,
+      "shieldRegen": false,
+      "boss": null,
+      "bossTimer": false,
+      "bossWarn": false,
+      "lvlUp": true,
+      "choices": 3,
+      "paused": false,
+      "guide": false,
+      "daily": false,
+      "sel": 5,
+      "regulars": 0,
+      "over": false
+    },
+    "upgrades": [
+      "upgrade EXT. MAG",
+      "upgrade OVERDRIVE"
+    ],
+    "trace": [],
+    "fixture": [
+      {
+        "n": "level-up open",
+        "ok": true
+      },
+      {
+        "n": "three offers",
+        "ok": true
+      }
+    ],
+    "decoy": {
+      "enemies": 8,
+      "bullets": 3,
+      "timers": 0,
+      "runId": "ba7cb0fc-4b88-4bfe-8344-12b3aaeecd64"
+    },
+    "fields": {
+      "Current wave": "ok",
+      "Player position": "ok",
+      "Health and shield": "ok",
+      "Ammo and energy": "ok",
+      "Weapons and abilities": "ok",
+      "Enemies and enemy fire": "ok",
+      "Score and combo": "ok",
+      "Upgrades and power-ups": "ok",
+      "Timers and mission progress": "ok"
+    },
+    "render": {
+      "counts": {
+        "enemy": 0,
+        "boss": 0,
+        "pu": 1,
+        "pbullet": 0,
+        "ebullet": 0,
+        "ship": 1
+      },
+      "views": {
+        "enemy": 0,
+        "boss": 0,
+        "pu": 1,
+        "pbullet": 0,
+        "ebullet": 0,
+        "ship": 1
+      },
+      "pixels": {
+        "lit": 104,
+        "colours": 33
+      },
+      "activePoolMeshes": 1,
+      "dom": {
+        "hud": true,
+        "pause": false,
+        "guide": false,
+        "lvlup": true,
+        "bossWarn": false,
+        "choices": [
+          "OVERDRIVE",
+          "SHIELD REGEN",
+          "EXT. MAG"
+        ],
+        "splashOff": true
+      }
+    },
+    "choices": [
+      [
+        "OVERDRIVE",
+        "SHIELD REGEN",
+        "EXT. MAG"
+      ],
+      [
+        "OVERDRIVE",
+        "SHIELD REGEN",
+        "EXT. MAG"
+      ],
+      [
+        "OVERDRIVE",
+        "SHIELD REGEN",
+        "EXT. MAG"
+      ]
+    ],
+    "pickedHash": [
+      "b7b0fcf8",
+      "b7b0fcf8",
+      "b7b0fcf8"
+    ],
+    "tick1": {
+      "restoredEqual": true,
+      "AeqB": true,
+      "CdiffersIn": [],
+      "shipA": {
+        "x": 2.473865995271437,
+        "y": 0,
+        "z": 5
+      },
+      "shipC": {
+        "x": 2.473865995271437,
+        "y": 0,
+        "z": 5
+      }
+    },
+    "behaviour": {
+      "hashesA": [
+        "2eaf344a@4066",
+        "7b938620@4126",
+        "e8dc8cc1@4186",
+        "33b610ba@4246",
+        "166a41c3@4306",
+        "298dca09@4366",
+        "e10c64c8@4426",
+        "1fc94df0@4486",
+        "08eab940@4546",
+        "05991dd7@4606"
+      ],
+      "matchB": true,
+      "matchC": false,
+      "firstDiffC": 0,
+      "clampMovesOnC": 71
+    },
+    "after600": {
+      "tick": 4606,
+      "phase": "playing",
+      "wave": 4,
+      "enemies": 6,
+      "timers": []
+    },
+    "checks": {
+      "fixture": true,
+      "round trip": true,
+      "fields": true,
+      "behaviour A=B=C": true,
+      "choices/return path": true,
+      "rendering": true,
+      "no leakage": true,
+      "portrait clamp only": true
+    }
+  },
+  "F5": {
+    "name": "Paused, guide open from pause",
+    "facts": {
+      "wave": 2,
+      "phase": "guideFromPause",
+      "enemies": 8,
+      "types": 1,
+      "hps": 2,
+      "pbullets": 17,
+      "ebullets": 7,
+      "bossBullets": 0,
+      "powerups": 4,
+      "nova": true,
+      "rf": true,
+      "ds": true,
+      "combo": 4,
+      "comboTimer": 1.2000000000000064,
+      "reloading": true,
+      "reloadT": 0.816666666666669,
+      "special": 52.75833333333318,
+      "boltCooldown": true,
+      "upgrades": 1,
+      "shieldRegen": true,
+      "boss": null,
+      "bossTimer": false,
+      "bossWarn": false,
+      "lvlUp": false,
+      "choices": 0,
+      "paused": true,
+      "guide": true,
+      "daily": false,
+      "sel": 5,
+      "regulars": 8,
+      "over": false
+    },
+    "upgrades": [
+      "upgrade AFTERBURNER"
+    ],
+    "trace": [
+      "Power-ups: d:91/8/6",
+      "Enemy fire i:10/7/0",
+      "Combo: three:22/8/6",
+      "Rapid fire:42/8/6",
+      "Empty the cl:42/8/6",
+      "Heavy bolt:53/8/7"
+    ],
+    "fixture": [
+      {
+        "n": "paused",
+        "ok": true
+      },
+      {
+        "n": "guide open from pause",
+        "ok": true
+      },
+      {
+        "n": "in combat",
+        "ok": true
+      }
+    ],
+    "decoy": {
+      "enemies": 8,
+      "bullets": 3,
+      "timers": 0,
+      "runId": "10507ea4-3c4a-4e82-8565-c5b9c6c688f5"
+    },
+    "fields": {
+      "Current wave": "ok",
+      "Player position": "ok",
+      "Health and shield": "ok",
+      "Ammo and energy": "ok",
+      "Weapons and abilities": "ok",
+      "Enemies and enemy fire": "ok",
+      "Score and combo": "ok",
+      "Upgrades and power-ups": "ok",
+      "Timers and mission progress": "ok"
+    },
+    "render": {
+      "counts": {
+        "enemy": 8,
+        "boss": 0,
+        "pu": 4,
+        "pbullet": 17,
+        "ebullet": 7,
+        "ship": 1
+      },
+      "views": {
+        "enemy": 8,
+        "boss": 0,
+        "pu": 4,
+        "pbullet": 17,
+        "ebullet": 7,
+        "ship": 1
+      },
+      "pixels": {
+        "lit": 193,
+        "colours": 80
+      },
+      "activePoolMeshes": 36,
+      "dom": {
+        "hud": true,
+        "pause": false,
+        "guide": true,
+        "lvlup": false,
+        "bossWarn": false,
+        "choices": [],
+        "splashOff": true
+      }
+    },
+    "returnPath": [
+      {
+        "before": {
+          "guide": true,
+          "pause": false
+        },
+        "afterHide": {
+          "guide": false,
+          "pause": true
+        }
+      },
+      {
+        "before": {
+          "guide": true,
+          "pause": false
+        },
+        "afterHide": {
+          "guide": false,
+          "pause": true
+        }
+      },
+      {
+        "before": {
+          "guide": true,
+          "pause": false
+        },
+        "afterHide": {
+          "guide": false,
+          "pause": true
+        }
+      }
+    ],
+    "tick1": {
+      "restoredEqual": true,
+      "AeqB": true,
+      "CdiffersIn": [],
+      "shipA": {
+        "x": 0.863574079364051,
+        "y": 0,
+        "z": 5
+      },
+      "shipC": {
+        "x": 0.863574079364051,
+        "y": 0,
+        "z": 5
+      }
+    },
+    "behaviour": {
+      "hashesA": [
+        "591415e0@1755",
+        "3b8a2104@1815",
+        "249d0090@1875",
+        "eebea430@1935",
+        "6d47e32e@1995",
+        "f54438dd@2055",
+        "ea888e0f@2115",
+        "587ae301@2175",
+        "5d3e70c0@2235",
+        "6347bfdf@2295"
+      ],
+      "matchB": true,
+      "matchC": false,
+      "firstDiffC": 1,
+      "clampMovesOnC": 36
+    },
+    "after600": {
+      "tick": 2295,
+      "phase": "playing",
+      "wave": 2,
+      "enemies": 7,
+      "timers": []
+    },
+    "checks": {
+      "fixture": true,
+      "round trip": true,
+      "fields": true,
+      "behaviour A=B=C": true,
+      "choices/return path": true,
+      "rendering": true,
+      "no leakage": true,
+      "portrait clamp only": true
+    }
+  },
+  "F6": {
+    "name": "Daily run in combat",
+    "facts": {
+      "wave": 1,
+      "phase": "playing",
+      "enemies": 7,
+      "types": 1,
+      "hps": 1,
+      "pbullets": 11,
+      "ebullets": 9,
+      "bossBullets": 0,
+      "powerups": 1,
+      "nova": false,
+      "rf": true,
+      "ds": true,
+      "combo": 3,
+      "comboTimer": 1.0833333333333401,
+      "reloading": true,
+      "reloadT": 0.816666666666669,
+      "special": 34.05833333333327,
+      "boltCooldown": true,
+      "upgrades": 0,
+      "shieldRegen": true,
+      "boss": null,
+      "bossTimer": false,
+      "bossWarn": false,
+      "lvlUp": false,
+      "choices": 0,
+      "paused": false,
+      "guide": false,
+      "daily": true,
+      "sel": 0,
+      "regulars": 7,
+      "over": false
+    },
+    "upgrades": [],
+    "trace": [
+      "Power-ups: d:3/7/6",
+      "Enemy fire i:0/6/0",
+      "Combo: three:3/7/6",
+      "Rapid fire:33/7/6",
+      "Empty the cl:33/7/6",
+      "Heavy bolt:34/7/9"
+    ],
+    "fixture": [
+      {
+        "n": "daily",
+        "ok": true
+      },
+      {
+        "n": "Viper",
+        "ok": true
+      },
+      {
+        "n": "combat: enemies",
+        "ok": true
+      },
+      {
+        "n": "player bullets",
+        "ok": true
+      },
+      {
+        "n": "enemy bullets",
+        "ok": true
+      },
+      {
+        "n": "power-up on field",
+        "ok": true
+      },
+      {
+        "n": "rapid fire",
+        "ok": true
+      },
+      {
+        "n": "combo",
+        "ok": true
+      }
+    ],
+    "decoy": {
+      "enemies": 8,
+      "bullets": 3,
+      "timers": 0,
+      "runId": "4c69c918-1c40-4256-a830-19e6cb1fbf39"
+    },
+    "fields": {
+      "Current wave": "ok",
+      "Player position": "ok",
+      "Health and shield": "ok",
+      "Ammo and energy": "ok",
+      "Weapons and abilities": "ok",
+      "Enemies and enemy fire": "ok",
+      "Score and combo": "ok",
+      "Upgrades and power-ups": "ok",
+      "Timers and mission progress": "ok"
+    },
+    "render": {
+      "counts": {
+        "enemy": 7,
+        "boss": 0,
+        "pu": 1,
+        "pbullet": 11,
+        "ebullet": 9,
+        "ship": 1
+      },
+      "views": {
+        "enemy": 7,
+        "boss": 0,
+        "pu": 1,
+        "pbullet": 11,
+        "ebullet": 9,
+        "ship": 1
+      },
+      "pixels": {
+        "lit": 147,
+        "colours": 60
+      },
+      "activePoolMeshes": 28,
+      "dom": {
+        "hud": true,
+        "pause": false,
+        "guide": false,
+        "lvlup": false,
+        "bossWarn": false,
+        "choices": [],
+        "splashOff": true
+      }
+    },
+    "tick1": {
+      "restoredEqual": true,
+      "AeqB": true,
+      "CdiffersIn": [],
+      "shipA": {
+        "x": 3.372096572011651,
+        "y": 0,
+        "z": 5
+      },
+      "shipC": {
+        "x": 3.372096572011651,
+        "y": 0,
+        "z": 5
+      }
+    },
+    "behaviour": {
+      "hashesA": [
+        "495bb58b@924",
+        "5daeb124@984",
+        "c6e9901b@1044",
+        "e850e7ac@1104",
+        "b3fd0999@1164",
+        "cc30c526@1224",
+        "44974fcd@1284",
+        "5ba02fc9@1344",
+        "588d9ac5@1404",
+        "3b9f810a@1464"
+      ],
+      "matchB": true,
+      "matchC": false,
+      "firstDiffC": 0,
+      "clampMovesOnC": 105
+    },
+    "after600": {
+      "tick": 1464,
+      "phase": "playing",
+      "wave": 1,
+      "enemies": 5,
+      "timers": []
+    },
+    "checks": {
+      "fixture": true,
+      "round trip": true,
+      "fields": true,
+      "behaviour A=B=C": true,
+      "choices/return path": true,
+      "rendering": true,
+      "no leakage": true,
+      "portrait clamp only": true
+    }
+  }
+}

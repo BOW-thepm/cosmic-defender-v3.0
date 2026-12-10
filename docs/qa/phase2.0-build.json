@@ -1,0 +1,372 @@
+{
+  "mode": "build",
+  "date": "2026-12-10T18:39:40.570Z",
+  "results": [
+    {
+      "id": "T01",
+      "name": "Boot",
+      "status": "PASS",
+      "detail": "splash=true hi=12.3K errors=0"
+    },
+    {
+      "id": "T02",
+      "name": "Existing cd_v3 data read, not reset",
+      "status": "PASS",
+      "detail": "medals=\"2 / 12 earned\" lbRows=1 totalKills=600"
+    },
+    {
+      "id": "T03",
+      "name": "Ship select and unlock rules",
+      "status": "PASS",
+      "detail": "locks=[false,false,false,false,false,true,true] launchLockedAfterLockedClick=false"
+    },
+    {
+      "id": "T03b",
+      "name": "Ship-select thumbnails animate; canvases do not accumulate",
+      "status": "PASS",
+      "detail": "{\"thumbsAnimating\":7,\"totalCanvasesAfter3Visits\":9}"
+    },
+    {
+      "id": "T04",
+      "name": "All 7 ships: stats, shot pattern, cooldown",
+      "status": "PASS",
+      "detail": "viper:ok titan:ok phantom:ok nova:ok wraith:ok zeus:ok seraph:ok"
+    },
+    {
+      "id": "T05",
+      "name": "Clip of 10 and 1.8 s reload",
+      "status": "PASS",
+      "detail": "{\"empty\":0,\"reloading\":true,\"reloaded\":true}"
+    },
+    {
+      "id": "T06",
+      "name": "Wave 1 spawning against quota of 8",
+      "status": "PASS",
+      "detail": "{\"eLeft\":6,\"live\":2}"
+    },
+    {
+      "id": "T07",
+      "name": "Wave clear, level-up choices, wave 2",
+      "status": "PASS",
+      "detail": "{\"choices\":3,\"score\":305,\"visible\":true,\"wave\":2,\"eLeft\":12,\"lvlUp\":false}"
+    },
+    {
+      "id": "T08",
+      "name": "Boss wave: warning, 30 HP boss, boss kill counted",
+      "status": "PASS",
+      "detail": "{\"wave\":5,\"warn\":true,\"bossUp\":true,\"bossHp\":30,\"bossKills\":1,\"total\":3}"
+    },
+    {
+      "id": "T09",
+      "name": "Power-ups: shield, rapid, nova, repair, x2",
+      "status": "PASS",
+      "detail": "{\"shield\":true,\"rapid\":true,\"nova\":true,\"repair\":true,\"score\":true}"
+    },
+    {
+      "id": "T10",
+      "name": "All 7 upgrades apply",
+      "status": "PASS",
+      "detail": "{\"overdrive\":true,\"regen\":true,\"pierce\":true,\"mag\":true,\"afterburner\":true,\"scoreBoost\":true,\"hull\":true}"
+    },
+    {
+      "id": "T11",
+      "name": "Kill score formula and combo cap",
+      "status": "PASS",
+      "detail": "{\"a\":15,\"b\":30,\"c\":120,\"combo\":8,\"best\":8}"
+    },
+    {
+      "id": "T12",
+      "name": "FIRST BLOOD awarded and persisted",
+      "status": "PASS",
+      "detail": "{\"achs\":[\"wave5\",\"flawless\",\"combo5\",\"combo8\",\"firstblood\"],\"kills\":1,\"running\":true,\"paused\":false,\"lvlUp\":false,\"guide\":false,\"over\":false}"
+    },
+    {
+      "id": "T13a",
+      "name": "Pause freezes simulation, resume continues",
+      "status": "PASS",
+      "detail": "{\"panel\":true,\"p0\":-48.78459338411085,\"p1\":-48.78459338411085,\"p2\":-45.205017033801774}"
+    },
+    {
+      "id": "T13b",
+      "name": "Gameplay timers respect pause",
+      "status": "PASS",
+      "detail": "{\"bossWhilePaused\":false,\"bossAfter\":true}"
+    },
+    {
+      "id": "T13c",
+      "name": "Restart cancels pending timers of the previous run",
+      "status": "PASS",
+      "detail": "{\"lvlUpInNewRun\":false}"
+    },
+    {
+      "id": "T14",
+      "name": "Game over screen and save persistence",
+      "status": "PASS",
+      "detail": "{\"goShown\":true,\"before\":{\"n\":1,\"k\":1010},\"after\":{\"n\":2,\"k\":1011,\"seeded\":true,\"achsKept\":true,\"sc\":\"15\"}}"
+    },
+    {
+      "id": "T15",
+      "name": "Input: keyboard, mouse hold, touch tap, gamepad",
+      "status": "PASS",
+      "detail": "kbd dx=9.57 mouseShots=5 touchShots=1 pad={\"gx0\":0,\"gx1\":9.55200318824247,\"ga0\":10,\"ga1\":5}"
+    },
+    {
+      "id": "T18",
+      "name": "Audio context and music toggle",
+      "status": "PASS",
+      "detail": "{\"ctx\":true,\"btn\":\"♪\"}"
+    },
+    {
+      "id": "T16",
+      "name": "Desktop and mobile layouts render",
+      "status": "PASS",
+      "detail": "screenshots in tests/e2e/artifacts/build/"
+    },
+    {
+      "id": "T17",
+      "name": "Memory: no geometry growth during 20 s of fire",
+      "status": "PASS",
+      "detail": "{\"m5\":{\"pools\":137,\"geo\":36,\"tex\":0,\"programs\":5,\"live\":30,\"heapMB\":9.5},\"m20\":{\"pools\":149,\"geo\":37,\"tex\":0,\"programs\":5,\"live\":74,\"heapMB\":9.5},\"geoGrowth\":1,\"fpsSwiftShader\":34}"
+    },
+    {
+      "id": "T19",
+      "name": "HUD does not rebuild DOM nodes every frame",
+      "status": "PASS",
+      "detail": "{\"added\":1,\"removed\":1,\"frames\":70}"
+    },
+    {
+      "id": "T21",
+      "name": "No unwinnable waves: idle player, waves 1 and 4 clear; boss keeps its distance",
+      "status": "PASS",
+      "detail": "{\"wave1\":{\"cleared\":true,\"gameSeconds\":31.583},\"wave4\":{\"cleared\":true,\"gameSeconds\":49.317},\"boss\":{\"minDistance\":23,\"maxZ\":-18}}"
+    },
+    {
+      "id": "T22a",
+      "name": "UNTOUCHABLE not awarded at the start, awarded after a flawless wave",
+      "status": "PASS",
+      "detail": "{\"atStart\":false,\"afterFlawlessWave\":true}"
+    },
+    {
+      "id": "T22b",
+      "name": "Guide from pause returns to the pause menu (no soft-lock)",
+      "status": "PASS",
+      "detail": "{\"guideShown\":true,\"paused\":true,\"pausePanel\":true,\"guideStillOpen\":false,\"resumed\":true}"
+    },
+    {
+      "id": "T22c",
+      "name": "Nova bomb clears regular enemies and wounds the boss",
+      "status": "PASS",
+      "detail": "{\"bossAlive\":true,\"hp0\":22,\"hp1\":14,\"regularsLeft\":0,\"kills\":2}"
+    },
+    {
+      "id": "T22d",
+      "name": "Piercing bolt damages each enemy once",
+      "status": "PASS",
+      "detail": "{\"hpAfterOneShot\":4}"
+    },
+    {
+      "id": "T22e",
+      "name": "Enemy contact damages the ship and resolves",
+      "status": "PASS",
+      "detail": "{\"removed\":true,\"damage\":17}"
+    },
+    {
+      "id": "T22f",
+      "name": "Quitting mid-run keeps lifetime kills",
+      "status": "PASS",
+      "detail": "{\"before\":1016,\"after\":1017}"
+    },
+    {
+      "id": "T22g",
+      "name": "Run pauses when the page is hidden",
+      "status": "PASS",
+      "detail": "{\"paused\":true}"
+    },
+    {
+      "id": "T23a",
+      "name": "Touch: tapping LAUNCH does not steer the ship",
+      "status": "PASS",
+      "detail": "[{\"vp\":\"844x390\",\"ok\":true,\"s0\":{\"x\":0,\"y\":0,\"steer\":[0,0],\"energy\":100,\"special\":0,\"shots\":0,\"onScreen\":true},\"s1\":{\"x\":0,\"y\":0,\"steer\":[0,0],\"energy\":100,\"special\":1,\"shots\":0,\"onScreen\":true}},{\"vp\":\"390x844\",\"ok\":true,\"s0\":{\"x\":0,\"y\":0,\"steer\":[0,0],\"energy\":100,\"special\":0,\"shots\":0,\"onScreen\":true},\"s1\":{\"x\":0,\"y\":0,\"steer\":[0,0],\"energy\":100,\"special\":1,\"shots\":0,\"onScreen\":true}}]"
+    },
+    {
+      "id": "T23b",
+      "name": "Touch: joystick moves the ship; ship stays fully on screen at the edge",
+      "status": "PASS",
+      "detail": "[{\"vp\":\"844x390\",\"ok\":true,\"s1\":{\"x\":0,\"y\":0,\"steer\":[0,0],\"energy\":100,\"special\":1,\"shots\":0,\"onScreen\":true},\"s2\":{\"x\":10.47,\"y\":5.17,\"steer\":[0,0],\"energy\":100,\"special\":2,\"shots\":0,\"onScreen\":true},\"edge\":{\"x\":10.44,\"y\":5.2,\"steer\":[0,0],\"energy\":100,\"special\":3,\"shots\":0,\"onScreen\":true}},{\"vp\":\"390x844\",\"ok\":true,\"s1\":{\"x\":0,\"y\":0,\"steer\":[0,0],\"energy\":100,\"special\":1,\"shots\":0,\"onScreen\":true},\"s2\":{\"x\":2.67,\"y\":5.32,\"steer\":[0,0],\"energy\":100,\"special\":2,\"shots\":0,\"onScreen\":true},\"edge\":{\"x\":2.42,\"y\":6.5,\"steer\":[0,0],\"energy\":100,\"special\":3,\"shots\":0,\"onScreen\":true}}]"
+    },
+    {
+      "id": "T23c",
+      "name": "Touch: FIRE held with a second finger fires while steering",
+      "status": "PASS",
+      "detail": "[{\"vp\":\"844x390\",\"ok\":true,\"shotsFired\":9,\"fireHeldWhileSteering\":true,\"shots0\":0},{\"vp\":\"390x844\",\"ok\":true,\"shotsFired\":8,\"fireHeldWhileSteering\":true,\"shots0\":0}]"
+    },
+    {
+      "id": "T23d",
+      "name": "Touch: EMP damages nearby enemies; BOLT fires a heavy bolt for 30 energy",
+      "status": "PASS",
+      "detail": "[{\"vp\":\"844x390\",\"ok\":true,\"hp0\":70,\"emp\":{\"hp\":49,\"special\":0},\"bolt\":{\"spent\":29,\"heavy\":1},\"pre\":{\"paused\":false,\"energy\":100,\"lastBolt\":null,\"t\":9.583333333333334,\"live\":true}},{\"vp\":\"390x844\",\"ok\":true,\"hp0\":70,\"emp\":{\"hp\":49,\"special\":0},\"bolt\":{\"spent\":29,\"heavy\":1},\"pre\":{\"paused\":false,\"energy\":100,\"lastBolt\":null,\"t\":8.916666666666666,\"live\":true}}]"
+    },
+    {
+      "id": "T23e",
+      "name": "Touch: drag-to-steer mode works; settings saved in cd_v3 with progress intact",
+      "status": "PASS",
+      "detail": "[{\"vp\":\"844x390\",\"ok\":true,\"stickHidden\":true,\"d0\":10.43,\"d1\":7.28,\"saved\":{\"settings\":{\"touchUI\":\"auto\",\"controls\":\"drag\",\"sens\":1},\"totalKills\":77,\"hiScore\":4321}},{\"vp\":\"390x844\",\"ok\":true,\"stickHidden\":true,\"d0\":2.41,\"d1\":0.96,\"saved\":{\"settings\":{\"touchUI\":\"auto\",\"controls\":\"drag\",\"sens\":1},\"totalKills\":77,\"hiScore\":4321}}]"
+    },
+    {
+      "id": "T24a",
+      "name": "Menu: pilot profile and daily card show saved progress",
+      "status": "PASS",
+      "detail": "[{\"vp\":\"1366x768\",\"ok\":true,\"prof\":{\"hi\":\"48.2K\",\"rank\":\"CAPTAIN\",\"kills\":\"612\",\"wave\":\"7\",\"medals\":\"2/12\",\"ships\":\"SHIPS 5/7\",\"next\":\"NEXT: ZEUS COMMAND · WAVE 7/10\",\"daily\":\"AVAILABLE\",\"btn\":\"START DAILY\"}},{\"vp\":\"844x390\",\"ok\":true,\"prof\":{\"hi\":\"48.2K\",\"rank\":\"CAPTAIN\",\"kills\":\"612\",\"wave\":\"7\",\"medals\":\"2/12\",\"ships\":\"SHIPS 5/7\",\"next\":\"NEXT: ZEUS COMMAND · WAVE 7/10\",\"daily\":\"AVAILABLE\",\"btn\":\"START DAILY\"}},{\"vp\":\"390x844\",\"ok\":true,\"prof\":{\"hi\":\"48.2K\",\"rank\":\"CAPTAIN\",\"kills\":\"612\",\"wave\":\"7\",\"medals\":\"2/12\",\"ships\":\"SHIPS 5/7\",\"next\":\"NEXT: ZEUS COMMAND · WAVE 7/10\",\"daily\":\"AVAILABLE\",\"btn\":\"START DAILY\"}}]"
+    },
+    {
+      "id": "T24b",
+      "name": "Menu: Hangar, Records, Medals, How to Play, Settings open and return",
+      "status": "PASS",
+      "detail": "[{\"vp\":\"1366x768\",\"ok\":true,\"nav\":{\"HANGAR\":{\"open\":\"ship-select\",\"extra\":\"\",\"back\":\"splash\"},\"RECORDS\":{\"open\":\"leaderboard\",\"extra\":1,\"back\":\"splash\"},\"MEDALS\":{\"open\":\"achievements\",\"extra\":\"2 / 12 earned\",\"back\":\"splash\"},\"HOW TO PLAY\":{\"open\":\"htp\",\"extra\":\"\",\"back\":\"splash\"}},\"setOpen\":true,\"setClosed\":true},{\"vp\":\"844x390\",\"ok\":true,\"nav\":{\"HANGAR\":{\"open\":\"ship-select\",\"extra\":\"\",\"back\":\"splash\"},\"RECORDS\":{\"open\":\"leaderboard\",\"extra\":1,\"back\":\"splash\"},\"MEDALS\":{\"open\":\"achievements\",\"extra\":\"2 / 12 earned\",\"back\":\"splash\"},\"HOW TO PLAY\":{\"open\":\"htp\",\"extra\":\"\",\"back\":\"splash\"}},\"setOpen\":true,\"setClosed\":true},{\"vp\":\"390x844\",\"ok\":true,\"nav\":{\"HANGAR\":{\"open\":\"ship-select\",\"extra\":\"\",\"back\":\"splash\"},\"RECORDS\":{\"open\":\"leaderboard\",\"extra\":1,\"back\":\"splash\"},\"MEDALS\":{\"open\":\"achievements\",\"extra\":\"2 / 12 earned\",\"back\":\"splash\"},\"HOW TO PLAY\":{\"open\":\"htp\",\"extra\":\"\",\"back\":\"splash\"}},\"setOpen\":true,\"setClosed\":true}]"
+    },
+    {
+      "id": "T24c",
+      "name": "Menu: Launch Mission flies the ship chosen in the Hangar",
+      "status": "PASS",
+      "detail": "[{\"vp\":\"1366x768\",\"ok\":true,\"label\":\"PHANTOM-X\",\"run\":{\"running\":true,\"sel\":2,\"daily\":false},\"after\":{\"label\":\"PHANTOM-X\",\"last\":\"phantom\"}},{\"vp\":\"844x390\",\"ok\":true,\"label\":\"PHANTOM-X\",\"run\":{\"running\":true,\"sel\":2,\"daily\":false},\"after\":{\"label\":\"PHANTOM-X\",\"last\":\"phantom\"}},{\"vp\":\"390x844\",\"ok\":true,\"label\":\"PHANTOM-X\",\"run\":{\"running\":true,\"sel\":2,\"daily\":false},\"after\":{\"label\":\"PHANTOM-X\",\"last\":\"phantom\"}}]"
+    },
+    {
+      "id": "T24d",
+      "name": "Menu: daily challenge starts, completes and locks for the day",
+      "status": "PASS",
+      "detail": "[{\"vp\":\"1366x768\",\"ok\":true,\"d1\":{\"running\":true,\"daily\":true,\"sel\":0},\"d2\":{\"screens\":\"splash\",\"stat\":\"COMPLETED\",\"btn\":\"✓ COMPLETED\",\"res\":\"Today: 0 · wave 1 · Resets in 5h 29m\",\"ship\":\"PHANTOM-X\"},\"d3\":{\"running\":false,\"toast\":\"DAILY ALREADY COMPLETED TODAY\"}},{\"vp\":\"844x390\",\"ok\":true,\"d1\":{\"running\":true,\"daily\":true,\"sel\":0},\"d2\":{\"screens\":\"splash\",\"stat\":\"COMPLETED\",\"btn\":\"✓ COMPLETED\",\"res\":\"Today: 0 · wave 1 · Resets in 5h 28m\",\"ship\":\"PHANTOM-X\"},\"d3\":{\"running\":false,\"toast\":\"DAILY ALREADY COMPLETED TODAY\"}},{\"vp\":\"390x844\",\"ok\":true,\"d1\":{\"running\":true,\"daily\":true,\"sel\":0},\"d2\":{\"screens\":\"splash\",\"stat\":\"COMPLETED\",\"btn\":\"✓ COMPLETED\",\"res\":\"Today: 0 · wave 1 · Resets in 5h 28m\",\"ship\":\"PHANTOM-X\"},\"d3\":{\"running\":false,\"toast\":\"DAILY ALREADY COMPLETED TODAY\"}}]"
+    },
+    {
+      "id": "T24e",
+      "name": "Menu: 3D showcase draws, shares its renderer with the Hangar, idles off-menu",
+      "status": "PASS",
+      "detail": "[{\"vp\":\"1366x768\",\"ok\":true,\"inMenu\":true,\"bytes\":280469,\"inHangar\":true,\"back\":true,\"idle\":0},{\"vp\":\"844x390\",\"ok\":true,\"inMenu\":true,\"bytes\":83168,\"inHangar\":true,\"back\":true,\"idle\":0},{\"vp\":\"390x844\",\"ok\":true,\"inMenu\":true,\"bytes\":83181,\"inHangar\":true,\"back\":true,\"idle\":0}]"
+    },
+    {
+      "id": "T25a",
+      "name": "Restore F1: Mid-wave combat",
+      "status": "PASS",
+      "detail": "wave 3, 7 enemies, 7+9 bullets, 2 PU; hashes A=B 10/10, A=C 10/10, phone clamp 8.0→3.8 (11 s)"
+    },
+    {
+      "id": "T25b",
+      "name": "Restore F2: Boss warning pending",
+      "status": "PASS",
+      "detail": "wave 5, 0 enemies, 0+0 bullets, 1 PU; hashes A=B 10/10, A=C diff from #0 (clamp moves 82) (8 s)"
+    },
+    {
+      "id": "T25c",
+      "name": "Restore F3: Boss fight",
+      "status": "PASS",
+      "detail": "wave 5, 4 enemies, 0+1 bullets, 1 PU; hashes A=B 10/10, A=C 10/10 (9 s)"
+    },
+    {
+      "id": "T25d",
+      "name": "Restore F4: Level-up choice open",
+      "status": "PASS",
+      "detail": "wave 3, 0 enemies, 0+0 bullets, 1 PU; hashes A=B 10/10, A=C diff from #0 (clamp moves 71) (8 s)"
+    },
+    {
+      "id": "T25e",
+      "name": "Restore F5: Paused, guide open from pause",
+      "status": "PASS",
+      "detail": "wave 2, 8 enemies, 17+7 bullets, 4 PU; hashes A=B 10/10, A=C diff from #1 (clamp moves 36) (9 s)"
+    },
+    {
+      "id": "T25f",
+      "name": "Restore F6: Daily run in combat",
+      "status": "PASS",
+      "detail": "wave 1, 7 enemies, 11+9 bullets, 1 PU; hashes A=B 10/10, A=C diff from #0 (clamp moves 105) (8 s)"
+    },
+    {
+      "id": "T25g",
+      "name": "Restore pages: no page errors",
+      "status": "PASS",
+      "detail": "0 errors"
+    },
+    {
+      "id": "T26a",
+      "name": "Offline: starts and plays offline after one online visit",
+      "status": "PASS",
+      "detail": "{\"version\":\"4c2c94206dfb\",\"controlledBy\":\"4c2c94206dfb\",\"bootOffline\":true,\"playOffline\":true}"
+    },
+    {
+      "id": "T26b",
+      "name": "Offline: only the build is cached (no API, pairing or session data)",
+      "status": "PASS",
+      "detail": "1 cache, 3/3 build files, outside: none"
+    },
+    {
+      "id": "T26c",
+      "name": "Offline: update waits during a mission, applies at the next start",
+      "status": "PASS",
+      "detail": "{\"during\":{\"marker\":\"mission-page\",\"running\":true,\"tick\":15,\"waiting\":true},\"ctlDuring\":\"4c2c94206dfb\",\"ctlNewStart\":\"4c2c94206dfbb\",\"missionPageAfter\":{\"marker\":\"mission-page\",\"running\":true,\"tick\":95},\"cachesAfter\":[\"cd-shell-4c2c94206dfbb\"]}"
+    },
+    {
+      "id": "T26d",
+      "name": "Offline: a failed update leaves the working version in charge",
+      "status": "PASS",
+      "detail": "{\"reg\":{\"waiting\":false,\"installing\":false},\"controller\":\"4c2c94206dfbb\",\"caches\":[\"cd-shell-4c2c94206dfbb\"],\"offlineStillWorks\":true}"
+    },
+    {
+      "id": "T26e",
+      "name": "Offline: evicted cache falls back to the network and rebuilds",
+      "status": "PASS",
+      "detail": "{\"bootAfterEviction\":true,\"cacheRebuilt\":true,\"offlineAgain\":true}"
+    },
+    {
+      "id": "T26f",
+      "name": "Offline: no page errors",
+      "status": "PASS",
+      "detail": "0 errors"
+    },
+    {
+      "id": "T27",
+      "name": "Standalone: suite runs with relay, STUN, TURN and all outside hosts blocked",
+      "status": "PASS",
+      "detail": "probe: blocked"
+    },
+    {
+      "id": "T20a",
+      "name": "Responsive: main menu fits, readable contrast",
+      "status": "PASS",
+      "detail": "15 viewports, 0 defects"
+    },
+    {
+      "id": "T20b",
+      "name": "Responsive: ship selection fits without scrolling",
+      "status": "PASS",
+      "detail": "15 viewports, 0 defects"
+    },
+    {
+      "id": "T20c",
+      "name": "Responsive: HUD has no overlaps, readable text and contrast",
+      "status": "PASS",
+      "detail": "15 viewports, 0 defects"
+    },
+    {
+      "id": "T20d",
+      "name": "Responsive: touch controls present, 44px+, clear of the HUD",
+      "status": "PASS",
+      "detail": "15 viewports, 0 defects"
+    },
+    {
+      "id": "T20e",
+      "name": "Responsive: ship stays on screen and clear of HUD/controls at every corner",
+      "status": "PASS",
+      "detail": "15 viewports, 0 defects"
+    },
+    {
+      "id": "T20f",
+      "name": "Responsive: no page errors at any viewport",
+      "status": "PASS",
+      "detail": "15 viewports"
+    },
+    {
+      "id": "T00",
+      "name": "No runtime errors during the suite",
+      "status": "PASS",
+      "detail": ""
+    }
+  ]
+}

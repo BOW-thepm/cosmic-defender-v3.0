@@ -36,7 +36,8 @@ const PAGE_LIB = `(() => {
   const Q = window.__CD__, G = Q.G;
   const L = window.__R__ = {};
   L.killAll = () => { let g = 0; while (G.enemies.length && g++ < 500) Q.hitEnemy(0, G.enemies[0].pos.clone()); };
-  L.weave = i => ({ mx: Math.sin(i / 25) * .2, my: 0, sx: 0, sy: 0, fire: false, taps: 0, spc: 0, sec: 0, dx: 0, dy: 0 });
+  // Gentle steering around the centre, keyed to mission time so repeated calls stay centred.
+  L.weave = () => ({ mx: Math.sin(G.tick / 25) * .3, my: 0, sx: 0, sy: 0, fire: false, taps: 0, spc: 0, sec: 0, dx: 0, dy: 0 });
   // Clear the current wave through normal play: spawns arrive, the player destroys them, the level-up opens.
   L.clearWave = () => {
     let guard = 0;
@@ -287,17 +288,19 @@ export async function runRestore({ browser, url, prep = async () => {}, outDir =
       const meshesOk = c.enemy === v.enemy && c.boss === v.boss && c.pu === v.pu && c.pbullet === v.pbullet && c.ebullet === v.ebullet && c.ship === v.ship;
       const activeMeshes = Object.values(render.pools).reduce((n, p) => n + p.active, 0);
       const leakOk = activeMeshes === c.enemy + c.boss + c.pu + c.pbullet + c.ebullet && S2.timers.length === S1.timers.length;
-      let renderOk = meshesOk && render.pix.lit > 50 && render.pix.colours > 8;
+      let renderOk = meshesOk && render.pix.lit > 50 && render.pix.colours > 8 && render.dom.splashOff && render.dom.hud;
       if (id === 'F3') renderOk = renderOk && v.boss === 1;
       if (id === 'F2') renderOk = renderOk && render.dom.bossWarn;
       if (id === 'F4') renderOk = renderOk && render.dom.lvlup;
       if (id === 'F5') renderOk = renderOk && render.dom.guide && !render.dom.pause;
       d.render = { counts: c, views: v, pixels: render.pix, activePoolMeshes: activeMeshes, dom: render.dom };
+      await B.waitForFunction(() => getComputedStyle(document.getElementById('splash')).opacity === '0', null, { timeout: 5000 }).catch(() => {}); // menu fade-out
       if (outDir) await B.screenshot({ path: path.join(outDir, `restore-${id}-B.jpg`), quality: 70, type: 'jpeg' });
 
       // Copy C: portrait phone.
       const C = await open(portrait);
       await C.evaluate(restoreHere, built.snap);
+      await C.waitForFunction(() => getComputedStyle(document.getElementById('splash')).opacity === '0', null, { timeout: 5000 }).catch(() => {});
       if (outDir) await C.screenshot({ path: path.join(outDir, `restore-${id}-C-portrait.jpg`), quality: 70, type: 'jpeg' });
       const clamp0 = await C.evaluate(() => window.__CD__.clampStats.moved);
       let clampOk = true;
