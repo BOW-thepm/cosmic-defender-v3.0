@@ -5,3 +5,4 @@ tests/e2e/artifacts/
 .DS_Store
 .vercel
 dist-net/
+relay/.wrangler/
