@@ -80,7 +80,10 @@ const CONTRAST_SRC = `(root, min) => {
   });
   return out;
 }`;
-const contrast = (page, root) => page.evaluate(([src, r, min]) => (0, eval)(src)(r, min), [CONTRAST_SRC, root, RULES.minContrast]);
+// Wait for finite CSS animations (screen fade-ins) to end so text is measured at full opacity.
+const settle = page => page.evaluate(() => Promise.all(document.getAnimations()
+  .filter(a => a.effect && a.effect.getComputedTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}))));
+const contrast = async (page, root) => { await settle(page); return page.evaluate(([src, r, min]) => (0, eval)(src)(r, min), [CONTRAST_SRC, root, RULES.minContrast]); };
 
 const ADAPTER = `(() => {
   if (window.__CD__) { window.__QA__ = window.__CD__; return; }

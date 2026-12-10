@@ -173,7 +173,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--void);font-fam
 /* Tag pills */
 .vsd-tags{display:flex;flex-wrap:wrap;gap:.38rem;}
 .vsd-tag{font-family:'Orbitron',sans-serif;font-size:.47rem;letter-spacing:.1em;padding:.22rem .65rem;border:1px solid;}
-.vsd-tag.tt{border-color:var(--m);color:var(--m);background:rgba(255,0,229,.05);}
+.vsd-tag.tt{border-color:var(--m);color:#ff6af0;background:rgba(255,0,229,.05);}
 .vsd-tag.tw{border-color:var(--c);color:var(--c);background:rgba(0,245,255,.05);}
 .vsd-tag.ts{border-color:#1e3040;color:#8ea6b6;}
 
@@ -547,3 +547,5 @@ body.touch-ui #ach-pop{top:calc(var(--st) + 4.6rem);}
   .vsl-item{flex-wrap:wrap;row-gap:.2rem;}
   .vsl-lock{flex-basis:100%;text-align:right;}
 }
+/* Small desktop windows: slimmer bars and radar keep the HUD under 10% of the screen. */
+@media (max-width:900px){ body:not(.touch-ui) .bw{width:112px;} body:not(.touch-ui) .mmap{width:74px;height:54px;} .hr-stats{gap:.5rem;} .abil-bar{width:28px;} .abil-row{gap:.35rem;} }
