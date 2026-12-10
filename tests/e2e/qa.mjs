@@ -115,6 +115,16 @@ try {
     `locks=${JSON.stringify(locks)} launchLockedAfterLockedClick=${launchLocked}`);
   await page.screenshot({ path: path.join(OUT, 'desktop-shipselect.png') });
 
+  // T03b Thumbnails keep animating and WebGL contexts stay bounded
+  const snap = () => ev(() => [...document.querySelectorAll('.vsl-thumb canvas')].map(c => { try { return c.toDataURL().length + ':' + c.toDataURL().slice(-40); } catch { return 'x'; } }));
+  const s1 = await snap(); await sleep(700); const s2 = await snap();
+  const moving = s1.filter((v, i) => v !== s2[i]).length;
+  await ev(() => window.__QA__.goTo('splash')); await ev(() => window.__QA__.goTo('ship-select')); await sleep(300);
+  await ev(() => window.__QA__.goTo('splash')); await ev(() => window.__QA__.goTo('ship-select')); await sleep(300);
+  const canvases = await ev(() => document.querySelectorAll('canvas').length);
+  record('T03b', 'Ship-select thumbnails animate; canvases do not accumulate', moving >= 6 && canvases <= 9,
+    JSON.stringify({ thumbsAnimating: moving, totalCanvasesAfter3Visits: canvases }), MODE === 'legacy');
+
   // Unlock everything for ship tests
   await ev(() => { window.__QA__.LS.set('totalKills', 1000); window.__QA__.LS.set('bestWave', 10); });
 
@@ -331,7 +341,7 @@ try {
   await page.mouse.move(640, 400); await page.mouse.down();
   const sample = () => ev(() => {
     const r = window.__QA__.renderer(), G = window.__QA__.G;
-    return { geo: r.info.memory.geometries, tex: r.info.memory.textures, programs: r.info.programs.length, live: G.bullets.length + G.particles.length + G.enemies.length + G.powerups.length, heapMB: performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null };
+    return { pools: window.__QA__.pools ? Object.values(window.__QA__.pools()).reduce((a, g) => a + Object.values(g).reduce((n, p) => n + p.created, 0), 0) : undefined, geo: r.info.memory.geometries, tex: r.info.memory.textures, programs: r.info.programs.length, live: G.bullets.length + G.particles.length + G.enemies.length + G.powerups.length, heapMB: performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null };
   });
   await sleep(5000); const m5 = await sample();
   await sleep(15000); const m20 = await sample();

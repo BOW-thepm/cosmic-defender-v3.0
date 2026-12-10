@@ -9,10 +9,14 @@ import { screenFlash } from '../ui/overlays.js';
 import { keys } from '../input/legacy.js';
 import { gameOver } from './lifecycle.js';
 
+const shipCache = new Map(); // one mesh per ship, built once and reused across runs
+
 export function buildShip(idx) {
   removeShip();
-  const g = createShipMesh(idx);
-  g.position.set(0, 0, 5); G.ship = g; G.scene.add(g);
+  let g = shipCache.get(idx);
+  if (!g) { g = createShipMesh(idx); shipCache.set(idx, g); }
+  g.position.set(0, 0, 5); g.rotation.set(0, 0, 0);
+  G.ship = g; G.scene.add(g);
 }
 
 export function removeShip() {

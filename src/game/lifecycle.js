@@ -6,6 +6,7 @@ import { $, fmtN, fmtTime } from '../core/utils.js';
 import { SHIPS } from '../data/ships.js';
 import { initAudio, getAudioContext } from '../audio/audio.js';
 import { explode, clearParticles } from '../render/fx.js';
+import { clearEntityLights } from '../render/entities.js';
 import { updateHUD, buildAmmo, resetHUD } from '../ui/hud.js';
 import { showToast } from '../ui/overlays.js';
 import { goTo } from '../ui/screens.js';
@@ -44,6 +45,7 @@ export function restartGame() { clearObjs(); startGame(); }
 
 function clearObjs() {
   clearBullets(); clearEnemies(false); clearParticles(); clearPowerups();
+  clearEntityLights();
   removeShip();
 }
 

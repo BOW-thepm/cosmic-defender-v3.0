@@ -1,5 +1,10 @@
 // Ship-select screen: vessel list, dossier, 3D preview and thumbnails.
-// (Stage 2: faithful port; renderer management is reworked in a later commit.)
+//
+// Rendering uses two long-lived WebGL renderers for the whole session instead
+// of eight short-lived contexts per visit: one draws the dossier viewer, the
+// other renders each list thumbnail and copies it into a small 2D canvas.
+// Meshes and scenes are built once per ship and reused; leaving the screen
+// only stops the animation loop.
 import * as THREE from 'three';
 import { G, ui } from '../core/state.js';
 import { LS } from '../core/storage.js';
@@ -7,32 +12,26 @@ import { SHIPS } from '../data/ships.js';
 import { createPreviewMesh, createThumbMesh } from '../render/meshes/ships.js';
 import { showToast } from './overlays.js';
 
-let _pAF=null,_pR=null;
+const THUMB_W = 54, THUMB_H = 44;
+let detailR = null, thumbR = null, raf = 0;
+let detail = null;            // { scene, cam, light, meshes[], t, idx }
+const thumbs = [];            // per ship: { scene, cam, mesh, t, ctx }
+
 export function isLocked(s){ return s.unlock===0?false:s.unlock>=100?LS.get('totalKills',0)<s.unlock:LS.get('bestWave',0)<s.unlock; }
 export function lockLabel(s){ return s.unlock>=100?s.unlock+' KILLS':'WAVE '+s.unlock; }
 
 export function buildShipSelect(){
   const list=document.getElementById('vs-list');
   if(!list) return;
+  stopShipSelect();
   list.innerHTML='';
-
-  // Kill any old thumbnail renderers
-  if(window._thumbRenderers){
-    window._thumbRenderers.forEach(r=>{try{r.dispose();}catch(e){}});
-  }
-  window._thumbRenderers=[];
-  window._thumbAFs=window._thumbAFs||[];
-  window._thumbAFs.forEach(id=>cancelAnimationFrame(id));
-  window._thumbAFs=[];
 
   SHIPS.forEach((s,i)=>{
     const locked=isLocked(s);
     const el=document.createElement('div');
     el.className='vsl-item'+(i===ui.si?' vsl-sel':'')+(locked?' vsl-locked':'');
-
-    // Mini canvas container instead of emoji icon
     el.innerHTML=`
-      <div class="vsl-thumb" id="vsl-thumb-${i}" style="width:54px;height:44px;flex-shrink:0;position:relative;overflow:hidden;"></div>
+      <div class="vsl-thumb" id="vsl-thumb-${i}" style="width:${THUMB_W}px;height:${THUMB_H}px;flex-shrink:0;position:relative;overflow:hidden;"></div>
       <div class="vsl-info">
         <div class="vsl-name">${s.name}</div>
         <div class="vsl-sub">${s.sub}</div>
@@ -44,57 +43,112 @@ export function buildShipSelect(){
       if(locked){showToast('🔒 Requires '+lockLabel(s));return;}
       ui.si=i; G.sel=i;
       document.querySelectorAll('.vsl-item').forEach((e,j)=>e.classList.toggle('vsl-sel',j===i));
-      _renderDetail(i);
+      renderDetail(i);
     };
     list.appendChild(el);
+    attachThumb(i, el.querySelector('.vsl-thumb'));
   });
 
-  // Boot mini renderers after DOM paint
-  requestAnimationFrame(()=>{
-    SHIPS.forEach((s,i)=>_initThumb(i));
-  });
-
-  _renderDetail(ui.si);
+  renderDetail(ui.si);
+  raf=requestAnimationFrame(animate);
 }
 
-function _initThumb(idx){
-  const wrap=document.getElementById('vsl-thumb-'+idx);
-  if(!wrap) return;
-  const s=SHIPS[idx];
-  const w=wrap.clientWidth||54, h=wrap.clientHeight||44;
+export function stopShipSelect(){
+  if(raf){ cancelAnimationFrame(raf); raf=0; }
+}
 
-  const cv=document.createElement('canvas');
-  cv.style.cssText='position:absolute;inset:0;width:100%;height:100%;';
-  wrap.appendChild(cv);
+// ── Renderers (created once) ──
+function dpr(){ return Math.min(devicePixelRatio,2); }
 
-  const pr=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
-  pr.setSize(w,h); pr.setPixelRatio(Math.min(devicePixelRatio,2)); pr.setClearColor(0x000000,0);
-  window._thumbRenderers.push(pr);
+function getThumbRenderer(){
+  if(!thumbR){
+    thumbR=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
+    thumbR.setPixelRatio(dpr()); thumbR.setSize(THUMB_W,THUMB_H,false); thumbR.setClearColor(0x000000,0);
+  }
+  return thumbR;
+}
 
-  const sc=new THREE.Scene();
-  const cam=new THREE.PerspectiveCamera(50,w/h,.1,50);
+function getDetailRenderer(){
+  if(!detailR){
+    detailR=new THREE.WebGLRenderer({antialias:true,alpha:true});
+    detailR.setClearColor(0x000000,0);
+    detailR.domElement.style.cssText='position:absolute;inset:0;width:100%;height:100%;';
+  }
+  return detailR;
+}
+
+// ── Thumbnails ──
+function thumbScene(idx){
+  if(thumbs[idx]) return thumbs[idx];
+  const s=SHIPS[idx], sc=new THREE.Scene();
+  const cam=new THREE.PerspectiveCamera(50,THUMB_W/THUMB_H,.1,50);
   cam.position.set(0,.8,3.2); cam.lookAt(0,0,0);
   sc.add(new THREE.AmbientLight(0x223355,4));
-  const col=new THREE.Color(s.col);
-  const pl=new THREE.PointLight(col,5,10); pl.position.set(1,2,2); sc.add(pl);
+  const pl=new THREE.PointLight(new THREE.Color(s.col),5,10); pl.position.set(1,2,2); sc.add(pl);
   sc.add(new THREE.PointLight(0xffffff,.8,8));
-
-  // Build a compact version of the ship mesh
   const mesh=createThumbMesh(idx); sc.add(mesh);
-
-  let t=Math.random()*Math.PI*2; // random start angle so not all sync
-  function lp(){
-    const af=requestAnimationFrame(lp);
-    window._thumbAFs.push(af);
-    t+=0.018;
-    mesh.rotation.y=t*.7;
-    mesh.position.y=Math.sin(t*.9)*.06;
-    pr.render(sc,cam);
-  }
-  lp();
+  thumbs[idx]={scene:sc,cam,mesh,t:Math.random()*Math.PI*2,ctx:null};
+  return thumbs[idx];
 }
 
-function _renderDetail(idx){
+function attachThumb(idx, wrap){
+  const th=thumbScene(idx);
+  const cv=document.createElement('canvas');
+  cv.width=Math.round(THUMB_W*dpr()); cv.height=Math.round(THUMB_H*dpr());
+  cv.style.cssText='position:absolute;inset:0;width:100%;height:100%;';
+  wrap.appendChild(cv);
+  th.ctx=cv.getContext('2d');
+}
+
+// ── Dossier viewer ──
+function detailScene(){
+  if(detail) return detail;
+  const sc=new THREE.Scene();
+  const cam=new THREE.PerspectiveCamera(44,1,.1,100);
+  cam.position.set(0,1.5,5); cam.lookAt(0,0,0);
+  sc.add(new THREE.AmbientLight(0x223355,4));
+  const light=new THREE.PointLight(0xffffff,4.5,15); light.position.set(2,3,3); sc.add(light);
+  const pl2=new THREE.PointLight(0xffffff,1,10); pl2.position.set(-3,1,2); sc.add(pl2);
+  detail={scene:sc,cam,light,meshes:[],t:0,idx:-1};
+  return detail;
+}
+
+function showPreview(idx){
+  const wrap=document.getElementById('vsd-v'); if(!wrap) return;
+  const w=wrap.clientWidth||400, h=wrap.clientHeight||195;
+  if(w<10||h<10) return;
+  const r=getDetailRenderer(), d=detailScene();
+  r.setPixelRatio(dpr()); r.setSize(w,h,false);
+  d.cam.aspect=w/h; d.cam.updateProjectionMatrix();
+  wrap.appendChild(r.domElement);
+  if(d.idx>=0&&d.meshes[d.idx]) d.scene.remove(d.meshes[d.idx]);
+  if(!d.meshes[idx]) d.meshes[idx]=createPreviewMesh(idx);
+  d.scene.add(d.meshes[idx]);
+  d.light.color.set(SHIPS[idx].col);
+  d.idx=idx; d.t=0;
+}
+
+function animate(){
+  raf=requestAnimationFrame(animate);
+  const d=detail;
+  if(d&&d.idx>=0&&detailR&&detailR.domElement.isConnected){
+    d.t+=0.016;
+    const m=d.meshes[d.idx];
+    m.rotation.y=d.t*.55; m.position.y=Math.sin(d.t*.8)*.1;
+    detailR.render(d.scene,d.cam);
+  }
+  const r=getThumbRenderer(), src=r.domElement;
+  for(const th of thumbs){
+    if(!th||!th.ctx||!th.ctx.canvas.isConnected) continue;
+    th.t+=0.018;
+    th.mesh.rotation.y=th.t*.7; th.mesh.position.y=Math.sin(th.t*.9)*.06;
+    r.render(th.scene,th.cam);
+    th.ctx.clearRect(0,0,th.ctx.canvas.width,th.ctx.canvas.height);
+    th.ctx.drawImage(src,0,0,th.ctx.canvas.width,th.ctx.canvas.height);
+  }
+}
+
+function renderDetail(idx){
   const s=SHIPS[idx], locked=isLocked(s);
   const d=document.getElementById('vs-detail'); if(!d) return;
 
@@ -144,49 +198,8 @@ function _renderDetail(idx){
   if(lt&&locked) lt.innerHTML=`Requires <b style="color:var(--o)">${lockLabel(s)}</b> to access this vessel`;
   if(lb){ lb.dataset.locked=locked?'true':'false'; lb.style.opacity=locked?'.3':'1'; lb.style.pointerEvents=locked?'none':'all'; }
 
-  setTimeout(()=>_initPreview(idx),50);
+  showPreview(idx);
 }
 
-export function stopShipSelect(){
-  if(_pAF){cancelAnimationFrame(_pAF);_pAF=null;}
-  if(_pR){try{_pR.dispose();}catch(e){} _pR=null;}
-  // Also kill all list thumbnails
-  if(window._thumbAFs){window._thumbAFs.forEach(id=>cancelAnimationFrame(id));window._thumbAFs=[];}
-  if(window._thumbRenderers){window._thumbRenderers.forEach(r=>{try{r.dispose();}catch(e){}});window._thumbRenderers=[];}
-}
-
-function _initPreview(idx){
-  const wrap=document.getElementById('vsd-v'); if(!wrap) return;
-  wrap.querySelectorAll('canvas').forEach(c=>c.remove());
-  stopShipSelect();
-  const w=wrap.clientWidth||400, h=wrap.clientHeight||195;
-  if(w<10||h<10) return;
-
-  const cv=document.createElement('canvas');
-  cv.style.cssText='position:absolute;inset:0;width:100%;height:100%;';
-  wrap.appendChild(cv);
-
-  const pr=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
-  pr.setSize(w,h); pr.setPixelRatio(Math.min(devicePixelRatio,2)); pr.setClearColor(0x000000,0);
-  _pR=pr;
-
-  const sc=new THREE.Scene();
-  const cam=new THREE.PerspectiveCamera(44,w/h,.1,100);
-  cam.position.set(0,1.5,5); cam.lookAt(0,0,0);
-  sc.add(new THREE.AmbientLight(0x223355,4));
-  const col=new THREE.Color(SHIPS[idx].col);
-  const pl=new THREE.PointLight(col,4.5,15); pl.position.set(2,3,3); sc.add(pl);
-  const pl2=new THREE.PointLight(0xffffff,1,10); pl2.position.set(-3,1,2); sc.add(pl2);
-
-  const mesh=createPreviewMesh(idx); sc.add(mesh);
-  let t=0;
-  function lp(){
-    _pAF=requestAnimationFrame(lp);
-    t+=0.016;
-    mesh.rotation.y=t*.55;
-    mesh.position.y=Math.sin(t*.8)*.1;
-    pr.render(sc,cam);
-  }
-  lp();
-}
-
+/** Number of WebGL renderers owned by this screen (for QA). */
+export const shipSelectRendererCount = () => (detailR?1:0)+(thumbR?1:0);
