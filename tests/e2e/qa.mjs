@@ -39,8 +39,10 @@ async function startTarget() {
     writeFileSync(path.join(dir, 'index.html'), execSync(`git -C "${ROOT}" show ${LEGACY_COMMIT}:index.html`));
     return 'file://' + path.join(dir, 'index.html');
   }
-  execSync('npx vite build --logLevel warn', { cwd: ROOT, stdio: 'inherit' });
-  server = spawn('npx', ['vite', 'preview', '--port', '4173', '--strictPort'], { cwd: ROOT, stdio: 'ignore' });
+  const viteBin = path.join(ROOT, 'node_modules/vite/bin/vite.js');
+  execSync(`"${process.execPath}" "${viteBin}" build --logLevel warn`, { cwd: ROOT, stdio: 'inherit' });
+  // Run Vite directly (not via npx) so killing the child really stops the server.
+  server = spawn(process.execPath, [viteBin, 'preview', '--port', '4173', '--strictPort'], { cwd: ROOT, stdio: 'ignore' });
   for (let i = 0; i < 60; i++) {
     try { const r = await fetch('http://localhost:4173/'); if (r.ok) break; } catch {}
     await new Promise(r => setTimeout(r, 250));

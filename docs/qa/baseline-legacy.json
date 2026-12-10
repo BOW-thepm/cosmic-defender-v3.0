@@ -1,6 +1,6 @@
 {
   "mode": "legacy",
-  "date": "2026-12-10T00:32:11.407Z",
+  "date": "2026-12-10T00:49:48.358Z",
   "results": [
     {
       "id": "T01",
@@ -19,6 +19,12 @@
       "name": "Ship select and unlock rules",
       "status": "PASS",
       "detail": "locks=[false,false,false,false,false,true,true] launchLockedAfterLockedClick=false"
+    },
+    {
+      "id": "T03b",
+      "name": "Ship-select thumbnails animate; canvases do not accumulate",
+      "status": "DEVIATION",
+      "detail": "{\"thumbsAnimating\":0,\"totalCanvasesAfter3Visits\":8}"
     },
     {
       "id": "T04",
@@ -78,7 +84,7 @@
       "id": "T13a",
       "name": "Pause freezes simulation, resume continues",
       "status": "PASS",
-      "detail": "{\"panel\":true,\"p0\":-48.95955524076022,\"p1\":-48.95955524076022,\"p2\":-45.46773335925536}"
+      "detail": "{\"panel\":true,\"p0\":-48.88985943808956,\"p1\":-48.88985943808956,\"p2\":-45.40268880957232}"
     },
     {
       "id": "T13b",
@@ -102,7 +108,7 @@
       "id": "T15",
       "name": "Input: keyboard, mouse hold, touch tap, gamepad",
       "status": "PASS",
-      "detail": "kbd dx=9.70 mouseShots=4 touchShots=1 pad=n/a (legacy has no gamepad support)"
+      "detail": "kbd dx=9.84 mouseShots=4 touchShots=1 pad=n/a (legacy has no gamepad support)"
     },
     {
       "id": "T18",
@@ -120,7 +126,13 @@
       "id": "T17",
       "name": "Memory: no geometry growth during 20 s of fire",
       "status": "DEVIATION",
-      "detail": "{\"m5\":{\"geo\":188,\"tex\":0,\"programs\":25,\"live\":26,\"heapMB\":12.8},\"m20\":{\"geo\":989,\"tex\":0,\"programs\":43,\"live\":27,\"heapMB\":12.8},\"geoGrowth\":801,\"fpsSwiftShader\":26}"
+      "detail": "{\"m5\":{\"geo\":2244,\"tex\":0,\"programs\":26,\"live\":29,\"heapMB\":13.6},\"m20\":{\"geo\":2986,\"tex\":0,\"programs\":50,\"live\":31,\"heapMB\":13.6},\"geoGrowth\":742,\"fpsSwiftShader\":47.7}"
+    },
+    {
+      "id": "T19",
+      "name": "HUD does not rebuild DOM nodes every frame",
+      "status": "DEVIATION",
+      "detail": "{\"added\":610,\"removed\":609,\"frames\":105}"
     },
     {
       "id": "T00",

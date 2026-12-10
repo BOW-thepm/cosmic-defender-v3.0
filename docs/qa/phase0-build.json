@@ -1,0 +1,144 @@
+{
+  "mode": "build",
+  "date": "2026-12-10T00:58:02.943Z",
+  "results": [
+    {
+      "id": "T01",
+      "name": "Boot",
+      "status": "PASS",
+      "detail": "splash=true hi=12.3K errors=0"
+    },
+    {
+      "id": "T02",
+      "name": "Existing cd_v3 data read, not reset",
+      "status": "PASS",
+      "detail": "medals=\"2 / 12 earned\" lbRows=1 totalKills=600"
+    },
+    {
+      "id": "T03",
+      "name": "Ship select and unlock rules",
+      "status": "PASS",
+      "detail": "locks=[false,false,false,false,false,true,true] launchLockedAfterLockedClick=false"
+    },
+    {
+      "id": "T03b",
+      "name": "Ship-select thumbnails animate; canvases do not accumulate",
+      "status": "PASS",
+      "detail": "{\"thumbsAnimating\":7,\"totalCanvasesAfter3Visits\":9}"
+    },
+    {
+      "id": "T04",
+      "name": "All 7 ships: stats, shot pattern, cooldown",
+      "status": "PASS",
+      "detail": "viper:ok titan:ok phantom:ok nova:ok wraith:ok zeus:ok seraph:ok"
+    },
+    {
+      "id": "T05",
+      "name": "Clip of 10 and 1.8 s reload",
+      "status": "PASS",
+      "detail": "{\"empty\":0,\"reloading\":true,\"reloaded\":true}"
+    },
+    {
+      "id": "T06",
+      "name": "Wave 1 spawning against quota of 8",
+      "status": "PASS",
+      "detail": "{\"eLeft\":6,\"live\":2}"
+    },
+    {
+      "id": "T07",
+      "name": "Wave clear, level-up choices, wave 2",
+      "status": "PASS",
+      "detail": "{\"choices\":3,\"score\":305,\"visible\":true,\"wave\":2,\"eLeft\":12,\"lvlUp\":false}"
+    },
+    {
+      "id": "T08",
+      "name": "Boss wave: warning, 30 HP boss, boss kill counted",
+      "status": "PASS",
+      "detail": "{\"wave\":5,\"warn\":true,\"bossUp\":true,\"bossHp\":30,\"bossKills\":1,\"total\":3}"
+    },
+    {
+      "id": "T09",
+      "name": "Power-ups: shield, rapid, nova, repair, x2",
+      "status": "PASS",
+      "detail": "{\"shield\":true,\"rapid\":true,\"nova\":true,\"repair\":true,\"score\":true}"
+    },
+    {
+      "id": "T10",
+      "name": "All 7 upgrades apply",
+      "status": "PASS",
+      "detail": "{\"overdrive\":true,\"regen\":true,\"pierce\":true,\"mag\":true,\"afterburner\":true,\"scoreBoost\":true,\"hull\":true}"
+    },
+    {
+      "id": "T11",
+      "name": "Kill score formula and combo cap",
+      "status": "PASS",
+      "detail": "{\"a\":15,\"b\":30,\"c\":120,\"combo\":8,\"best\":8}"
+    },
+    {
+      "id": "T12",
+      "name": "FIRST BLOOD awarded and persisted",
+      "status": "PASS",
+      "detail": "{\"achs\":[\"wave5\",\"flawless\",\"boss1\",\"combo5\",\"combo8\",\"firstblood\"],\"kills\":1,\"running\":true,\"paused\":false,\"lvlUp\":false,\"guide\":false,\"over\":false}"
+    },
+    {
+      "id": "T13a",
+      "name": "Pause freezes simulation, resume continues",
+      "status": "PASS",
+      "detail": "{\"panel\":true,\"p0\":-48.761350235309514,\"p1\":-48.761350235309514,\"p2\":-45.188610305590615}"
+    },
+    {
+      "id": "T13b",
+      "name": "Gameplay timers respect pause",
+      "status": "PASS",
+      "detail": "{\"bossWhilePaused\":false,\"bossAfter\":true}"
+    },
+    {
+      "id": "T13c",
+      "name": "Restart cancels pending timers of the previous run",
+      "status": "PASS",
+      "detail": "{\"lvlUpInNewRun\":false}"
+    },
+    {
+      "id": "T14",
+      "name": "Game over screen and save persistence",
+      "status": "PASS",
+      "detail": "{\"goShown\":true,\"before\":{\"n\":1,\"k\":1000},\"after\":{\"n\":2,\"k\":1001,\"seeded\":true,\"achsKept\":true,\"sc\":\"15\"}}"
+    },
+    {
+      "id": "T15",
+      "name": "Input: keyboard, mouse hold, touch tap, gamepad",
+      "status": "PASS",
+      "detail": "kbd dx=9.74 mouseShots=5 touchShots=1 pad={\"gx0\":0,\"gx1\":10.855350000001259,\"ga0\":10,\"ga1\":5}"
+    },
+    {
+      "id": "T18",
+      "name": "Audio context and music toggle",
+      "status": "PASS",
+      "detail": "{\"ctx\":true,\"btn\":\"♪\"}"
+    },
+    {
+      "id": "T16",
+      "name": "Desktop and mobile layouts render",
+      "status": "PASS",
+      "detail": "screenshots in tests/e2e/artifacts/build/"
+    },
+    {
+      "id": "T17",
+      "name": "Memory: no geometry growth during 20 s of fire",
+      "status": "PASS",
+      "detail": "{\"m5\":{\"pools\":144,\"geo\":36,\"tex\":0,\"programs\":5,\"live\":48,\"heapMB\":9.5},\"m20\":{\"pools\":154,\"geo\":37,\"tex\":0,\"programs\":5,\"live\":25,\"heapMB\":9.5},\"geoGrowth\":1,\"fpsSwiftShader\":50}"
+    },
+    {
+      "id": "T19",
+      "name": "HUD does not rebuild DOM nodes every frame",
+      "status": "PASS",
+      "detail": "{\"added\":1,\"removed\":1,\"frames\":111}"
+    },
+    {
+      "id": "T00",
+      "name": "No runtime errors during the suite",
+      "status": "PASS",
+      "detail": ""
+    }
+  ]
+}
