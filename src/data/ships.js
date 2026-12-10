@@ -1,0 +1,33 @@
+// Ship roster — values unchanged from the original build.
+// Gameplay uses hp, ms (shield), fMs (fire cooldown ms), mv (speed) and col;
+// the remaining stats are shown on the ship-select dossier.
+export const SHIPS=[
+  {id:'viper',  name:'VIPER MK-IV',   sub:'INTERCEPTOR',     tier:'TIER II',   tierCol:'#00f5ff',icon:'🚀',code:'CDF-114',
+   sp:79,fp:65,hu:62,sh:57,ag:85,en:70, hp:100,ms:80, fMs:160,mv:1.5,col:'#00f5ff',wpn:'TWIN PULSE', rof:5.6,
+   quote:'"Standard-issue fleet interceptor. Balanced thrust, dependable shields, and a twin-bolt cannon that rarely jams."',
+   tags:['INTERCEPTOR','TWIN PULSE'],unlock:0},
+  {id:'titan',  name:'TITAN CLASS',   sub:'ASSAULT CRUISER', tier:'TIER III',  tierCol:'#ff00e5',icon:'🛸',code:'CDF-290',
+   sp:42,fp:88,hu:95,sh:82,ag:30,en:60, hp:160,ms:140,fMs:265,mv:0.9,col:'#ff00e5',wpn:'QUAD CANNON',rof:3.2,
+   quote:'"Armored behemoth of the fleet. Absorbs punishment others cannot survive. Slow, but devastating at close range."',
+   tags:['ASSAULT','QUAD CANNON'],unlock:0},
+  {id:'phantom',name:'PHANTOM-X',     sub:'STEALTH RACER',   tier:'PROTOTYPE', tierCol:'#ffd700',icon:'✈️',code:'CDF-007',
+   sp:96,fp:52,hu:38,sh:35,ag:99,en:88, hp:70, ms:55, fMs:115,mv:2.0,col:'#ffd700',wpn:'BURST LASER', rof:8.1,
+   quote:'"Experimental frame, classified propulsion. Outruns everything — shields optional when you are this fast."',
+   tags:['STEALTH','BURST LASER'],unlock:0},
+  {id:'nova',   name:'NOVA PRIME',    sub:'DUAL-CORE FIGHTER',tier:'TIER IV',  tierCol:'#ff8800',icon:'🌟',code:'CDF-441',
+   sp:68,fp:92,hu:75,sh:72,ag:60,en:80, hp:120,ms:110,fMs:200,mv:1.3,col:'#ff8800',wpn:'DUAL CANNON', rof:6.4,
+   quote:'"Twin synchronized cannons powered by a nova-class reactor core. Requires Wave 5 clearance to pilot."',
+   tags:['DUAL-CORE','DUAL CANNON'],unlock:5},
+  {id:'wraith', name:'WRAITH',        sub:'SHADOW STRIKER',  tier:'TIER IV',   tierCol:'#aa44ff',icon:'👾',code:'CDF-666',
+   sp:88,fp:78,hu:55,sh:48,ag:92,en:75, hp:85, ms:70, fMs:145,mv:1.7,col:'#aa44ff',wpn:'PLASMA DART', rof:7.2,
+   quote:'"Ghost of the outer rim. Cloaking burst on activation. 500 confirmed kills required for authorization."',
+   tags:['SHADOW','PLASMA DART'],unlock:500},
+  {id:'zeus',   name:'ZEUS COMMAND',  sub:'COMMAND CARRIER', tier:'TIER V',    tierCol:'#00ff88',icon:'⚡',code:'CDF-001',
+   sp:55,fp:99,hu:99,sh:95,ag:45,en:90, hp:200,ms:180,fMs:220,mv:1.1,col:'#00ff88',wpn:'ION STORM',   rof:4.5,
+   quote:'"Flagship of the CDF armada. Ion storm weapons devastate entire formations. Reach Wave 10 to unlock."',
+   tags:['COMMAND','ION STORM'],unlock:10},
+  {id:'seraph', name:'SERAPH-9',      sub:'CELESTIAL SCOUT', tier:'ELITE',     tierCol:'#ff4488',icon:'🔮',code:'CDF-999',
+   sp:75,fp:75,hu:75,sh:75,ag:75,en:99, hp:130,ms:120,fMs:175,mv:1.6,col:'#ff4488',wpn:'VOID BEAM',   rof:5.0,
+   quote:'"A perfectly balanced war machine forged in deep space. Void beam cuts through shields. 1000 kills to fly."',
+   tags:['CELESTIAL','VOID BEAM'],unlock:1000},
+];
