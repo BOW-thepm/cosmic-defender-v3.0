@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#020810">
+<title>COSMIC DEFENDER · CONTROLLER</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&amp;family=Rajdhani:wght@300;400;600;700&amp;display=swap">
+</head>
+<body class="ctl">
+<!-- Status bar: connection, computer, mission readout (display only) -->
+<header id="c-bar" class="c-bar">
+  <span class="c-dot" id="c-dot" aria-hidden="true"></span>
+  <span class="c-state" id="c-state" role="status" aria-live="polite">Starting…</span>
+  <span class="c-peer" id="c-peer"></span>
+  <span class="c-read" id="c-read" aria-hidden="true">
+    <span class="c-meter"><i>HULL</i><b><span id="c-hp"></span></b></span>
+    <span class="c-meter c-en"><i>ENERGY</i><b><span id="c-en"></span></b></span>
+    <span class="c-wave" id="c-wave"></span>
+  </span>
+  <button class="c-menu" id="c-menu-b" aria-label="Controller menu" aria-haspopup="true">☰</button>
+</header>
+
+<!-- Pad: the Phase 1 touch controls, plus pause -->
+<div id="touch-ui" class="c-pad">
+  <div class="tc-stick" id="tc-stick" aria-hidden="true"><div class="tc-knob" id="tc-knob"></div></div>
+  <div class="tc-btn tc-sec" id="tc-sec" data-tc="secondary" role="button" aria-label="Heavy bolt"><span>BOLT</span></div>
+  <div class="tc-btn tc-spc" id="tc-spc" data-tc="special" role="button" aria-label="EMP burst"><span>EMP</span></div>
+  <div class="tc-btn tc-fire" id="tc-fire" data-tc="fire" role="button" aria-label="Fire"><span>FIRE</span></div>
+  <div class="tc-btn c-pause" id="tc-pause" data-tc="pause" role="button" aria-label="Pause or resume"><span>⏸</span></div>
+  <div class="c-hint" id="c-hint">Left thumb: steer · Right: FIRE, EMP, BOLT</div>
+</div>
+
+<!-- Panels -->
+<section id="c-panel" class="c-panel">
+  <div class="c-box">
+    <div class="c-ttl" id="c-ttl">PHONE CONTROLLER</div>
+    <div id="c-body"></div>
+  </div>
+</section>
+
+<script type="module" src="/src/controller/main.js"></script>
+</body>
+</html>

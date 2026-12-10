@@ -152,6 +152,7 @@
         <button class="hbtn hb-menu" data-action="quitConfirm" aria-label="Quit to menu">← MENU</button>
         <button class="hbtn hb-pause" data-action="pauseGame" aria-label="Pause"><span class="hb-i">⏸</span><span class="hb-t"> P</span></button>
         <button class="hbtn hb-guide" data-action="showGuide" aria-label="Open guide">? GUIDE</button>
+        <span class="hbtn hb-phone" id="hb-phone" hidden role="img" aria-label="Phone controller">📱</span>
       </div>
       <div class="hud-R">
         <div class="hr-stats">
@@ -245,8 +246,10 @@
   <div class="pbox">
     <div class="ptitle">— PAUSED —</div>
     <div class="psess" id="p-sess">Session: 0:00</div>
+    <div class="p-phone off" id="p-phone" role="status" aria-live="polite"></div>
     <div class="pbtns">
       <button class="btn" data-action="resumeGame">▶ RESUME</button>
+      <button class="btn bg bsm off" id="p-nophone" data-action="continueWithoutPhone">CONTINUE WITHOUT PHONE</button>
       <button class="btn bm bsm" data-action="showGuide">? VIEW GUIDE</button>
       <button class="btn bsm" data-action="openSettings">⚙ SETTINGS</button>
       <button class="btn bsm p-music" data-action="toggleMusic">♪ MUSIC ON/OFF</button>
@@ -289,8 +292,20 @@
       <label class="set-lbl" for="set-sens">SENSITIVITY <b id="set-sens-v">1.0×</b></label>
       <input type="range" id="set-sens" min="0.5" max="2" step="0.1" value="1">
     </div>
+    <div class="set-row">
+      <div class="set-lbl" id="set-l-phone">PHONE CONTROLLER</div>
+      <div class="set-phone"><span id="set-phone-s">No phone linked</span><button class="btn bsm" data-action="openPhone" aria-describedby="set-l-phone">📱 MANAGE</button></div>
+    </div>
     <div class="set-note">Settings are saved on this device.</div>
     <button class="btn" data-action="closeSettings">✓ DONE</button>
+  </div>
+</div>
+
+<!-- ══ PHONE CONTROLLER (pairing panel; contents built by src/net/phonePanel.js) ══ -->
+<div id="phone-ov" class="off" role="dialog" aria-modal="true" aria-labelledby="ph-ttl">
+  <div class="set-box ph-box">
+    <div class="set-ttl" id="ph-ttl">PHONE CONTROLLER</div>
+    <div id="ph-body"></div>
   </div>
 </div>
 

@@ -17,6 +17,7 @@ const PREFIX = 'cd-shell-';
 const CACHE = PREFIX + VERSION;
 const PRECACHE = __PRECACHE__;
 const SHELL = '/index.html';
+const PAGES = ['/controller.html'];
 
 async function precache() {
   const cache = await caches.open(CACHE);
@@ -67,7 +68,9 @@ self.addEventListener('fetch', event => {
   if (url.origin !== self.location.origin) return; // fonts etc.: browser default
   if (req.mode === 'navigate') {
     // App shell: the cached page of the installed version (query and hash are ignored, never stored).
-    event.respondWith(fromCache(req, SHELL).catch(() => fetch(req)));
+    // The phone controller is its own page; every other navigation gets the game.
+    const page = PAGES.includes(url.pathname) ? url.pathname : SHELL;
+    event.respondWith(fromCache(req, page).catch(() => fetch(req)));
     return;
   }
   if (PRECACHE.includes(url.pathname)) event.respondWith(fromCache(req).catch(() => fetch(req)));

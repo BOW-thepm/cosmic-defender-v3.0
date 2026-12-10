@@ -1,0 +1,34 @@
+/* Phone controller additions to the existing UI (docs/PHASE2_1_PLAN.md §8.1). */
+.hb-phone{cursor:default;pointer-events:none;color:#7f97a8;}
+.hb-phone[data-state=connected]{color:var(--gr);border-color:rgba(0,255,136,.55);}
+.hb-phone[data-state=reconnecting]{color:var(--g);border-color:rgba(255,215,0,.5);}
+.hb-phone[hidden]{display:none;}
+
+.set-phone{display:flex;align-items:center;gap:.6rem;justify-content:space-between;flex-wrap:wrap;}
+.set-phone span{color:#c8d8e4;font-size:.95rem;}
+.set-phone .btn{min-height:44px;}
+
+.p-phone{font-family:'Orbitron',sans-serif;font-size:.62rem;letter-spacing:.08em;color:var(--g);margin:-.8rem 0 1.1rem;}
+.p-phone.off,#p-nophone.off{display:none;}
+
+#phone-ov{position:fixed;inset:0;z-index:59;background:rgba(2,4,10,.92);display:flex;align-items:center;justify-content:center;transition:opacity .25s;padding:1rem;}
+#phone-ov.off{opacity:0;pointer-events:none;}
+.ph-box p{font-size:.95rem;line-height:1.4;color:#c8d8e4;margin-bottom:.8rem;}
+.ph-box .ph-small,.ph-box .ph-note{font-size:.85rem;color:#8fa6b6;}
+.ph-empty{color:#8fa6b6;}
+.ph-row{display:flex;gap:.6rem;align-items:center;margin-bottom:.8rem;text-align:left;}
+.ph-row .ph-dev{flex:1;margin:0;}
+.ph-row .btn{min-height:44px;}
+.ph-dev{border:1px solid rgba(0,245,255,.18);padding:.6rem .7rem;margin-bottom:.9rem;text-align:left;}
+.ph-dev-l{font-family:'Orbitron',sans-serif;font-size:.55rem;letter-spacing:.16em;color:#8fa6b6;}
+.ph-dev-n{font-size:1.05rem;color:#fff;font-weight:700;}
+.ph-dev-p,.ph-meta{color:#c8d8e4;font-size:.9rem;}
+.ph-dev-f{color:#8fa6b6;font-size:.85rem;}
+.ph-dev-f b{font-family:monospace;color:var(--c);letter-spacing:.06em;}
+.ph-acts{display:flex;flex-wrap:wrap;gap:.6rem;justify-content:center;margin:.4rem 0 .8rem;}
+.ph-acts .btn{min-height:44px;}
+.ph-qr{display:flex;justify-content:center;margin-bottom:.6rem;}
+.ph-qr canvas{width:min(240px,60vw,40vh);height:auto;image-rendering:pixelated;border:4px solid #fff;}
+.ph-typed{font-family:'Orbitron',sans-serif;font-size:1.6rem;letter-spacing:.2em;color:var(--g);margin:.3rem 0 .6rem;}
+.ph-sas{font-family:'Orbitron',sans-serif;font-size:2.2rem;letter-spacing:.18em;color:var(--g);margin:.2rem 0 .8rem;}
+.ph-count{font-family:'Orbitron',sans-serif;font-size:.62rem;letter-spacing:.12em;color:#9fb4c2;margin-bottom:.5rem;}

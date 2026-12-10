@@ -1,0 +1,49 @@
+/* Phone controller page. Reuses the Phase 1 touch-control styles from main.css. */
+body.ctl{background:radial-gradient(ellipse at 50% 120%,#0a1a3a 0%,var(--void) 60%);touch-action:none;}
+body.ctl #touch-ui{display:block;top:calc(var(--st) + 44px);}
+body.ctl .tc-btn{opacity:1;}
+body.ctl .tc-stick{opacity:.55;}
+
+.c-bar{position:fixed;left:0;right:0;top:0;z-index:6;display:flex;align-items:center;gap:.6rem;
+  height:calc(var(--st) + 44px);padding:var(--st) calc(var(--sr) + .6rem) 0 calc(var(--sl) + .8rem);
+  background:rgba(2,8,20,.92);border-bottom:1px solid rgba(0,245,255,.18);font-family:'Orbitron',sans-serif;font-size:.62rem;letter-spacing:.1em;}
+.c-dot{width:10px;height:10px;border-radius:50%;background:#56697a;flex:none;}
+body[data-conn=connected] .c-dot{background:var(--gr);box-shadow:0 0 8px var(--gr);}
+body[data-conn=reconnecting] .c-dot,body[data-conn=linking] .c-dot,body[data-conn=connecting] .c-dot,body[data-conn=waiting] .c-dot{background:var(--g);}
+body[data-conn=revoked] .c-dot{background:var(--r);}
+.c-state{color:#d6e6f0;white-space:nowrap;}
+.c-peer{color:#8fa6b6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1;}
+.c-read{display:flex;align-items:center;gap:.6rem;}
+.c-meter{display:flex;align-items:center;gap:.3rem;color:#8fa6b6;font-size:.5rem;}
+.c-meter b{display:block;width:56px;height:6px;background:rgba(255,255,255,.08);}
+.c-meter b span{display:block;height:100%;width:0;background:var(--gr);transition:width .2s;}
+.c-en b span{background:#ffaa00;}
+.c-wave{color:var(--c);min-width:4.5em;text-align:right;}
+.c-menu{flex:none;width:44px;height:44px;margin-right:-.4rem;background:none;border:none;color:#d6e6f0;font-size:1.2rem;cursor:pointer;}
+body:not([data-conn=connected]) .c-read{visibility:hidden;}
+
+.c-pause{--tc:#d6e6f0;width:56px;height:56px;left:50%;transform:translateX(-50%);top:14px;font-size:1.1rem;}
+.c-pause.on{transform:translateX(-50%) scale(.93);}
+body[data-phase=paused] .c-pause{--tc:var(--g);border-color:var(--g);color:var(--g);width:120px;border-radius:28px;}
+body[data-phase=paused] .c-pause span::after{content:' RESUME';font-size:.6rem;letter-spacing:.12em;}
+.c-hint{position:absolute;left:50%;transform:translateX(-50%);top:82px;font-family:'Orbitron',sans-serif;font-size:.55rem;letter-spacing:.12em;color:#8fa6b6;text-align:center;pointer-events:none;width:90%;}
+body:not([data-conn=connected]) .c-pad,body.c-nolease .c-pad{opacity:.35;}
+
+.c-panel{position:fixed;inset:0;z-index:8;display:none;align-items:center;justify-content:center;padding:calc(var(--st) + 1rem) 1rem 1rem;background:rgba(2,8,20,.94);overflow-y:auto;}
+body.c-panel-on .c-panel{display:flex;}
+.c-box{width:min(440px,100%);border:1.5px solid rgba(0,245,255,.3);background:var(--panel);padding:1.3rem 1.2rem;text-align:center;}
+.c-ttl{font-family:'Orbitron',sans-serif;font-size:.85rem;letter-spacing:.22em;color:var(--c);margin-bottom:1rem;}
+.c-box p{font-size:1rem;line-height:1.4;margin-bottom:.8rem;color:#c8d8e4;}
+.c-box .c-small{font-size:.85rem;color:#8fa6b6;}
+.c-box input{width:100%;min-height:48px;font-family:'Orbitron',sans-serif;font-size:1.1rem;letter-spacing:.2em;text-align:center;text-transform:uppercase;
+  background:rgba(0,8,24,.9);color:#fff;border:1.5px solid rgba(0,245,255,.4);margin-bottom:.6rem;}
+.c-err{min-height:1.2em;color:#ff8a95;font-size:.9rem;margin-bottom:.6rem;}
+.c-sas{font-family:'Orbitron',sans-serif;font-size:2.2rem;letter-spacing:.18em;color:var(--g);margin:.4rem 0 1rem;}
+.c-dev{border:1px solid rgba(0,245,255,.18);padding:.7rem;margin-bottom:1rem;text-align:left;}
+.c-dev-l{font-family:'Orbitron',sans-serif;font-size:.55rem;letter-spacing:.16em;color:#8fa6b6;margin-bottom:.2rem;}
+.c-dev-n{font-size:1.15rem;color:#fff;font-weight:700;}
+.c-dev-p{color:#c8d8e4;}
+.c-dev-f{color:#8fa6b6;font-size:.9rem;}
+.c-dev-f b{font-family:monospace;color:var(--c);letter-spacing:.06em;}
+.c-acts{display:flex;flex-wrap:wrap;gap:.6rem;justify-content:center;}
+.c-acts .btn,.c-box > div > .btn,.c-box .btn{min-height:44px;}

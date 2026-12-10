@@ -4,6 +4,7 @@ import * as life from '../game/lifecycle.js';
 import { goTo, clearScores, loadLB, menuShipIndex } from './screens.js';
 import { G, ui } from '../core/state.js';
 import { openSettings, closeSettings } from './settingsPanel.js';
+import { openPhone, continueWithoutPhone } from './phoneEntry.js';
 
 const ACTIONS = {
   goTo: arg => goTo(arg),
@@ -21,6 +22,8 @@ const ACTIONS = {
   toggleMusic: () => toggleMusic(),
   openSettings: () => openSettings(),
   closeSettings: () => closeSettings(),
+  openPhone: () => openPhone(),
+  continueWithoutPhone: () => continueWithoutPhone(),
   clearRecords: () => { if (confirm('Clear all records?')) { clearScores(); loadLB(); } },
 };
 
