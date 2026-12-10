@@ -24,7 +24,9 @@ rates are low; checks are logical, not timing-exact.
 | T10 | Upgrades | All 7 upgrades apply their effect |
 | T11 | Scoring/combo | Kill score = `(10 + wave*5) * combo * mult`; combo grows and caps at 8 |
 | T12 | Achievements | FIRST BLOOD awarded after first kill and persisted |
-| T13 | Pause/resume | Pause freezes the simulation (enemy positions and game timers); resume continues |
+| T13a | Pause/resume | Pause freezes the simulation (enemy positions and game timers); resume continues |
+| T13b | Pause timers | Boss-spawn timer does not fire while paused (legacy: expected deviation) |
+| T13c | Restart | Pending level-up timer of a previous run does not leak into a restarted run (legacy: expected deviation) |
 | T14 | Game over | HP → 0 shows game over with stats; score, hi score, kills, best wave saved |
 | T15 | Input | Keyboard moves ship; mouse hold fires repeatedly; touch tap fires; (build only) gamepad stick + button |
 | T16 | Layout | Desktop 1280×800 and phone 390×844 screenshots of splash, ship select, HUD |
@@ -33,3 +35,10 @@ rates are low; checks are logical, not timing-exact.
 
 Unit tests (`npm test`, Node's built-in runner, no extra dependencies) cover storage
 compatibility, GameClock, the object pool, InputManager merging and the remote packet decoder.
+
+## Status values
+- **PASS** — check succeeded.
+- **DEVIATION** — a known legacy defect that Phase 0 is meant to fix (only allowed on the legacy run).
+- **FAIL** — regression; must be zero on the new build.
+
+Baseline (legacy) results: `docs/qa/baseline-legacy.json` — 18 PASS, 3 DEVIATION (T13b, T13c, T17), 0 FAIL.

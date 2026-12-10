@@ -1,0 +1,24 @@
+{
+  "name": "cosmic-defender",
+  "version": "3.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Cosmic Defender — browser space shooter built on Three.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173 --strictPort",
+    "test": "node --test tests/unit/",
+    "qa": "node tests/e2e/qa.mjs build",
+    "qa:legacy": "node tests/e2e/qa.mjs legacy"
+  },
+  "dependencies": {
+    "three": "0.128.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.2"
+  },
+  "engines": {
+    "node": ">=20.19"
+  }
+}

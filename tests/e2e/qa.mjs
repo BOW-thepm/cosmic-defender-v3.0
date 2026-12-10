@@ -1,0 +1,354 @@
+// Cosmic Defender QA suite — runs the same checks against the legacy single-file game
+// (commit f5b30f2) or the new Vite build. Usage: node tests/e2e/qa.mjs [legacy|build]
+// Requires the `playwright` package and a Chromium build (pre-installed in CI images,
+// or `npm i -g playwright && npx playwright install chromium`).
+import { createRequire } from 'node:module';
+import { execSync, spawn } from 'node:child_process';
+import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+const require = createRequire(import.meta.url);
+let chromium;
+try { ({ chromium } = require('playwright')); }
+catch { ({ chromium } = await import('playwright')); }
+
+const MODE = process.argv[2] === 'legacy' ? 'legacy' : 'build';
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const OUT = path.join(ROOT, 'tests/e2e/artifacts', MODE);
+mkdirSync(OUT, { recursive: true });
+const THREE_JS = path.join(ROOT, 'node_modules/three/build/three.min.js');
+const LEGACY_COMMIT = 'f5b30f2';
+
+const SEED = {
+  hiScore: 12345, totalKills: 600, bestWave: 6, totalBossKills: 2, gamesPlayed: 9,
+  achs: ['firstblood', 'wave5'],
+  scores: [{ score: 12345, wave: 6, ship: 'VIPER MK-IV', kills: 120, date: 1700000000000 }],
+};
+
+const results = [];
+const record = (id, name, ok, detail = '', expectedDeviation = false) => {
+  results.push({ id, name, status: ok ? 'PASS' : expectedDeviation ? 'DEVIATION' : 'FAIL', detail });
+  console.log(`${ok ? 'PASS' : expectedDeviation ? 'DEV ' : 'FAIL'} ${id} ${name}${detail ? ' — ' + detail : ''}`);
+};
+
+let server = null;
+async function startTarget() {
+  if (MODE === 'legacy') {
+    const dir = path.join(OUT, 'site'); mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, 'index.html'), execSync(`git -C "${ROOT}" show ${LEGACY_COMMIT}:index.html`));
+    return 'file://' + path.join(dir, 'index.html');
+  }
+  execSync('npx vite build --logLevel warn', { cwd: ROOT, stdio: 'inherit' });
+  server = spawn('npx', ['vite', 'preview', '--port', '4173', '--strictPort'], { cwd: ROOT, stdio: 'ignore' });
+  for (let i = 0; i < 60; i++) {
+    try { const r = await fetch('http://localhost:4173/'); if (r.ok) break; } catch {}
+    await new Promise(r => setTimeout(r, 250));
+  }
+  return 'http://localhost:4173/';
+}
+
+const ADAPTER = `(() => {
+  if (window.__CD__) { window.__QA__ = window.__CD__; return; }
+  window.__QA__ = {
+    G, LS, SHIPS, ACHS, UPGRADES, PUS, goTo, startGame, pauseGame, resumeGame, quitGame,
+    restartGame, tryShoot, toggleMusic, showGuide, hideGuide,
+    hitEnemy: _hitEnemy, spawnEnemy: _spawnEnemy, collectPU: _collectPU, takeDmg: _takeDmg,
+    applyUpgrade: _applyUpgrade, setSel: i => { _si = i; G.sel = i; },
+    audio: () => audioCtx, renderer: () => G.renderer, scene: () => G.scene,
+  };
+})()`;
+
+const url = await startTarget();
+const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
+const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+const page = await ctx.newPage();
+const errors = [];
+page.on('pageerror', e => errors.push(e.message));
+page.on('console', m => { if (m.type() === 'error' && !/fonts\.g|ERR_|Failed to load resource/.test(m.text())) errors.push(m.text()); });
+await page.route(/cdnjs\.cloudflare\.com/, r => r.fulfill({ path: THREE_JS, contentType: 'application/javascript' }));
+await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ body: '', contentType: 'text/css' }));
+await page.addInitScript(seed => {
+  if (!sessionStorage.getItem('qa-seeded')) { localStorage.setItem('cd_v3', JSON.stringify(seed)); sessionStorage.setItem('qa-seeded', '1'); }
+}, SEED);
+
+const ev = (fn, arg) => page.evaluate(fn, arg);
+const sleep = ms => page.waitForTimeout(ms);
+async function waitFor(fn, timeout = 8000, arg) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeout) { if (await ev(fn, arg)) return true; await sleep(100); }
+  return false;
+}
+const fresh = async (ship = 0) => ev(i => { const Q = window.__QA__; Q.quitGame(); Q.setSel(i); Q.startGame(); }, ship);
+const killAll = () => ev(() => {
+  const Q = window.__QA__, G = Q.G; let guard = 0;
+  while (G.enemies.length && guard++ < 2000) Q.hitEnemy(0, G.enemies[0].mesh.position.clone());
+});
+
+try {
+  await page.goto(url);
+  await sleep(1500);
+  await ev(ADAPTER);
+
+  // T01 Boot
+  const splashOn = await ev(() => !document.getElementById('splash').classList.contains('off'));
+  const hiTxt = await ev(() => document.getElementById('sp-hi').textContent);
+  record('T01', 'Boot', splashOn && errors.length === 0 && hiTxt === '12.3K', `splash=${splashOn} hi=${hiTxt} errors=${errors.length}`);
+
+  // T02 Save preservation (read side)
+  await ev(() => window.__QA__.goTo('achievements'));
+  const achSub = await ev(() => document.getElementById('ach-sub').textContent);
+  await ev(() => window.__QA__.goTo('leaderboard'));
+  const lbRows = await ev(() => document.querySelectorAll('#lb-rows .lb-row').length);
+  const stored = await ev(() => JSON.parse(localStorage.getItem('cd_v3')));
+  record('T02', 'Existing cd_v3 data read, not reset', achSub === '2 / 12 earned' && lbRows === 1 && stored.totalKills === 600,
+    `medals="${achSub}" lbRows=${lbRows} totalKills=${stored.totalKills}`);
+
+  // T03 Ship select / locks with seed (600 kills, best wave 6)
+  await ev(() => window.__QA__.goTo('ship-select'));
+  await sleep(600);
+  const locks = await ev(() => [...document.querySelectorAll('.vsl-item')].map(e => e.classList.contains('vsl-locked')));
+  await ev(() => document.querySelectorAll('.vsl-item')[5].click());
+  const launchLocked = await ev(() => document.getElementById('launch-btn').dataset.locked);
+  const expLocks = [false, false, false, false, false, true, true];
+  record('T03', 'Ship select and unlock rules', JSON.stringify(locks) === JSON.stringify(expLocks) && launchLocked === 'false',
+    `locks=${JSON.stringify(locks)} launchLockedAfterLockedClick=${launchLocked}`);
+  await page.screenshot({ path: path.join(OUT, 'desktop-shipselect.png') });
+
+  // Unlock everything for ship tests
+  await ev(() => { window.__QA__.LS.set('totalKills', 1000); window.__QA__.LS.set('bestWave', 10); });
+
+  // T04 All seven ships
+  const shipRes = [];
+  for (let i = 0; i < 7; i++) {
+    await fresh(i);
+    shipRes.push(await ev(i => {
+      const Q = window.__QA__, G = Q.G, s = Q.SHIPS[i];
+      const pb = () => G.bullets.filter(b => b.type === 'player').length;
+      const b0 = pb(); Q.tryShoot(); const b1 = pb(); Q.tryShoot(); const b2 = pb();
+      const dual = ['nova', 'zeus'].includes(s.id);
+      return { id: s.id, ok: G.hp === s.hp && G.maxHp === s.hp && G.shield === s.ms && G.ship != null && b1 - b0 === (dual ? 2 : 1) && b2 === b1 && G.ammo === 9 };
+    }, i));
+  }
+  record('T04', 'All 7 ships: stats, shot pattern, cooldown', shipRes.every(r => r.ok), shipRes.map(r => `${r.id}:${r.ok ? 'ok' : 'BAD'}`).join(' '));
+
+  // T05 Ammo + reload
+  await fresh(0);
+  const ammo = await ev(() => {
+    const Q = window.__QA__, G = Q.G;
+    for (let k = 0; k < 10; k++) { G.lastShot = -1e12; Q.tryShoot(); }
+    const empty = G.ammo; G.lastShot = -1e12; Q.tryShoot();
+    return { empty, reloading: G.reloading };
+  });
+  const reloaded = await waitFor(() => !window.__QA__.G.reloading && window.__QA__.G.ammo === 10, 12000);
+  record('T05', 'Clip of 10 and 1.8 s reload', ammo.empty === 0 && ammo.reloading && reloaded, JSON.stringify({ ...ammo, reloaded }));
+
+  // T06 Spawning
+  await fresh(0);
+  const spawned = await waitFor(() => window.__QA__.G.eLeft <= 6, 15000);
+  const spawn = await ev(() => ({ eLeft: window.__QA__.G.eLeft, live: window.__QA__.G.enemies.length }));
+  record('T06', 'Wave 1 spawning against quota of 8', spawned && spawn.eLeft + spawn.live <= 8 && spawn.live > 0, JSON.stringify(spawn));
+
+  // T07 Wave clear → level up → wave 2
+  const sBefore = await ev(() => { window.__QA__.G.eLeft = 0; return window.__QA__.G.score; });
+  await killAll();
+  const lvl = await waitFor(() => window.__QA__.G.lvlUp, 8000);
+  const lvlInfo = await ev(() => ({ choices: document.querySelectorAll('#lu-choices .lu-c').length, score: window.__QA__.G.score, visible: !document.getElementById('lvlup').classList.contains('off') }));
+  await ev(() => document.querySelector('#lu-choices .lu-c').click());
+  const w2 = await ev(() => ({ wave: window.__QA__.G.wave, eLeft: window.__QA__.G.eLeft, lvlUp: window.__QA__.G.lvlUp }));
+  record('T07', 'Wave clear, level-up choices, wave 2', lvl && lvlInfo.visible && lvlInfo.choices === 3 && lvlInfo.score >= sBefore + 60 && w2.wave === 2 && w2.eLeft === 12 && !w2.lvlUp,
+    JSON.stringify({ ...lvlInfo, ...w2 }));
+
+  // T08 Boss
+  await ev(() => { const G = window.__QA__.G; G.wave = 4; G.eLeft = 0; });
+  await killAll();
+  await waitFor(() => window.__QA__.G.lvlUp, 8000);
+  await ev(() => window.__QA__.applyUpgrade(window.__QA__.UPGRADES[6]));
+  const warn = await ev(() => ({ wave: window.__QA__.G.wave, warn: !document.getElementById('boss-warn').classList.contains('off') }));
+  const bossUp = await waitFor(() => window.__QA__.G.enemies.some(e => e.boss), 12000);
+  const bossHp = await ev(() => (window.__QA__.G.enemies.find(e => e.boss) || {}).hp);
+  const bk0 = await ev(() => window.__QA__.LS.get('totalBossKills', 0));
+  await killAll();
+  const bossDone = await ev(() => ({ bossKills: window.__QA__.G.bossKills, total: window.__QA__.LS.get('totalBossKills', 0) }));
+  record('T08', 'Boss wave: warning, 30 HP boss, boss kill counted', warn.wave === 5 && warn.warn && bossUp && bossHp === 30 && bossDone.bossKills === 1 && bossDone.total === bk0 + 1,
+    JSON.stringify({ ...warn, bossUp, bossHp, ...bossDone }));
+
+  // T09 Power-ups
+  await fresh(0);
+  const pu = await ev(() => {
+    const Q = window.__QA__, G = Q.G, get = t => Q.PUS.find(p => p.type === t), r = {};
+    G.shield = 0; Q.collectPU(get('SHIELD')); r.shield = G.shield === 50;
+    Q.collectPU(get('RAPID')); r.rapid = G.rf && G.rfT === 5;
+    Q.spawnEnemy(false); Q.spawnEnemy(false); const k = G.kills, s = G.score;
+    Q.collectPU(get('NOVA')); r.nova = G.enemies.length === 0 && G.kills === k + 2 && G.score === s + 100;
+    G.hp = 10; Q.collectPU(get('REPAIR')); r.repair = G.hp === 40;
+    Q.collectPU(get('SCORE')); r.score = G.ds && G.dsT === 10;
+    return r;
+  });
+  record('T09', 'Power-ups: shield, rapid, nova, repair, x2', Object.values(pu).every(Boolean), JSON.stringify(pu));
+
+  // T10 Upgrades
+  await fresh(0);
+  const up = await ev(() => {
+    const Q = window.__QA__, G = Q.G, U = n => Q.UPGRADES.find(u => u.name === n), r = {};
+    U('OVERDRIVE').apply(G); r.overdrive = G.fBonus === 0.75;
+    U('SHIELD REGEN').apply(G); r.regen = G.sRegen === 3.6;
+    U('PIERCING').apply(G); r.pierce = G.pierce === true;
+    U('EXT. MAG').apply(G); r.mag = G.maxAmmo === 15;
+    U('AFTERBURNER').apply(G); r.afterburner = Math.abs(G.spdBonus - 1.2) < 1e-9;
+    U('SCORE BOOST').apply(G); r.scoreBoost = G.sMult === 1.5;
+    G.hp = 10; U('HULL REPAIR').apply(G); r.hull = G.hp === 35;
+    return r;
+  });
+  record('T10', 'All 7 upgrades apply', Object.values(up).every(Boolean), JSON.stringify(up));
+
+  // T11 Scoring and combo
+  await fresh(0);
+  const sc = await ev(() => {
+    const Q = window.__QA__, G = Q.G, kill = () => { Q.spawnEnemy(false); const e = G.enemies[G.enemies.length - 1]; e.hp = 1; const s = G.score; Q.hitEnemy(G.enemies.length - 1, e.mesh.position.clone()); return G.score - s; };
+    const a = kill(), b = kill(); G.combo = 8; const c = kill();
+    return { a, b, c, combo: G.combo, best: G.bestCombo };
+  });
+  record('T11', 'Kill score formula and combo cap', sc.a === 15 && sc.b === 30 && sc.c === 120 && sc.combo === 8 && sc.best === 8, JSON.stringify(sc));
+
+  // T12 Achievements
+  await sleep(1500); // let any pending legacy wall-clock timers fire before the measured run
+  await ev(() => { const a = window.__QA__.LS.get('achs', []).filter(x => x !== 'firstblood'); window.__QA__.LS.set('achs', a); });
+  await fresh(0);
+  await ev(() => { const Q = window.__QA__, G = Q.G; Q.spawnEnemy(false); const e = G.enemies[0]; e.hp = 1; Q.hitEnemy(0, e.mesh.position.clone()); });
+  const ach = await waitFor(() => window.__QA__.LS.get('achs', []).includes('firstblood'), 6000);
+  record('T12', 'FIRST BLOOD awarded and persisted', ach, JSON.stringify(await ev(() => { const G = window.__QA__.G; return { achs: window.__QA__.LS.get('achs', []), kills: G.kills, running: G.running, paused: G.paused, lvlUp: G.lvlUp, guide: G.guideOpen, over: G.over }; })));
+
+  // T13 Pause / resume
+  await fresh(0);
+  await ev(() => window.__QA__.spawnEnemy(false));
+  await sleep(300);
+  const p0 = await ev(() => { window.__QA__.pauseGame(); return window.__QA__.G.enemies[0].mesh.position.z; });
+  await sleep(900);
+  const p1 = await ev(() => window.__QA__.G.enemies[0] && window.__QA__.G.enemies[0].mesh.position.z);
+  const panel = await ev(() => !document.getElementById('pause-panel').classList.contains('off'));
+  await ev(() => window.__QA__.resumeGame());
+  await sleep(900);
+  const p2 = await ev(() => window.__QA__.G.enemies[0] && window.__QA__.G.enemies[0].mesh.position.z);
+  record('T13a', 'Pause freezes simulation, resume continues', panel && p0 === p1 && p2 !== p1, JSON.stringify({ panel, p0, p1, p2 }));
+  // Timers while paused: start a boss wave then pause straight away
+  await ev(() => { const Q = window.__QA__, G = Q.G; G.wave = 4; G.eLeft = 0; G.enemies.slice().forEach(() => Q.hitEnemy(0, G.enemies[0].mesh.position.clone())); });
+  await killAll();
+  await waitFor(() => window.__QA__.G.lvlUp, 8000);
+  await ev(() => { window.__QA__.applyUpgrade(window.__QA__.UPGRADES[6]); window.__QA__.pauseGame(); });
+  await sleep(4000);
+  const bossWhilePaused = await ev(() => window.__QA__.G.enemies.some(e => e.boss));
+  await ev(() => window.__QA__.resumeGame());
+  const bossAfter = await waitFor(() => window.__QA__.G.enemies.some(e => e.boss), 12000);
+  record('T13b', 'Gameplay timers respect pause', !bossWhilePaused && bossAfter, JSON.stringify({ bossWhilePaused, bossAfter }), MODE === 'legacy');
+
+  // T13c Timers from a previous run must not leak into a restarted run
+  await fresh(0);
+  await ev(() => { window.__QA__.G.eLeft = 0; });
+  await killAll();
+  await sleep(100);
+  await ev(() => window.__QA__.restartGame());
+  await sleep(2000);
+  const leaked = await ev(() => window.__QA__.G.lvlUp);
+  record('T13c', 'Restart cancels pending timers of the previous run', !leaked, JSON.stringify({ lvlUpInNewRun: leaked }), MODE === 'legacy');
+
+  // T14 Game over + save
+  await fresh(0);
+  await ev(() => { const Q = window.__QA__, G = Q.G; Q.spawnEnemy(false); const e = G.enemies[0]; e.hp = 1; Q.hitEnemy(0, e.mesh.position.clone()); });
+  const before = await ev(() => ({ n: window.__QA__.LS.get('scores', []).length, k: window.__QA__.LS.get('totalKills', 0) }));
+  await ev(() => { const Q = window.__QA__; let g = 0; while (!Q.G.over && g++ < 100) Q.takeDmg(500); });
+  const goShown = await waitFor(() => !document.getElementById('gameover').classList.contains('off'), 5000);
+  const after = await ev(() => {
+    const L = window.__QA__.LS;
+    return { n: L.get('scores', []).length, k: L.get('totalKills', 0), seeded: L.get('scores', []).some(s => s.score === 12345), achsKept: L.get('achs', []).includes('wave5'), sc: document.getElementById('go-sc').textContent };
+  });
+  record('T14', 'Game over screen and save persistence', goShown && after.n === Math.min(before.n + 1, 20) && after.k === before.k + 1 && after.seeded && after.achsKept,
+    JSON.stringify({ goShown, before, after }));
+
+  // T15 Input
+  await fresh(0);
+  await sleep(300);
+  const x0 = await ev(() => window.__QA__.G.ship.position.x);
+  await page.keyboard.down('d'); await sleep(700); await page.keyboard.up('d');
+  const x1 = await ev(() => window.__QA__.G.ship.position.x);
+  await page.mouse.move(640, 400);
+  const a0 = await ev(() => window.__QA__.G.ammo);
+  await page.mouse.down(); await sleep(900); await page.mouse.up();
+  const a1 = await ev(() => window.__QA__.G.ammo);
+  await ev(() => { window.__QA__.G.lastShot = -1e12; });
+  const t0 = await ev(() => window.__QA__.G.ammo);
+  await ev(() => {
+    const t = new Touch({ identifier: 1, target: document.body, clientX: 640, clientY: 400 });
+    document.body.dispatchEvent(new TouchEvent('touchstart', { touches: [t], changedTouches: [t], bubbles: true }));
+    document.body.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [t], bubbles: true }));
+  });
+  await sleep(150);
+  const t1 = await ev(() => window.__QA__.G.ammo);
+  let pad = 'n/a (legacy has no gamepad support)';
+  let padOk = true;
+  if (MODE === 'build') {
+    await fresh(0); await sleep(200);
+    const gx0 = await ev(() => window.__QA__.G.ship.position.x);
+    const ga0 = await ev(() => window.__QA__.G.ammo);
+    await ev(() => {
+      const btn = p => ({ pressed: p, value: p ? 1 : 0, touched: p });
+      const fake = { id: 'QA pad', index: 0, connected: true, mapping: 'standard', axes: [1, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, i) => btn(i === 0)) };
+      navigator.getGamepads = () => [fake];
+      window.dispatchEvent(new Event('gamepadconnected'));
+    });
+    await sleep(800);
+    await ev(() => { navigator.getGamepads = () => []; });
+    const gx1 = await ev(() => window.__QA__.G.ship.position.x);
+    const ga1 = await ev(() => window.__QA__.G.ammo);
+    padOk = gx1 > gx0 + 0.3 && ga1 < ga0;
+    pad = JSON.stringify({ gx0, gx1, ga0, ga1 });
+  }
+  record('T15', 'Input: keyboard, mouse hold, touch tap, gamepad', x1 > x0 + 0.3 && a0 - a1 >= 2 && t0 - t1 === 1 && padOk,
+    `kbd dx=${(x1 - x0).toFixed(2)} mouseShots=${a0 - a1} touchShots=${t0 - t1} pad=${pad}`);
+
+  // T18 Audio
+  const au = await ev(() => { const Q = window.__QA__; const a = Q.audio(); Q.toggleMusic(); Q.toggleMusic(); return { ctx: !!a, btn: document.getElementById('mbtn').textContent }; });
+  record('T18', 'Audio context and music toggle', au.ctx && au.btn === '♪', JSON.stringify(au));
+
+  // T16 Layout screenshots
+  await fresh(0); await sleep(800);
+  await page.screenshot({ path: path.join(OUT, 'desktop-hud.png') });
+  await ev(() => window.__QA__.quitGame()); await sleep(500);
+  await page.screenshot({ path: path.join(OUT, 'desktop-splash.png') });
+  await page.setViewportSize({ width: 390, height: 844 }); await sleep(400);
+  await page.screenshot({ path: path.join(OUT, 'mobile-splash.png') });
+  await ev(() => window.__QA__.goTo('ship-select')); await sleep(700);
+  await page.screenshot({ path: path.join(OUT, 'mobile-shipselect.png') });
+  await fresh(0); await sleep(800);
+  await page.screenshot({ path: path.join(OUT, 'mobile-hud.png') });
+  const hudOk = await ev(() => ['hpb', 'sc-d', 'ammo-d', 'mmap'].every(id => { const r = document.getElementById(id).getBoundingClientRect(); return r.width > 0; }));
+  record('T16', 'Desktop and mobile layouts render', hudOk, `screenshots in tests/e2e/artifacts/${MODE}/`);
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // T17 Memory / rendering
+  await fresh(2);
+  await ev(() => { window.__QA__.G.hp = window.__QA__.G.maxHp = 1e9; });
+  await page.mouse.move(640, 400); await page.mouse.down();
+  const sample = () => ev(() => {
+    const r = window.__QA__.renderer(), G = window.__QA__.G;
+    return { geo: r.info.memory.geometries, tex: r.info.memory.textures, programs: r.info.programs.length, live: G.bullets.length + G.particles.length + G.enemies.length + G.powerups.length, heapMB: performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null };
+  });
+  await sleep(5000); const m5 = await sample();
+  await sleep(15000); const m20 = await sample();
+  await page.mouse.up();
+  const fps = await ev(() => new Promise(res => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 3000) requestAnimationFrame(f); else res(+(n / 3).toFixed(1)); }; requestAnimationFrame(f); }));
+  const geoGrowth = m20.geo - m5.geo;
+  record('T17', 'Memory: no geometry growth during 20 s of fire', geoGrowth <= 5 && m20.programs === m5.programs,
+    JSON.stringify({ m5, m20, geoGrowth, fpsSwiftShader: fps }), MODE === 'legacy');
+
+  record('T00', 'No runtime errors during the suite', errors.length === 0, errors.slice(0, 5).join(' | '));
+} catch (e) {
+  record('ERR', 'Suite aborted', false, e.stack);
+} finally {
+  writeFileSync(path.join(OUT, 'results.json'), JSON.stringify({ mode: MODE, date: new Date().toISOString(), results }, null, 2));
+  await browser.close();
+  if (server) server.kill();
+  const fails = results.filter(r => r.status === 'FAIL').length;
+  console.log(`\n${MODE}: ${results.filter(r => r.status === 'PASS').length} pass, ${results.filter(r => r.status === 'DEVIATION').length} expected deviation, ${fails} fail`);
+  process.exit(fails ? 1 : 0);
+}
