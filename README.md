@@ -31,7 +31,7 @@ Node 20.19+ is required (Vite 8).
   drag-to-steer, and steering sensitivity (0.5×–2×). Settings are saved inside `cd_v3`, next to
   your progress.
 - On touch screens the joystick appears where your left thumb lands. Drag-to-steer is the optional
-  alternative: the ship follows your finger's movement anywhere on the left half.
+  alternative: the ship follows your finger's movement anywhere on the screen outside the buttons.
 - The ship always stays fully on screen and out from under the HUD and the touch buttons.
 
 ## Project layout
