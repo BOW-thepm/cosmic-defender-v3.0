@@ -31,7 +31,7 @@ export function loadLB() {
   const scores = LS.get('scores', []);
   const rows = $('lb-rows'); if (!rows) return;
   rows.innerHTML = '';
-  if (!scores.length) { rows.innerHTML = '<div style="color:#2a3f50;padding:1.5rem;text-align:center;font-size:.78rem;letter-spacing:.1em">NO RECORDS YET — MAKE HISTORY</div>'; return; }
+  if (!scores.length) { rows.innerHTML = '<div style="color:#7f97a8;padding:1.5rem;text-align:center;font-size:.78rem;letter-spacing:.1em">NO RECORDS YET — MAKE HISTORY</div>'; return; }
   scores.slice(0, 15).forEach((s, i) => {
     const cls = i === 0 ? 'gold' : i === 1 ? 'silver' : i === 2 ? 'bronze' : '';
     const d = document.createElement('div'); d.className = 'lb-row';

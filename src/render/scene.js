@@ -1,7 +1,7 @@
 // Main Three.js scene: renderer, camera, starfield, nebulae and arena grid.
 import * as THREE from 'three';
 import { G } from '../core/state.js';
-import { fitCamera } from './viewport.js';
+import { fitCamera, measureSafeZones } from './viewport.js';
 
 let frameHook = null;
 
@@ -22,6 +22,7 @@ export function initThree(onFrame) {
   window.addEventListener('resize', () => {
     fitCamera(G.camera);
     G.renderer.setSize(innerWidth, innerHeight);
+    requestAnimationFrame(() => measureSafeZones());
   });
   bgLoop();
 }

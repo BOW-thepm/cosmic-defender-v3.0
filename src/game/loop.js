@@ -5,6 +5,7 @@ import { clock } from '../core/clock.js';
 import { updateHUD, rapidFireIndicator } from '../ui/hud.js';
 import { updateParticles } from '../render/fx.js';
 import { syncEntityLights } from '../render/entities.js';
+import { measureSafeZones } from '../render/viewport.js';
 import { moveShip, pulseShipGlow } from './player.js';
 import { updateBullets, tickReload, handleFire } from './weapons.js';
 import { handleAbilities } from './abilities.js';
@@ -24,10 +25,14 @@ export function frame() {
   return true;
 }
 
+let lastZoneMeasure = 0;
 function gameLoop() {
-  const dt = clock.tick(performance.now());
+  const now = performance.now();
+  const dt = clock.tick(now);
   step(dt);
   updateHUD(); camLerp(dt);
+  // The HUD changes width as the score grows: re-measure the ship's no-fly zones now and then.
+  if (now - lastZoneMeasure > 1000) { lastZoneMeasure = now; measureSafeZones(); }
   syncEntityLights();
   G.renderer.render(G.scene, G.camera);
 }

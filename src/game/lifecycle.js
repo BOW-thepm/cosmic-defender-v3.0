@@ -6,6 +6,7 @@ import { $, fmtN, fmtTime } from '../core/utils.js';
 import { SHIPS } from '../data/ships.js';
 import { initAudio, getAudioContext } from '../audio/audio.js';
 import { explode, clearParticles } from '../render/fx.js';
+import { measureSafeZones } from '../render/viewport.js';
 import { clearEntityLights } from '../render/entities.js';
 import { updateHUD, buildAmmo, resetHUD, hideRapidFire } from '../ui/hud.js';
 import { showToast } from '../ui/overlays.js';
@@ -39,6 +40,7 @@ export function startGame() {
   resetHUD();
   $('lvlup').classList.add('off'); $('boss-warn').classList.add('off'); $('pause-panel').classList.add('off');
   updateHUD(); buildAmmo(); showWave(1, false);
+  measureSafeZones();
   LS.set('gamesPlayed', LS.get('gamesPlayed', 0) + 1);
   resetFrameTiming();
 }

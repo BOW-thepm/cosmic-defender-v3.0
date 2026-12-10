@@ -33,7 +33,7 @@
 <div id="htp" class="screen off">
   <button class="bbtn" data-action="goTo" data-arg="splash">← BACK</button>
   <div style="font-family:'Orbitron',sans-serif;font-size:clamp(.9rem,2.4vw,1.4rem);letter-spacing:.28em;color:var(--c);text-transform:uppercase;margin-bottom:.28rem" class="fa">MISSION BRIEFING</div>
-  <div style="color:#3a5060;font-size:.8rem;letter-spacing:.1em;margin-bottom:.9rem" class="fa d1">Master these systems before deploying</div>
+  <div style="color:#8199aa;font-size:.8rem;letter-spacing:.1em;margin-bottom:.9rem" class="fa d1">Master these systems before deploying</div>
   <div class="htp-grid fa d2">
     <div class="hcard"><div class="hcard-ico">🖱️</div><h3>MOVEMENT</h3><p>WASD/Arrows or mouse to steer. Gamepad stick works too. On phones: joystick on the left (or drag-to-steer in Settings).</p><div class="keys"><span class="k">WASD</span><span class="k">ARROWS</span><span class="k">MOUSE</span></div></div>
     <div class="hcard"><div class="hcard-ico">🔫</div><h3>FIRING</h3><p>Click or hold to fire. 10-round clip auto-reloads in 1.8s when empty. On phones: hold FIRE.</p><div class="keys"><span class="k">CLICK/HOLD</span><span class="k">SPACE</span></div></div>
@@ -74,7 +74,7 @@
 <div id="leaderboard" class="screen off">
   <button class="bbtn" data-action="goTo" data-arg="splash">← BACK</button>
   <div style="font-family:'Orbitron',sans-serif;font-size:clamp(.9rem,2.4vw,1.4rem);letter-spacing:.28em;color:var(--g);text-transform:uppercase;margin-bottom:.22rem" class="fa">HALL OF COMMANDERS</div>
-  <div style="color:#3a5060;font-size:.78rem;letter-spacing:.1em;margin-bottom:.75rem" class="fa d1">Your saved run history</div>
+  <div style="color:#8199aa;font-size:.78rem;letter-spacing:.1em;margin-bottom:.75rem" class="fa d1">Your saved run history</div>
   <div class="lb-wrap fa d2">
     <div class="lb-hdr"><span style="min-width:24px">#</span><span style="flex:1">PILOT</span><span style="min-width:76px;text-align:right">SCORE</span><span style="min-width:44px;text-align:right">WAVE</span></div>
     <div id="lb-rows"></div>
@@ -86,7 +86,7 @@
 <div id="achievements" class="screen off">
   <button class="bbtn" data-action="goTo" data-arg="splash">← BACK</button>
   <div style="font-family:'Orbitron',sans-serif;font-size:clamp(.9rem,2.4vw,1.4rem);letter-spacing:.28em;color:var(--g);text-transform:uppercase;margin-bottom:.22rem" class="fa">COMBAT MEDALS</div>
-  <div style="color:#3a5060;font-size:.78rem;letter-spacing:.1em;margin-bottom:.75rem" class="fa d1" id="ach-sub">0 / 12 earned</div>
+  <div style="color:#8199aa;font-size:.78rem;letter-spacing:.1em;margin-bottom:.75rem" class="fa d1" id="ach-sub">0 / 12 earned</div>
   <div class="ach-grid fa d2" id="ach-grid"></div>
 </div>
 
@@ -103,10 +103,20 @@
       <div class="wb" id="wv-d">WAVE 1</div>
       <div class="combo-d" id="combo-d"></div>
     </div>
-    <div class="hud-R" style="align-items:flex-end">
-      <div style="text-align:right"><div class="hl">ENEMIES</div><div class="hv" id="en-d" style="font-size:.88rem">0</div></div>
-      <div style="text-align:right"><div class="hl">KILLS</div><div class="hv" id="kl-d" style="font-size:.88rem;color:var(--gr)">0</div></div>
-      <div class="mmap" id="mmap"></div>
+    <div class="hud-Rcol">
+      <div class="hud-btns">
+        <button class="hbtn hb-menu" data-action="quitConfirm" aria-label="Quit to menu">← MENU</button>
+        <button class="hbtn hb-pause" data-action="pauseGame" aria-label="Pause"><span class="hb-i">⏸</span><span class="hb-t"> P</span></button>
+        <button class="hbtn hb-guide" data-action="showGuide" aria-label="Open guide">? GUIDE</button>
+      </div>
+      <div class="hud-R">
+        <div class="hr-stats">
+          <div class="hr-s"><div class="hl">ENEMIES</div><div class="hv hv-s" id="en-d">0</div></div>
+          <div class="hr-s"><div class="hl">KILLS</div><div class="hv hv-s hv-k" id="kl-d">0</div></div>
+        </div>
+        <div class="mmap" id="mmap"></div>
+      </div>
+      <div class="kfeed" id="kfeed"></div>
     </div>
   </div>
   <div class="xh"><div class="xring" id="xring"></div></div>
@@ -116,13 +126,7 @@
       <div class="abil" id="ab-sec"><span class="abil-n">BOLT</span><span class="abil-k">Q</span></div>
     </div>
   </div>
-  <div class="hud-btns">
-    <button class="hbtn" style="color:#e05060;border-color:#3a1020" data-action="quitConfirm">← MENU</button>
-    <button class="hbtn" data-action="pauseGame">⏸ P</button>
-    <button class="hbtn" data-action="showGuide">? GUIDE</button>
-  </div>
   <div class="pu-timers" id="pu-timers"></div>
-  <div class="kfeed" id="kfeed"></div>
 </div>
 <!-- ══ TOUCH CONTROLS (phones/tablets) ══ -->
 <div id="touch-ui">
@@ -201,6 +205,7 @@
       <button class="btn" data-action="resumeGame">▶ RESUME</button>
       <button class="btn bm bsm" data-action="showGuide">? VIEW GUIDE</button>
       <button class="btn bsm" data-action="openSettings">⚙ SETTINGS</button>
+      <button class="btn bsm p-music" data-action="toggleMusic">♪ MUSIC ON/OFF</button>
       <button class="btn br bsm" data-action="quitGame">✕ ABORT MISSION</button>
     </div>
   </div>

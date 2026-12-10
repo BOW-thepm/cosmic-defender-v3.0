@@ -13,6 +13,7 @@ import { TouchSource } from './sources/touch.js';
 import { TouchControlsSource } from './sources/touchControls.js';
 import { GamepadSource } from './sources/gamepad.js';
 import { RemoteSource } from './sources/remote.js';
+import { measureSafeZones } from '../render/viewport.js';
 import { settings, onSettings } from '../core/settings.js';
 
 export const input = new InputManager();
@@ -40,6 +41,7 @@ function applyTouchMode() {
     if (legacyTouch && !input.sources.includes(legacyTouch)) input.add(legacyTouch, 0);
   }
   if (mouse) mouse.setEnabled(!on || !isTouchDevice());
+  requestAnimationFrame(() => measureSafeZones());
 }
 
 export function initInput({ onPause, onGuide, onMusic } = {}) {
