@@ -34,6 +34,14 @@ Node 20.19+ is required (Vite 8).
   alternative: the ship follows your finger's movement anywhere on the screen outside the buttons.
 - The ship always stays fully on screen and out from under the HUD and the touch buttons.
 
+## Main menu
+
+The command centre shows the selected ship on a launch pad over the live starfield, your pilot
+profile (high score, rank from lifetime kills, best wave, kills, medals, ships unlocked and the next
+unlock) and the daily challenge (rules, status, reset countdown, today's result). **LAUNCH MISSION**
+flies the ship last chosen in the **HANGAR**; RECORDS, MEDALS, HOW TO PLAY and ⚙ SETTINGS are one tap
+away. The menu stores two extra fields in `cd_v3` (`lastShip`, `dailyLast`); nothing else changes.
+
 ## Project layout
 
 ```

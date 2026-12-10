@@ -8,7 +8,8 @@ https://cosmic-defender-v3-0-dcpqkixjf-bow-projects.vercel.app (status READY).
 
 Before you start: hold the phone in **landscape** (portrait also works but is not the primary layout).
 Touch controls switch on automatically on a touch screen; if they do not, open ⚙ SETTINGS on the main
-menu and set *Touch controls* to **ON**. Tap LAUNCH → choose a ship → LAUNCH MISSION.
+menu and set *Touch controls* to **ON**. Tap **LAUNCH MISSION** on the main menu (or HANGAR → choose a ship →
+LAUNCH MISSION).
 
 | Control | How to use it | Expected behaviour | Pass if |
 |---|---|---|---|
@@ -18,6 +19,16 @@ menu and set *Touch controls* to **ON**. Tap LAUNCH → choose a ship → LAUNCH
 | **Heavy bolt** | Tap the orange **BOLT** button (left of FIRE; below-left of it in portrait). | Fires one large bolt that pierces through enemies and deals 3× damage. Costs 30 Energy (amber bar), 0.6 s cooldown. With less than 30 Energy it shows "LOW ENERGY". The button's fill shows your Energy and it brightens when a bolt is ready. | A big bolt fires and the Energy bar drops by about a third. **Check this in portrait too** (a defect here was fixed in Phase 1). |
 | **Sensitivity** | ⏸ (top right) → ⚙ SETTINGS → *Sensitivity* slider, 0.5× – 2.0×. → DONE → RESUME. | Higher values reach full speed with less thumb travel (2× = full speed at half travel); lower values give finer control. Applies to the joystick and to drag-to-steer. Saved on the device. | The ship's response clearly changes between 0.5× and 2.0×; the value is still set after reloading the page. |
 | **Drag-to-steer** | ⏸ → ⚙ SETTINGS → *Touch movement* → **DRAG TO STEER** → DONE → RESUME. | The joystick disappears and "DRAG TO STEER" is shown. Dragging a finger anywhere outside the buttons moves the ship by the same relative amount (it does not jump to your finger). FIRE, EMP and BOLT work as before. Switch back with **JOYSTICK**. | The ship follows the finger's movement; switching back restores the joystick. |
+
+Main menu (command centre), in landscape **and** portrait:
+- The starfield moves slowly behind the menu; the selected ship turns and hovers on its pad.
+- The pilot profile shows your existing high score, rank, best wave, kills, medals and ships; nothing is reset.
+- HANGAR → pick an unlocked ship → ← BACK: the showcase and LAUNCH MISSION now show that ship, and
+  LAUNCH MISSION flies it. The choice is remembered after reloading.
+- RECORDS, MEDALS, HOW TO PLAY open and ← BACK returns; ⚙ opens settings; ♪ toggles music.
+- Daily challenge: START DAILY flies the Viper; after the run the card shows COMPLETED with today's
+  result and the countdown to reset; tapping it again only shows "DAILY ALREADY COMPLETED TODAY".
+- Nothing on the menu needs scrolling and no button is cut off.
 
 Also check:
 - **HUD (landscape):** health bars top left, score/wave top centre, counters, radar and a single ⏸ button

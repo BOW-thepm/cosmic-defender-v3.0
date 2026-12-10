@@ -71,7 +71,7 @@ export function startShowcase(idx, tick) {
     scene.add(meshes[idx]); cur = idx;
     const col = new THREE.Color(SHIPS[idx].col);
     rim.color.copy(col);
-    pad.children.forEach(c => c.material.color.copy(col).lerp(new THREE.Color(0x00f5ff), .35));
+    pad.children.forEach(c => c.material.color.copy(col).lerp(new THREE.Color(0xffffff), .15));
   }
   if (!raf) { last = 0; raf = requestAnimationFrame(loop); }
 }

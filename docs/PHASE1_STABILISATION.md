@@ -12,6 +12,8 @@ Branch: `feature/cosmic-defender-upgrade`. `main` is unchanged.
 | `973789e` | T20 expects the corrected behaviour; known-issue baseline removed |
 | `0346692` | Last T20 findings (tag contrast, small-desktop HUD size) |
 | `0b9ef80` | Hidden LAUNCH button swallowed BOLT taps in portrait; T23 touch-control checks |
+| `7531010` | Ship no-fly zone includes the rapid-fire indicator |
+| `260c485` | Main menu: command-centre redesign (S5), T24 menu checks |
 
 ## S1 — Unwinnable waves: enemies parking on the player
 
@@ -59,10 +61,9 @@ The Phase 0 known-issue baseline (174 defects) is deleted. T20 now **fails on an
 - [x] Run kept going in a background tab → pauses when the page is hidden. — T22g
 - [x] Text contrast → all menu, ship-select and HUD text meets WCAG AA (4.5:1, 3:1 for large text),
       measured by T20 at every viewport. Colours stay in the original blue-grey/neon palette.
-- [ ] Bloom — **not implemented.** The audit roadmap listed "bloom instead of point lights" under
-      Phase 1. Phase 0's fixed 12-light pool already removed the problem the point lights caused (shader
-      recompiles and slowdowns, T17), but no bloom post-processing pass was added. Outstanding;
-      needs a decision on whether it stays in Phase 1.
+- [ ] Bloom — **deferred by decision of the project owner** (performance first; no extra render pass in
+      Phase 1). Phase 0's fixed 12-light pool already removed the problem the point lights caused (shader
+      recompiles and slowdowns, T17). Not added in this phase.
 
 ## S4 — Mobile controls (new requirement)
 
@@ -81,17 +82,20 @@ Also: keyboard E/Shift = EMP, Q = bolt; right mouse button = bolt; gamepad Y = E
 remote packet gained a SECONDARY bit for Phase 2. Settings (touch controls Auto/On/Off, joystick or
 drag, sensitivity) are stored in `cd_v3.settings`; no existing progress field is changed.
 
-## S5 — Main menu visual redesign: NOT implemented
+## S5 — Main menu redesign: command centre (implemented)
 
-The Phase 1 brief asked to preserve the existing visual identity, and its list did not include a
-main-menu redesign. Phase 1 made the existing menu responsive and readable and added a SETTINGS
-button. The cinematic redesign described in the Phase 0 audit (UI/UX table) has **not** been built:
+Requested after the first Phase 1 review. Only existing features are reachable from the menu;
+Campaign and Endless are **not** shown (future phases), and the Hangar is the existing ship-select screen.
 
-| Item | Status |
-|------|--------|
-| Cinematic animated space environment | Not done. The menu still has the original static dark gradient background; the animated starfield scene runs behind it but is not visible. |
-| Integrated Cosmic Defender branding | Not done. The original gradient logo and tagline are unchanged. |
-| Better spacecraft showcase | Not done on the menu. Ship select still has its 3D viewer (made to fit short screens in Phase 1). |
-| Campaign, Endless, Daily, Hangar, Records, Settings navigation | Not done. The menu still has LAUNCH, HOW TO PLAY, SCORES, MEDALS, a Daily Challenge link, plus the new SETTINGS button. Campaign, Endless and Hangar do not exist as modes yet (roadmap Phases 4–5). |
-| Pilot profile and progression display | Not done. Only the high score is shown. |
-| Featured Daily Challenge section | Not done. Daily Challenge is the original one-line link. |
+| Requirement | Implementation | Verified |
+|---|---|---|
+| Animated starfield and subtle nebula | The menu is now see-through: the live 3D scene (4,000-star field, nebula spheres, arena grid) shows behind it, with two slow CSS nebula glows (46 s / 58 s drift), faint scan lines and a vignette on top. Static under *reduced motion*. | screenshots |
+| Integrated branding | Header with a hexagonal emblem, the COSMIC DEFENDER wordmark, "GALACTIC WARFARE · v3.0" and the tagline; settings and music buttons in the header. | screenshots |
+| 3D spacecraft showcase with idle animation | Centre panel: the selected ship (same model as the Hangar) on a holographic launch pad, slowly turning, hovering and banking, engines pulsing, pad rings rotating. One WebGL renderer is shared with the Hangar viewer (no extra context), and it animates only while the menu is on screen. | T24e |
+| Pilot profile | High score, rank, best wave, lifetime kills, medals x/12, ships unlocked x/7 and progress to the next ship unlock. Rank is derived from lifetime kills (CADET 0 → ENSIGN 50 → LIEUTENANT 150 → COMMANDER 300 → CAPTAIN 500 → COMMODORE 1,000 → ADMIRAL 2,000 → FLEET ADMIRAL 5,000) with a progress bar; it is computed, not stored. | T24a, unit tests |
+| Featured Daily Challenge | Card with the rules (one attempt per day, Viper MK-IV, from wave 1), what the run earns (kills count toward rank and ship unlocks, medals can be earned, the run is saved to Records — no invented rewards), AVAILABLE/COMPLETED status, reset countdown to local midnight and, once played, today's score and wave. | T24d |
+| Navigation and hierarchy | Primary LAUNCH MISSION (shows the ship it will fly: the last ship picked in the Hangar, Viper if that ship is locked), then HANGAR, RECORDS, MEDALS (with count), HOW TO PLAY; SETTINGS in the header; daily start in its card. | T24b, T24c |
+| Desktop, landscape, portrait | Three panels on desktop; compact three panels on short landscape (≤ 600 px high); one column on portrait (showcase, launch, 2×2 navigation, profile, daily). No scrolling at any of the 15 T20 viewports; every button ≥ 44 px and on screen; text contrast ≥ 4.5:1. | T20a, T20f |
+
+Saves: two **additive** fields in `cd_v3` — `lastShip` (Hangar choice) and `dailyLast` (today's daily
+result). No existing field is renamed, reset or reinterpreted.
