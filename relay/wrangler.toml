@@ -1,0 +1,66 @@
+# Cosmic Defender relay (docs/PHASE2_1_PLAN.md §6). Pairing, signalling, revocation
+# and the authenticated input fallback. It never runs or sees gameplay.
+#
+# Local only until infrastructure is authorised:  npm run dev  (wrangler dev --local)
+# Staging/production deploys need explicit approval (plan §13) and use --env.
+name = "cosmic-relay-dev"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+send_metrics = false
+
+[vars]
+# Comma-separated origins allowed to open WebSockets; * matches within one host label.
+ALLOWED_ORIGINS = "http://127.0.0.1:4173,http://localhost:4173,http://127.0.0.1:4190,http://127.0.0.1:5173,http://localhost:5173"
+# JSON array of RTCIceServer. Empty locally (host candidates only); STUN in staging/production.
+ICE_SERVERS = "[]"
+# "1" only for local tests: trusts the X-Test-IP header so per-IP limits can be tested.
+DEV_TRUST_TEST_IP = "1"
+
+[[durable_objects.bindings]]
+name = "OFFERS"
+class_name = "OfferDO"
+
+[[durable_objects.bindings]]
+name = "PAIRS"
+class_name = "PairingDO"
+
+[[durable_objects.bindings]]
+name = "RATES"
+class_name = "RateDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["OfferDO", "PairingDO", "RateDO"]
+
+# Not deployed yet. Filled in only after you authorise infrastructure (P1, P3, P5).
+[env.staging]
+name = "cosmic-relay-staging"
+[env.staging.vars]
+ALLOWED_ORIGINS = "https://cosmic-defender-v3-0-*-bow-projects.vercel.app"
+ICE_SERVERS = "[{\"urls\":\"stun:stun.cloudflare.com:3478\"}]"
+DEV_TRUST_TEST_IP = "0"
+[[env.staging.durable_objects.bindings]]
+name = "OFFERS"
+class_name = "OfferDO"
+[[env.staging.durable_objects.bindings]]
+name = "PAIRS"
+class_name = "PairingDO"
+[[env.staging.durable_objects.bindings]]
+name = "RATES"
+class_name = "RateDO"
+
+[env.production]
+name = "cosmic-relay"
+[env.production.vars]
+ALLOWED_ORIGINS = "https://cosmic-defender-v3-0.vercel.app"
+ICE_SERVERS = "[{\"urls\":\"stun:stun.cloudflare.com:3478\"}]"
+DEV_TRUST_TEST_IP = "0"
+[[env.production.durable_objects.bindings]]
+name = "OFFERS"
+class_name = "OfferDO"
+[[env.production.durable_objects.bindings]]
+name = "PAIRS"
+class_name = "PairingDO"
+[[env.production.durable_objects.bindings]]
+name = "RATES"
+class_name = "RateDO"

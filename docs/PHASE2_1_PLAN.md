@@ -117,7 +117,7 @@ Desktop (Settings → PHONE CONTROLLER → LINK PHONE)     Relay: OfferDO[oid]  
 13. Phone checks confirmDesktop and the record (keys, names as shown), signs it, returns sigP.
 14. Desktop → relay: complete {record, sigD, sigP}  ►  15. Relay verifies both signatures, that the record's
                                                         keys are the two authenticated sockets' keys, and
-                                                        that pairingId = SHA-256("cd-pairing-id-v1" ‖ T2h).
+                                                        that the pairing id has never been used.
                                                         Creates PairingDO[pairingId] with the record.
                                                         Offer → USED (tombstone until it would have expired).
                                                         "paired" to both; sockets closed.
