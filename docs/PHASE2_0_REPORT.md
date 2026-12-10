@@ -1,6 +1,6 @@
 # Phase 2.0 report: session core, restore and offline cache
 
-**Status: Phase 2.0 approved at review.** After the review, the ship edge-sink defect (present since Phase 1) was fixed as approved. That fix is described in §5.1 and is awaiting review. Phase 2.1 has not been started:
+**Status: signed off.** Phase 2.0 was approved at review. The ship edge-sink fix that followed (§5.1) was approved too. Phase 2.1 is planned in `PHASE2_1_PLAN.md`, awaiting review; at the time of this report:
 - no Cloudflare (or other) infrastructure has been created;
 - no relay dependency has been added;
 - there is no device pairing.

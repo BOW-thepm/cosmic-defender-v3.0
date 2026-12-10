@@ -1,6 +1,6 @@
 # Phase 2: Dual-Mode Play and Device Handoff (architecture)
 
-**Revision 2, approved with D1–D6.** Step 2.0 (§14) is implemented and approved; the ship edge-clamp fix that followed it is awaiting review (see `PHASE2_0_REPORT.md` §5.1). Steps 2.1–2.4 have not been started and no infrastructure has been created.
+**Revision 2, approved with D1–D6.** Step 2.0 (§14) is implemented and signed off, including the ship edge-clamp fix (`PHASE2_0_REPORT.md` §5.1). Step 2.1 is planned in `PHASE2_1_PLAN.md`, awaiting review. Steps 2.1–2.4 have not been implemented and no infrastructure has been created.
 Revision 1 (`268cfd5`) was approved with decisions D1–D4 as recommended. This revision adds the refinements requested at that review:
 
 | # | Refinement | Section |
