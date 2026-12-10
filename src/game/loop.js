@@ -1,9 +1,8 @@
 // Per-frame simulation step.
 import * as THREE from 'three';
 import { G, isLive } from '../core/state.js';
-import { $ } from '../core/utils.js';
 import { clock } from '../core/clock.js';
-import { updateHUD } from '../ui/hud.js';
+import { updateHUD, rapidFireIndicator } from '../ui/hud.js';
 import { updateParticles } from '../render/fx.js';
 import { syncEntityLights } from '../render/entities.js';
 import { moveShip, pulseShipGlow } from './player.js';
@@ -38,7 +37,8 @@ function gameLoop() {
   G.shield = Math.min(G.maxShield, G.shield + dt * G.sRegen);
 
   // Timed power-ups and reload
-  if (G.rf) { G.rfT -= dt; $('rf-ind').style.display = 'block'; $('rf-fill').style.width = Math.max(0, G.rfT / G.rfMax * 100) + '%'; if (G.rfT <= 0) { G.rf = false; $('rf-ind').style.display = 'none'; } }
+  if (G.rf) { G.rfT -= dt; if (G.rfT <= 0) G.rf = false; }
+  rapidFireIndicator();
   if (G.ds) { G.dsT -= dt; if (G.dsT <= 0) G.ds = false; }
   tickReload(dt);
 

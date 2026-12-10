@@ -7,7 +7,7 @@ import { SHIPS } from '../data/ships.js';
 import { initAudio, getAudioContext } from '../audio/audio.js';
 import { explode, clearParticles } from '../render/fx.js';
 import { clearEntityLights } from '../render/entities.js';
-import { updateHUD, buildAmmo, resetHUD } from '../ui/hud.js';
+import { updateHUD, buildAmmo, resetHUD, hideRapidFire } from '../ui/hud.js';
 import { showToast } from '../ui/overlays.js';
 import { goTo } from '../ui/screens.js';
 import { buildShip, removeShip } from './player.js';
@@ -53,7 +53,8 @@ export function quitGame() {
   G.running = false; G.paused = false; G.guideOpen = false; G.lvlUp = false; G.isDaily = false;
   clock.reset();
   clearObjs();
-  ['hud', 'chint', 'rf-ind'].forEach(id => { const el = $(id); if (el) el.style.display = 'none'; });
+  ['hud', 'chint'].forEach(id => { const el = $(id); if (el) el.style.display = 'none'; });
+  hideRapidFire();
   ['pause-panel', 'guide-ov', 'lvlup', 'boss-warn'].forEach(id => { const el = $(id); if (el) el.classList.add('off'); });
   goTo('splash');
 }
@@ -109,6 +110,6 @@ export function gameOver() {
     ga.style.display = 'block';
   } else if (ga) ga.style.display = 'none';
 
-  $('hud').style.display = 'none'; $('chint').style.display = 'none'; $('rf-ind').style.display = 'none';
+  $('hud').style.display = 'none'; $('chint').style.display = 'none'; hideRapidFire();
   setTimeout(() => goTo('gameover'), 950);
 }

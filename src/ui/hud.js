@@ -1,37 +1,103 @@
 // In-game HUD: bars, score, wave, counters, ammo, radar and power-up timers.
+//
+// Element references are looked up once and every write goes through the
+// write-if-changed helpers; radar dots and power-up timers reuse a fixed set of
+// elements instead of being rebuilt every frame as in the original build.
 import { G } from '../core/state.js';
 import { $, fmtN } from '../core/utils.js';
+import { setText, setStyle, setClass, pct } from './dom.js';
+
+const HP_OK = 'linear-gradient(90deg,#00ff88,#00e5ff)', HP_LOW = 'linear-gradient(90deg,#ff4444,#ff8800)';
+let el = null;
+
+function refs() {
+  if (el) return el;
+  el = {
+    hpb: $('hpb'), shb: $('shb'), enb: $('enb'), sc: $('sc-d'), wv: $('wv-d'), en: $('en-d'), kl: $('kl-d'),
+    mm: $('mmap'), pu: $('pu-timers'), ammo: $('ammo-d'), rf: $('rf-ind'), rfFill: $('rf-fill'),
+    shipDot: null, dots: [], ammoDots: [], rfTimer: null, dsTimer: null,
+  };
+  return el;
+}
 
 export function updateHUD() {
-  const hpP = G.hp / G.maxHp;
-  const hpb = $('hpb'); if (hpb) { hpb.style.width = (hpP * 100) + '%'; hpb.style.background = hpP < .25 ? 'linear-gradient(90deg,#ff4444,#ff8800)' : 'linear-gradient(90deg,#00ff88,#00e5ff)'; }
-  const sb = $('shb'); if (sb) sb.style.width = (G.shield / G.maxShield * 100) + '%';
-  const eb = $('enb'); if (eb) eb.style.width = (G.energy / G.maxEnergy * 100) + '%';
-  const sc = $('sc-d'); if (sc) sc.textContent = fmtN(G.score);
-  const wv = $('wv-d'); if (wv) wv.textContent = 'WAVE ' + G.wave;
-  const en = $('en-d'); if (en) en.textContent = G.enemies.length;
-  const kl = $('kl-d'); if (kl) kl.textContent = G.kills;
+  const r = refs(), hpP = G.hp / G.maxHp;
+  setStyle(r.hpb, 'width', pct(hpP));
+  setStyle(r.hpb, 'background', hpP < .25 ? HP_LOW : HP_OK);
+  setStyle(r.shb, 'width', pct(G.shield / G.maxShield));
+  setStyle(r.enb, 'width', pct(G.energy / G.maxEnergy));
+  setText(r.sc, fmtN(G.score));
+  setText(r.wv, 'WAVE ' + G.wave);
+  setText(r.en, G.enemies.length);
+  setText(r.kl, G.kills);
   minimap(); puTimers();
 }
 
+// ── Ammo ──
 export function buildAmmo() {
-  const d = $('ammo-d'); if (!d) return; d.innerHTML = '';
-  for (let i = 0; i < G.maxAmmo; i++) { const dot = document.createElement('div'); dot.className = 'ad' + (i >= G.ammo ? (G.reloading ? ' e rel' : ' e') : ''); d.appendChild(dot); }
+  const r = refs(); if (!r.ammo) return;
+  while (r.ammoDots.length < G.maxAmmo) { const d = document.createElement('div'); r.ammo.appendChild(d); r.ammoDots.push(d); }
+  while (r.ammoDots.length > G.maxAmmo) r.ammoDots.pop().remove();
+  for (let i = 0; i < r.ammoDots.length; i++) setClass(r.ammoDots[i], 'ad' + (i >= G.ammo ? (G.reloading ? ' e rel' : ' e') : ''));
 }
 
+// ── Radar ──
+function dot(r, i) {
+  let d = r.dots[i];
+  if (!d) { d = document.createElement('div'); d.className = 'mp'; r.mm.appendChild(d); r.dots.push(d); }
+  return d;
+}
+
+function placeDot(d, bg, size, left, top, opacity) {
+  setStyle(d, 'display', '');
+  setStyle(d, 'background', bg);
+  setStyle(d, 'width', size); setStyle(d, 'height', size);
+  setStyle(d, 'left', left); setStyle(d, 'top', top);
+  setStyle(d, 'opacity', opacity);
+}
+
+const radarPct = v => (Math.round(v * 10) / 10) + '%';
+
 function minimap() {
-  const mm = $('mmap'); if (!mm) return; mm.innerHTML = '';
-  if (G.ship) { const d = document.createElement('div'); d.className = 'mp'; d.style.cssText = `background:#00f5ff;width:6px;height:6px;left:${50 + G.ship.position.x / 13 * 44}%;top:${50 - G.ship.position.y / 10 * 36}%`; mm.appendChild(d); }
-  G.enemies.forEach(e => { const d = document.createElement('div'); d.className = 'mp'; d.style.cssText = `background:${e.col};${e.boss ? 'width:8px;height:8px;' : ''}left:${50 + e.mesh.position.x / 27 * 44}%;top:${50 + e.mesh.position.z / 56 * 44}%`; mm.appendChild(d); });
-  G.powerups.forEach(p => { const d = document.createElement('div'); d.className = 'mp'; d.style.cssText = `background:${p.col};opacity:.7;left:${50 + p.mesh.position.x / 27 * 44}%;top:${50 + p.mesh.position.z / 56 * 44}%`; mm.appendChild(d); });
+  const r = refs(); if (!r.mm) return;
+  if (!r.shipDot) { r.shipDot = document.createElement('div'); r.shipDot.className = 'mp'; r.mm.insertBefore(r.shipDot, r.mm.firstChild); }
+  if (G.ship) placeDot(r.shipDot, '#00f5ff', '6px', radarPct(50 + G.ship.position.x / 13 * 44), radarPct(50 - G.ship.position.y / 10 * 36), '');
+  else setStyle(r.shipDot, 'display', 'none');
+  let n = 0;
+  for (const e of G.enemies) placeDot(dot(r, n++), e.col, e.boss ? '8px' : '', radarPct(50 + e.mesh.position.x / 27 * 44), radarPct(50 + e.mesh.position.z / 56 * 44), '');
+  for (const p of G.powerups) placeDot(dot(r, n++), p.col, '', radarPct(50 + p.mesh.position.x / 27 * 44), radarPct(50 + p.mesh.position.z / 56 * 44), '.7');
+  for (let i = n; i < r.dots.length; i++) setStyle(r.dots[i], 'display', 'none');
+}
+
+// ── Power-up timers ──
+function timerEl(r, colour) {
+  const d = document.createElement('div'); d.className = 'put';
+  d.style.borderColor = colour; d.style.color = colour; d.style.display = 'none';
+  r.pu.appendChild(d); return d;
 }
 
 export function puTimers() {
-  const el = $('pu-timers'); if (!el) return; el.innerHTML = '';
-  if (G.rf) { const d = document.createElement('div'); d.className = 'put'; d.style.borderColor = '#ffaa00'; d.style.color = '#ffaa00'; d.textContent = '⚡ RF ' + Math.ceil(G.rfT) + 's'; el.appendChild(d); }
-  if (G.ds) { const d = document.createElement('div'); d.className = 'put'; d.style.borderColor = '#ffd700'; d.style.color = '#ffd700'; d.textContent = '✨ ×2 ' + Math.ceil(G.dsT) + 's'; el.appendChild(d); }
+  const r = refs(); if (!r.pu) return;
+  if (!r.rfTimer) { r.rfTimer = timerEl(r, '#ffaa00'); r.dsTimer = timerEl(r, '#ffd700'); }
+  setStyle(r.rfTimer, 'display', G.rf ? '' : 'none');
+  if (G.rf) setText(r.rfTimer, '⚡ RF ' + Math.ceil(G.rfT) + 's');
+  setStyle(r.dsTimer, 'display', G.ds ? '' : 'none');
+  if (G.ds) setText(r.dsTimer, '✨ ×2 ' + Math.ceil(G.dsT) + 's');
+}
+
+// ── Rapid-fire indicator ──
+export function rapidFireIndicator() {
+  const r = refs();
+  setStyle(r.rf, 'display', G.rf ? 'block' : 'none');
+  if (G.rf) setStyle(r.rfFill, 'width', pct(Math.max(0, G.rfT / G.rfMax)));
 }
 
 export function resetHUD() {
-  $('rf-ind').style.display = 'none'; $('pu-timers').innerHTML = ''; $('kfeed').innerHTML = '';
+  const r = refs();
+  setStyle(r.rf, 'display', 'none');
+  if (r.rfTimer) { setStyle(r.rfTimer, 'display', 'none'); setStyle(r.dsTimer, 'display', 'none'); }
+  $('kfeed').innerHTML = '';
 }
+
+/** Hide the rapid-fire bar when leaving a run (shares the diff cache with the frame updates). */
+export function hideRapidFire() { setStyle(refs().rf, 'display', 'none'); }

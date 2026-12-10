@@ -351,6 +351,17 @@ try {
   record('T17', 'Memory: no geometry growth during 20 s of fire', geoGrowth <= 5 && m20.programs === m5.programs,
     JSON.stringify({ m5, m20, geoGrowth, fpsSwiftShader: fps }), MODE === 'legacy');
 
+  // T19 Per-frame DOM churn in the HUD
+  await fresh(0); await sleep(1500);
+  const churn = await ev(() => new Promise(res => {
+    let added = 0, removed = 0, frames = 0;
+    const mo = new MutationObserver(list => { for (const m of list) { added += m.addedNodes.length; removed += m.removedNodes.length; } });
+    mo.observe(document.getElementById('hud'), { childList: true, subtree: true });
+    const t0 = performance.now(); const f = () => { frames++; if (performance.now() - t0 < 2000) requestAnimationFrame(f); else { mo.disconnect(); res({ added, removed, frames }); } };
+    requestAnimationFrame(f);
+  }));
+  record('T19', 'HUD does not rebuild DOM nodes every frame', churn.added < churn.frames, JSON.stringify(churn), MODE === 'legacy');
+
   record('T00', 'No runtime errors during the suite', errors.length === 0, errors.slice(0, 5).join(' | '));
 } catch (e) {
   record('ERR', 'Suite aborted', false, e.stack);

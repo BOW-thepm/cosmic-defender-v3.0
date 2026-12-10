@@ -4,12 +4,13 @@ import { LS } from '../core/storage.js';
 import { ACHS } from '../data/achievements.js';
 import { $ } from '../core/utils.js';
 import { popAch } from '../ui/overlays.js';
+import { setText, setClass } from '../ui/dom.js';
 
 export function updateCombo(dt) {
   if (G.combo > 0) { G.comboTimer -= dt; if (G.comboTimer <= 0) { G.combo = 0; G.comboTimer = 0; } }
   const el = $('combo-d'); if (!el) return;
-  if (G.combo >= 2) { el.textContent = '×' + G.combo + ' COMBO' + (G.combo === 8 ? ' MAX!' : ''); el.className = 'combo-d' + (G.combo >= 6 ? ' hot' : ''); }
-  else el.textContent = '';
+  if (G.combo >= 2) { setText(el, '×' + G.combo + ' COMBO' + (G.combo === 8 ? ' MAX!' : '')); setClass(el, 'combo-d' + (G.combo >= 6 ? ' hot' : '')); }
+  else setText(el, '');
 }
 
 export function checkAchs() {
