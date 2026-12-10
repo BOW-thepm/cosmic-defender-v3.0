@@ -11,6 +11,7 @@ import { hitEnemy } from './enemies.js';
 import { takeDmg } from './player.js';
 
 export const RELOAD_TIME = 1.8;
+export const FIRE_REPEAT = 0.055; // held fire retries every 55 ms, as the original mouse-hold interval did
 const DUAL = ['nova', 'zeus'];
 
 export function tryShoot() {
@@ -29,6 +30,21 @@ export function tryShoot() {
   muzzleFlash(p.x, p.y, p.z - 2);
   fireRingPulse();
   playSFX('shoot');
+}
+
+let repeatAcc = 0;
+
+/**
+ * Turn a ControlState's fire input into shots. Each press fires immediately;
+ * while held, a shot is attempted every FIRE_REPEAT seconds of game time
+ * (the ship's cooldown still decides whether it actually fires).
+ */
+export function handleFire(dt, ctl, taps) {
+  if (taps > 0) { repeatAcc = 0; for (let i = 0; i < taps; i++) tryShoot(); }
+  if (ctl.fireHeld) {
+    repeatAcc += dt;
+    while (repeatAcc >= FIRE_REPEAT) { repeatAcc -= FIRE_REPEAT; tryShoot(); }
+  } else repeatAcc = 0;
 }
 
 export function tickReload(dt) {

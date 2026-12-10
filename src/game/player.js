@@ -6,7 +6,6 @@ import { createShipMesh } from '../render/meshes/ships.js';
 import { trailPuff } from '../render/fx.js';
 import { playSFX } from '../audio/audio.js';
 import { screenFlash } from '../ui/overlays.js';
-import { keys } from '../input/legacy.js';
 import { gameOver } from './lifecycle.js';
 
 const shipCache = new Map(); // one mesh per ship, built once and reused across runs
@@ -23,21 +22,23 @@ export function removeShip() {
   if (G.ship) { G.scene.remove(G.ship); G.ship = null; }
 }
 
-export function moveShip(dt) {
+/**
+ * Move the ship from a ControlState (see input/InputManager.js).
+ * Digital keys give moveX/moveY of exactly ±1, which reproduces the original
+ * movement; analog sticks scale it. Pointer steering keeps its original nudge.
+ */
+export function moveShip(dt, ctl) {
   if (!G.ship || dt === 0) return;
   const spd = SHIPS[G.sel].mv * G.spdBonus * 9 * dt;
   const p = G.ship.position;
-  const L = keys['ArrowLeft'] || keys['a'] || keys['A'], R = keys['ArrowRight'] || keys['d'] || keys['D'];
-  if (L) p.x -= spd;
-  if (R) p.x += spd;
-  if (keys['ArrowUp'] || keys['w'] || keys['W']) p.y += spd * .65;
-  if (keys['ArrowDown'] || keys['s'] || keys['S']) p.y -= spd * .65;
+  p.x += ctl.moveX * spd;
+  p.y += ctl.moveY * spd * .65;
   // Gentle mouse/touch steering nudge
-  p.x += G.mx * spd * .18; p.y += G.my * spd * .14;
+  p.x += ctl.steerX * spd * .18; p.y += ctl.steerY * spd * .14;
   p.x = Math.max(-12, Math.min(12, p.x));
   p.y = Math.max(-5, Math.min(6.5, p.y));
   // Bank on horizontal movement
-  const bank = L ? .36 : R ? -.36 : 0;
+  const bank = -ctl.moveX * .36;
   G.ship.rotation.z += (bank - G.ship.rotation.z) * dt * 7;
   G.ship.rotation.x = -.28 + Math.sin(clock.ms * .0009) * .04;
   G.ship.rotation.y = 0;

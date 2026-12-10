@@ -7,7 +7,8 @@ import { updateHUD } from '../ui/hud.js';
 import { updateParticles } from '../render/fx.js';
 import { syncEntityLights } from '../render/entities.js';
 import { moveShip, pulseShipGlow } from './player.js';
-import { updateBullets, tickReload } from './weapons.js';
+import { updateBullets, tickReload, handleFire } from './weapons.js';
+import { input } from '../input/index.js';
 import { updateEnemies } from './enemies.js';
 import { updatePowerups } from './powerups.js';
 import { spawnLogic, checkWave } from './waves.js';
@@ -17,7 +18,8 @@ export function resetFrameTiming() { clock.resetFrame(); }
 
 /** Frame hook for the render loop; returns true when it rendered the frame. */
 export function frame() {
-  if (!isLive()) return false;
+  input.update();
+  if (!isLive()) { input.discardTaps(); return false; }
   gameLoop();
   return true;
 }
@@ -25,7 +27,9 @@ export function frame() {
 function gameLoop() {
   const dt = clock.tick(performance.now());
 
-  moveShip(dt); updateBullets(dt); updateEnemies(dt);
+  const ctl = input.player(0);
+  moveShip(dt, ctl); handleFire(dt, ctl, input.consumeTaps(0));
+  updateBullets(dt); updateEnemies(dt);
   updateParticles(dt); updatePowerups(dt); spawnLogic(dt);
   checkWave(); updateCombo(dt);
 

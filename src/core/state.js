@@ -7,7 +7,7 @@ export const G = {
   /* health */ hp: 100, shield: 100, energy: 100, maxHp: 100, maxShield: 100, maxEnergy: 100,
   /* combo */ combo: 0, bestCombo: 0, comboTimer: 0, sMult: 1, ds: false, dsT: 0,
   /* state */ paused: false, running: false, over: false, guideOpen: false, lvlUp: false,
-  /* ship */ sel: 0, mx: 0, my: 0,
+  /* ship */ sel: 0,
   /* wave */ eLeft: 0, lastSpawn: 0, wTrans: false,
   /* powerups */ rf: false, rfT: 0, rfMax: 5,
   /* ammo */ ammo: 10, maxAmmo: 10, reloading: false, reloadT: 0,

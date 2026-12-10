@@ -14,6 +14,7 @@ import { collectPU } from '../game/powerups.js';
 import { takeDmg } from '../game/player.js';
 import { applyUpgrade } from '../game/waves.js';
 import { goTo } from '../ui/screens.js';
+import { input } from '../input/index.js';
 import { poolStats } from '../render/entities.js';
 import { particleStats } from '../render/fx.js';
 
@@ -25,6 +26,7 @@ export function installQAHook(extra = {}) {
     tryShoot, toggleMusic, hitEnemy, spawnEnemy, collectPU, takeDmg, applyUpgrade,
     setSel: i => { ui.si = i; G.sel = i; },
     audio: getAudioContext, renderer: () => G.renderer, scene: () => G.scene,
+    input,
     pools: () => ({ entities: poolStats(), particles: particleStats() }),
     ...extra,
   };
