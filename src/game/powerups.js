@@ -1,9 +1,8 @@
 // Power-ups: drop, float, collect and apply.
-import { G } from '../core/state.js';
-import { clock } from '../core/clock.js';
+import { G, newId, simTime } from '../core/state.js';
 import { PUS } from '../data/powerups.js';
 import { playSFX } from '../audio/audio.js';
-import { makePowerup, release } from '../render/entities.js';
+import { randInt } from '../sim/random.js';
 import { showToast } from '../ui/overlays.js';
 import { puTimers } from '../ui/hud.js';
 import { clearEnemies, damageEnemy } from './enemies.js';
@@ -11,18 +10,17 @@ import { clearEnemies, damageEnemy } from './enemies.js';
 export const NOVA_BOSS_DAMAGE = 8; // a Nova bomb wounds the boss instead of deleting it
 
 export function spawnPU(pos) {
-  const pt = PUS[Math.floor(Math.random() * PUS.length)];
-  G.powerups.push({ mesh: makePowerup(pt, pos), type: pt.type, col: pt.col, label: pt.label, life: 8 });
+  const pi = randInt(PUS.length), pt = PUS[pi];
+  G.powerups.push({ id: newId(), pi, pos: pos.clone(), type: pt.type, col: pt.col, label: pt.label, life: 8 });
 }
 
 export function updatePowerups(dt) {
-  const t = clock.time;
+  const t = simTime();
   for (let i = G.powerups.length - 1; i >= 0; i--) {
     const p = G.powerups[i]; p.life -= dt;
-    p.mesh.rotation.y += dt * 3.5; p.mesh.rotation.x += dt * 1.9;
-    p.mesh.position.y += Math.sin(t * 2.5 + i) * .008;
-    if (G.ship && p.mesh.position.distanceTo(G.ship.position) < 1.75) { collectPU(p); release(p.mesh); G.powerups.splice(i, 1); continue; }
-    if (p.life <= 0) { release(p.mesh); G.powerups.splice(i, 1); }
+    p.pos.y += Math.sin(t * 2.5 + i) * .008;
+    if (G.ship && p.pos.distanceTo(G.ship.pos) < 1.75) { collectPU(p); G.powerups.splice(i, 1); continue; }
+    if (p.life <= 0) G.powerups.splice(i, 1);
   }
 }
 
@@ -41,4 +39,4 @@ export function collectPU(p) {
   puTimers();
 }
 
-export function clearPowerups() { G.powerups.forEach(p => release(p.mesh)); G.powerups = []; }
+export function clearPowerups() { G.powerups = []; }

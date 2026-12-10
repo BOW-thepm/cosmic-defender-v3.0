@@ -38,16 +38,19 @@ rates are low; checks are logical, not timing-exact.
 | T21 | Gameplay (build) | No input: waves 1 and 4 clear; the boss holds at z −18 and never comes within 10 units (fast-forwarded game time) |
 | T22a–g | Deferred defects (build) | UNTOUCHABLE timing, guide from pause, Nova vs boss, piercing once per enemy, enemy contact, kills kept on quit, auto-pause when hidden |
 | T23a–e | Touch controls (build) | Real multi-touch at 844×390 and 390×844: launch tap does not steer; joystick moves the ship and it stays on screen at the edge; FIRE held with a second finger while steering; EMP and BOLT buttons; drag-to-steer mode, settings saved in `cd_v3` with progress intact |
+| T25a–g | Restore (build, Phase 2.0) | Six real missions in progress, built through gameplay hooks (§10.1 of `PHASE2_ARCHITECTURE.md`): F1 mid-wave combat, F2 boss warning pending, F3 boss fight, F4 level-up open, F5 paused with the guide open, F6 daily run. Each is snapshotted on page A, restored on page B (after a different mission ran there) and page C (390×844 portrait). Checks: fixture contents; JSON round trip deep-equal; one assertion per §6 row; A, B and C identical one tick after restore (C: every fact the ship position cannot change); 600 scripted ticks with A = B hashes every 60 ticks (C may diverge only when the portrait clamp moved the ship); F4 same offers and same result when picked; F5 guide → pause → resume path; mesh per entity kind, boss mesh, warning banner, arena not blank; no leftover meshes or timers; F1 also restores a ship outside the phone's view and checks only the clamp moved it. **g** no page errors |
+| T26a–f | Offline cache (build, Phase 2.0) | Service worker on a copy of `dist/`: **a** starts and plays offline after one online visit; **b** only the build's files are cached (API, pairing and session URLs, query strings and POSTs never); **c** a new version found during a mission waits, the mission continues, the next start applies it and the old cache is removed; **d** a release with a missing file fails to install and the working version stays, still offline-capable; **e** after the cache is evicted the game loads from the network and the cache rebuilds; **f** no page errors |
+| T27 | Standalone (build and legacy) | The whole suite runs with every outside host unresolvable (relay, STUN, TURN, CDNs); a probe request to an outside host must fail |
 | T24a–e | Main menu (build) | Real clicks (1366×768) and taps (844×390, 390×844): pilot profile and daily card show saved progress; HANGAR, RECORDS, MEDALS, HOW TO PLAY, SETTINGS open and return; LAUNCH MISSION flies the Hangar choice; daily challenge starts, completes and locks for the day; the 3D showcase draws, shares its renderer and idles off-menu |
 
 Unit tests (`npm test`, Node's built-in runner, no extra dependencies) cover storage
-compatibility, GameClock, the object pool, InputManager merging, the remote packet decoder, the
+compatibility, the fixed-step accumulator (60/120 Hz, catch-up cap), the seeded generator, named timers, the object pool, InputManager merging, the remote packet decoder, the
 joystick maths, settings sanitising, the ship's screen-zone bounds, and pilot rank / progression / daily reset maths.
 
 ## Status values
 - **PASS** — check succeeded.
 - **DEVIATION** — a defect of the original game that a later phase fixed (only allowed on the legacy run:
-  T03b, T13b, T13c, T17, T19 from Phase 0; T20a–e, T21, T22, T23, T24 from Phase 1).
+  T03b, T13b, T13c, T17, T19 from Phase 0; T20a–e, T21, T22, T23, T24 from Phase 1; T25, T26 from Phase 2.0).
 - **FAIL** — must be zero on the new build.
 
 ## T20 rules

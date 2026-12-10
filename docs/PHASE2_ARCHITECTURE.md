@@ -1,6 +1,6 @@
 # Phase 2: Dual-Mode Play and Device Handoff (architecture)
 
-**Revision 2, awaiting review. Nothing in this document has been implemented and no infrastructure has been created.**
+**Revision 2, approved with D1–D6.** Step 2.0 (§14) is implemented and awaiting review: see `PHASE2_0_REPORT.md`. Steps 2.1–2.4 have not been started and no infrastructure has been created.
 Revision 1 (`268cfd5`) was approved with decisions D1–D4 as recommended. This revision adds the refinements requested at that review:
 
 | # | Refinement | Section |

@@ -8,6 +8,10 @@ import { setText, setClass } from '../ui/dom.js';
 
 export function updateCombo(dt) {
   if (G.combo > 0) { G.comboTimer -= dt; if (G.comboTimer <= 0) { G.combo = 0; G.comboTimer = 0; } }
+}
+
+/** Combo banner (presentation; once per rendered frame). */
+export function renderCombo() {
   const el = $('combo-d'); if (!el) return;
   if (G.combo >= 2) { setText(el, '×' + G.combo + ' COMBO' + (G.combo === 8 ? ' MAX!' : '')); setClass(el, 'combo-d' + (G.combo >= 6 ? ' hot' : '')); }
   else setText(el, '');

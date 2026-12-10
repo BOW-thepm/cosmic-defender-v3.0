@@ -73,11 +73,11 @@ const radarPct = v => (Math.round(v * 10) / 10) + '%';
 function minimap() {
   const r = refs(); if (!r.mm) return;
   if (!r.shipDot) { r.shipDot = document.createElement('div'); r.shipDot.className = 'mp'; r.mm.insertBefore(r.shipDot, r.mm.firstChild); }
-  if (G.ship) placeDot(r.shipDot, '#00f5ff', '6px', radarPct(50 + G.ship.position.x / 13 * 44), radarPct(50 - G.ship.position.y / 10 * 36), '');
+  if (G.ship) placeDot(r.shipDot, '#00f5ff', '6px', radarPct(50 + G.ship.pos.x / 13 * 44), radarPct(50 - G.ship.pos.y / 10 * 36), '');
   else setStyle(r.shipDot, 'display', 'none');
   let n = 0;
-  for (const e of G.enemies) placeDot(dot(r, n++), e.col, e.boss ? '8px' : '', radarPct(50 + e.mesh.position.x / 27 * 44), radarPct(50 + e.mesh.position.z / 56 * 44), '');
-  for (const p of G.powerups) placeDot(dot(r, n++), p.col, '', radarPct(50 + p.mesh.position.x / 27 * 44), radarPct(50 + p.mesh.position.z / 56 * 44), '.7');
+  for (const e of G.enemies) placeDot(dot(r, n++), e.col, e.boss ? '8px' : '', radarPct(50 + e.pos.x / 27 * 44), radarPct(50 + e.pos.z / 56 * 44), '');
+  for (const p of G.powerups) placeDot(dot(r, n++), p.col, '', radarPct(50 + p.pos.x / 27 * 44), radarPct(50 + p.pos.z / 56 * 44), '.7');
   for (let i = n; i < r.dots.length; i++) setStyle(r.dots[i], 'display', 'none');
 }
 

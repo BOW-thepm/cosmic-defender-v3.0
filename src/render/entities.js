@@ -1,4 +1,5 @@
-// Pooled scene objects: bullets, enemies, boss and power-ups.
+// Pooled scene objects: bullets, enemies, boss and power-ups. Since Phase 2.0
+// they are presentation only: render/present.js keeps one per entity id.
 //
 // Every object is built once from shared geometry and reused. Released objects
 // stay in the scene graph but are hidden, so steady-state play allocates no
@@ -119,13 +120,11 @@ function requestGlow(o) {
   lightPool.request(o.position, g.col, g.intensity, g.distance, g.group * 1000 + o.position.z);
 }
 
-/** Copy the most relevant glows into the fixed light pool. Called once per rendered game frame. */
-export function syncEntityLights() {
+/** Copy the most relevant glows into the fixed light pool. Called once per rendered game frame with the live meshes. */
+export function syncEntityLights(meshes) {
   if (!lightPool) lightPool = new LightPool(G.scene, LIGHT_POOL_SIZE);
   lightPool.begin();
-  for (const e of G.enemies) requestGlow(e.mesh);
-  for (const p of G.powerups) requestGlow(p.mesh);
-  for (const b of G.bullets) requestGlow(b.mesh);
+  for (const m of meshes) requestGlow(m);
   lightPool.commit();
 }
 

@@ -7,10 +7,9 @@
 // HEAVY BOLT (secondary): costs BOLT_ENERGY from the Energy bar, which
 //   previously had no use. A slower, larger bolt that deals BOLT_DAMAGE and
 //   passes through enemies. It does not use the primary clip.
-import { G } from '../core/state.js';
-import { clock } from '../core/clock.js';
+import * as THREE from 'three';
+import { G, newId, simTime } from '../core/state.js';
 import { playSFX } from '../audio/audio.js';
-import { makePlayerBullet, release } from '../render/entities.js';
 import { explode, muzzleFlash } from '../render/fx.js';
 import { showToast } from '../ui/overlays.js';
 import { damageEnemy } from './enemies.js';
@@ -33,11 +32,11 @@ export function trySpecial() {
   // Clear enemy fire.
   for (let i = G.bullets.length - 1; i >= 0; i--) {
     const b = G.bullets[i]; if (b.type !== 'enemy') continue;
-    release(b.mesh); G.bullets.splice(i, 1);
+    G.bullets.splice(i, 1);
   }
   // Damage everything in range (copy: kills remove entries).
-  const sp = G.ship.position;
-  for (const e of G.enemies.slice()) if (e.mesh.position.distanceTo(sp) <= EMP_RADIUS) damageEnemy(e, EMP_DAMAGE);
+  const sp = G.ship.pos;
+  for (const e of G.enemies.slice()) if (e.pos.distanceTo(sp) <= EMP_RADIUS) damageEnemy(e, EMP_DAMAGE);
   explode(sp.clone(), '#00f5ff', 2);
   playSFX('powerup'); showToast('⚡ EMP BURST', 1200);
   return true;
@@ -45,19 +44,17 @@ export function trySpecial() {
 
 export function trySecondary() {
   if (!canAct()) return false;
-  if (clock.time - (G.lastBolt ?? -Infinity) < BOLT_COOLDOWN) return false;
+  if (simTime() - (G.lastBolt ?? -1e9) < BOLT_COOLDOWN) return false;
   if (G.energy < BOLT_ENERGY) { showToast('LOW ENERGY', 900); return false; }
-  G.energy -= BOLT_ENERGY; G.lastBolt = clock.time;
-  const p = G.ship.position;
-  const mesh = makePlayerBullet(p.x, p.y, p.z - 1.6);
-  mesh.scale.setScalar(2.2);
-  G.bullets.push({ mesh, spd: BOLT_SPEED, type: 'player', pierce: true, ph: -99, hit: [], dmg: BOLT_DAMAGE, heavy: true });
+  G.energy -= BOLT_ENERGY; G.lastBolt = simTime();
+  const p = G.ship.pos;
+  G.bullets.push({ id: newId(), type: 'player', pos: new THREE.Vector3(p.x, p.y, p.z - 1.6), spd: BOLT_SPEED, pierce: true, ph: -99, hit: [], dmg: BOLT_DAMAGE, heavy: true });
   muzzleFlash(p.x, p.y, p.z - 2);
   playSFX('shoot');
   return true;
 }
 
-/** Apply this frame's special/secondary presses and passive charge. */
+/** Apply this tick's special/secondary presses and passive charge. */
 export function handleAbilities(dt, special, secondary) {
   chargeSpecial(dt * SPECIAL_PER_SECOND);
   for (let i = 0; i < special; i++) trySpecial();

@@ -1,65 +1,67 @@
-// Player ship: mesh lifecycle, movement, engine trail and damage intake.
+// Player ship: state, movement and damage intake. The ship's mesh, glow and
+// engine trail are presentation (render/present.js).
+import * as THREE from 'three';
 import { G } from '../core/state.js';
-import { clock } from '../core/clock.js';
 import { SHIPS } from '../data/ships.js';
-import { createShipMesh } from '../render/meshes/ships.js';
-import { trailPuff } from '../render/fx.js';
 import { playSFX } from '../audio/audio.js';
 import { screenFlash } from '../ui/overlays.js';
 import { gameOver } from './lifecycle.js';
 import { clampToView } from '../render/viewport.js';
 
 const DRAG_WORLD = 16;
-const shipCache = new Map(); // one mesh per ship, built once and reused across runs
+/** Counts ticks where the on-screen clamp moved the ship (QA: the only viewport-dependent rule). */
+export const clampStats = { moved: 0 };
 
-export function buildShip(idx) {
-  removeShip();
-  let g = shipCache.get(idx);
-  if (!g) { g = createShipMesh(idx); shipCache.set(idx, g); }
-  g.position.set(0, 0, 5); g.rotation.set(0, 0, 0);
-  G.ship = g; G.scene.add(g);
+/** Create the ship's state record (position in world units, bank angle). */
+export function buildShip() {
+  G.ship = { pos: new THREE.Vector3(0, 0, 5), rz: 0 };
 }
 
-export function removeShip() {
-  if (G.ship) { G.scene.remove(G.ship); G.ship = null; }
+export function removeShip() { G.ship = null; }
+
+// The camera rig is part of the simulation (G.cam) because the on-screen clamp
+// projects through it: a restored mission must clamp exactly as the original.
+const simCam = new THREE.PerspectiveCamera(70, 1, .1, 700);
+function clampCamera() {
+  const c = G.camera, s = G.ship.pos;
+  if (!c) return null;
+  simCam.fov = c.fov; simCam.aspect = c.aspect; simCam.near = c.near; simCam.far = c.far;
+  simCam.updateProjectionMatrix();
+  simCam.position.set(G.cam.x, G.cam.y, G.cam.z);
+  simCam.lookAt(s.x * .07, s.y * .04, 0);
+  simCam.updateMatrixWorld();
+  return simCam;
+}
+
+/** Camera follow, advanced once per tick (the renderer interpolates it). */
+export function stepCamera(dt) {
+  if (!G.ship) return;
+  const s = G.ship.pos, k = Math.min(1, dt * 3.5), c = G.cam;
+  c.x += (s.x * .17 - c.x) * k; c.y += (s.y * .07 + 5.5 - c.y) * k; c.z += (14 - c.z) * k;
 }
 
 /**
- * Move the ship from a ControlState (see input/InputManager.js).
- * Digital keys give moveX/moveY of exactly ±1, which reproduces the original
+ * Move the ship from one tick's input (see sim/tickInput.js).
+ * Digital keys give mx/my of exactly ±1, which reproduces the original
  * movement; analog sticks scale it. Pointer steering keeps its original nudge.
  */
-export function moveShip(dt, ctl) {
+export function moveShip(dt, inp) {
   if (!G.ship || dt === 0) return;
   const spd = SHIPS[G.sel].mv * G.spdBonus * 9 * dt;
-  const p = G.ship.position;
-  p.x += ctl.moveX * spd;
-  p.y += ctl.moveY * spd * .65;
+  const p = G.ship.pos;
+  p.x += inp.mx * spd;
+  p.y += inp.my * spd * .65;
   // Gentle mouse/touch steering nudge
-  p.x += ctl.steerX * spd * .18; p.y += ctl.steerY * spd * .14;
-  // Drag-to-steer (touch): the ship follows the finger. Displacement is in screen
-  // heights; map one screen height to the visible play height (~16 world units).
-  const dragX = ctl.dragX || 0;
-  if (ctl.dragX || ctl.dragY) { p.x += ctl.dragX * DRAG_WORLD; p.y += ctl.dragY * DRAG_WORLD; ctl.dragX = 0; ctl.dragY = 0; }
+  p.x += inp.sx * spd * .18; p.y += inp.sy * spd * .14;
+  // Drag-to-steer (touch): one screen height maps to the visible play height (~16 world units).
+  if (inp.dx || inp.dy) { p.x += inp.dx * DRAG_WORLD; p.y += inp.dy * DRAG_WORLD; }
   p.x = Math.max(-12, Math.min(12, p.x));
   p.y = Math.max(-5, Math.min(6.5, p.y));
-  clampToView(p); // never off-screen or under the HUD/controls, on any screen shape
+  const cam = clampCamera();
+  if (cam && clampToView(p, cam)) clampStats.moved++; // never off-screen or under the HUD/controls, on any screen shape
   // Bank on horizontal movement
-  const bank = -Math.max(-1, Math.min(1, ctl.moveX + dragX / Math.max(dt, 1e-3) * .25)) * .36;
-  G.ship.rotation.z += (bank - G.ship.rotation.z) * dt * 7;
-  G.ship.rotation.x = -.28 + Math.sin(clock.ms * .0009) * .04;
-  G.ship.rotation.y = 0;
-  if (Math.random() < .5) trail();
-}
-
-function trail() {
-  const col = SHIPS[G.sel].col, p = G.ship.position;
-  [-0.68, 0, .68].forEach(ox => trailPuff(p.x + ox, p.y, p.z + .97, col));
-}
-
-export function pulseShipGlow() {
-  const l = G.ship && G.ship.userData.glow;
-  if (l) l.intensity = 2.2 + Math.sin(clock.ms * .0045) * .5;
+  const bank = -Math.max(-1, Math.min(1, inp.mx + (inp.dx || 0) / Math.max(dt, 1e-3) * .25)) * .36;
+  G.ship.rz += (bank - G.ship.rz) * dt * 7;
 }
 
 export function takeDmg(amt) {

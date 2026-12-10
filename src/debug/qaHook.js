@@ -16,8 +16,13 @@ import { applyUpgrade } from '../game/waves.js';
 import { goTo } from '../ui/screens.js';
 import { input } from '../input/index.js';
 import { poolStats } from '../render/entities.js';
-import { fastForward } from '../game/loop.js';
-import { clock } from '../core/clock.js';
+import { fastForward, runTicks, step, stepper, loopControl } from '../game/loop.js';
+import { clampStats } from '../game/player.js';
+import { snapshot, stateHash, canonical, uiPhase } from '../sim/snapshot.js';
+import { restore } from '../game/restore.js';
+import { viewStats } from '../render/present.js';
+import { measureSafeZones } from '../render/viewport.js';
+import { updateHUD } from '../ui/hud.js';
 import { particleStats } from '../render/fx.js';
 
 export function installQAHook(extra = {}) {
@@ -28,7 +33,13 @@ export function installQAHook(extra = {}) {
     tryShoot, toggleMusic, hitEnemy, spawnEnemy, collectPU, takeDmg, applyUpgrade,
     setSel: i => { ui.si = i; G.sel = i; },
     audio: getAudioContext, renderer: () => G.renderer, scene: () => G.scene,
-    input, fastForward, clock,
+    input, fastForward, runTicks, step, stepper,
+    // Simulation time (the GameClock of Phase 1 is replaced by fixed ticks).
+    clock: { get time() { return G.tick / 60; }, get ms() { return G.tick * 1000 / 60; } },
+    // Phase 2.0 session core
+    snapshot, restore, stateHash, canonical, uiPhase, viewStats, measureSafeZones, updateHUD,
+    posOf: o => o.pos, startDaily: life.startDaily, seedNextRun: v => { life.nextSeed.value = v >>> 0; },
+    hold: on => { loopControl.hold = !!on; }, clampStats,
     pools: () => ({ entities: poolStats(), particles: particleStats() }),
     ...extra,
   };

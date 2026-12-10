@@ -22,7 +22,7 @@ export async function runTouchControls({ browser, url, threeJs, log = () => {} }
     const cdp = await ctx.newCDPSession(p);
     const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
     const st = () => p.evaluate(() => {
-      const Q = window.__CD__, G = Q.G, s = G.ship.position, c = Q.input.player(0);
+      const Q = window.__CD__, G = Q.G, s = window.__CD__.posOf(G.ship), c = Q.input.player(0);
       const V = s.constructor, pts = [[-2.1, 0], [2.1, 0], [0, -.8], [0, .8]].map(([dx, dy]) => new V(s.x + dx, s.y + dy, s.z).project(G.camera));
       const on = pts.every(v => Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1);
       return { x: +s.x.toFixed(2), y: +s.y.toFixed(2), steer: [c.steerX, c.steerY], energy: Math.round(G.energy), special: Math.round(G.special), shots: G.bullets.filter(b => !b.enemy).length, onScreen: on };
@@ -61,7 +61,7 @@ export async function runTouchControls({ browser, url, threeJs, log = () => {} }
     await p.evaluate(() => {
       const Q = window.__CD__, G = Q.G; G.special = 100; G.energy = 100; G.lastBolt = -Infinity;
       for (let i = 0; i < 3; i++) Q.spawnEnemy(false);
-      G.enemies.forEach((e, i) => { e.hp = 10; e.mesh.position.set(G.ship.position.x + i - 1, G.ship.position.y, G.ship.position.z - 8); });
+      G.enemies.forEach((e, i) => { e.hp = 10; window.__CD__.posOf(e).set(window.__CD__.posOf(G.ship).x + i - 1, window.__CD__.posOf(G.ship).y, window.__CD__.posOf(G.ship).z - 8); });
     });
     const hp0 = await p.evaluate(() => window.__CD__.G.enemies.reduce((s, e) => s + e.hp, 0));
     await p.tap('#tc-spc'); await p.waitForTimeout(200);

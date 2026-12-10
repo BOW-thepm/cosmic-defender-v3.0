@@ -10,6 +10,8 @@ import path from 'node:path';
 import { runResponsive, summarise } from './responsive.mjs';
 import { runTouchControls } from './touchControls.mjs';
 import { runMenuInteractions } from './menuInteractions.mjs';
+import { runRestore } from './restore.mjs';
+import { runOffline } from './offline.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -73,6 +75,7 @@ async function startTarget() {
 const ADAPTER = `(() => {
   if (window.__CD__) { window.__QA__ = window.__CD__; return; }
   window.__QA__ = {
+    posOf: o => o.mesh ? o.mesh.position : o.position,
     G, LS, SHIPS, ACHS, UPGRADES, PUS, goTo, startGame, pauseGame, resumeGame, quitGame,
     restartGame, tryShoot, toggleMusic, showGuide, hideGuide,
     hitEnemy: _hitEnemy, spawnEnemy: _spawnEnemy, collectPU: _collectPU, takeDmg: _takeDmg,
@@ -82,7 +85,11 @@ const ADAPTER = `(() => {
 })()`;
 
 const url = await startTarget();
-const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
+// Standalone (§12): every host other than this machine is unreachable for the whole suite (all
+// traffic goes to a dead local proxy), so no relay, STUN or TURN server, or anything else on the
+// internet, can be reached. Fonts and the legacy three.js CDN are answered locally by page routes.
+const BLOCK_EXTERNAL = ['--proxy-server=http://127.0.0.1:9', '--proxy-bypass-list=localhost;127.0.0.1'];
+const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', ...BLOCK_EXTERNAL] });
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
 const page = await ctx.newPage();
 const errors = [];
@@ -104,7 +111,7 @@ async function waitFor(fn, timeout = 8000, arg) {
 const fresh = async (ship = 0) => ev(i => { const Q = window.__QA__; Q.quitGame(); Q.setSel(i); Q.startGame(); }, ship);
 const killAll = () => ev(() => {
   const Q = window.__QA__, G = Q.G; let guard = 0;
-  while (G.enemies.length && guard++ < 2000) Q.hitEnemy(0, G.enemies[0].mesh.position.clone());
+  while (G.enemies.length && guard++ < 2000) Q.hitEnemy(0, window.__QA__.posOf(G.enemies[0]).clone());
 });
 
 try {
@@ -237,7 +244,7 @@ try {
   // T11 Scoring and combo
   await fresh(0);
   const sc = await ev(() => {
-    const Q = window.__QA__, G = Q.G, kill = () => { Q.spawnEnemy(false); const e = G.enemies[G.enemies.length - 1]; e.hp = 1; const s = G.score; Q.hitEnemy(G.enemies.length - 1, e.mesh.position.clone()); return G.score - s; };
+    const Q = window.__QA__, G = Q.G, kill = () => { Q.spawnEnemy(false); const e = G.enemies[G.enemies.length - 1]; e.hp = 1; const s = G.score; Q.hitEnemy(G.enemies.length - 1, window.__QA__.posOf(e).clone()); return G.score - s; };
     const a = kill(), b = kill(); G.combo = 8; const c = kill();
     return { a, b, c, combo: G.combo, best: G.bestCombo };
   });
@@ -247,7 +254,7 @@ try {
   await sleep(1500); // let any pending legacy wall-clock timers fire before the measured run
   await ev(() => { const a = window.__QA__.LS.get('achs', []).filter(x => x !== 'firstblood'); window.__QA__.LS.set('achs', a); });
   await fresh(0);
-  await ev(() => { const Q = window.__QA__, G = Q.G; Q.spawnEnemy(false); const e = G.enemies[0]; e.hp = 1; Q.hitEnemy(0, e.mesh.position.clone()); });
+  await ev(() => { const Q = window.__QA__, G = Q.G; Q.spawnEnemy(false); const e = G.enemies[0]; e.hp = 1; Q.hitEnemy(0, window.__QA__.posOf(e).clone()); });
   const ach = await waitFor(() => window.__QA__.LS.get('achs', []).includes('firstblood'), 6000);
   record('T12', 'FIRST BLOOD awarded and persisted', ach, JSON.stringify(await ev(() => { const G = window.__QA__.G; return { achs: window.__QA__.LS.get('achs', []), kills: G.kills, running: G.running, paused: G.paused, lvlUp: G.lvlUp, guide: G.guideOpen, over: G.over }; })));
 
@@ -255,16 +262,16 @@ try {
   await fresh(0);
   await ev(() => window.__QA__.spawnEnemy(false));
   await sleep(300);
-  const p0 = await ev(() => { window.__QA__.pauseGame(); return window.__QA__.G.enemies[0].mesh.position.z; });
+  const p0 = await ev(() => { window.__QA__.pauseGame(); return window.__QA__.posOf(window.__QA__.G.enemies[0]).z; });
   await sleep(900);
-  const p1 = await ev(() => window.__QA__.G.enemies[0] && window.__QA__.G.enemies[0].mesh.position.z);
+  const p1 = await ev(() => window.__QA__.G.enemies[0] && window.__QA__.posOf(window.__QA__.G.enemies[0]).z);
   const panel = await ev(() => !document.getElementById('pause-panel').classList.contains('off'));
   await ev(() => window.__QA__.resumeGame());
   await sleep(900);
-  const p2 = await ev(() => window.__QA__.G.enemies[0] && window.__QA__.G.enemies[0].mesh.position.z);
+  const p2 = await ev(() => window.__QA__.G.enemies[0] && window.__QA__.posOf(window.__QA__.G.enemies[0]).z);
   record('T13a', 'Pause freezes simulation, resume continues', panel && p0 === p1 && p2 !== p1, JSON.stringify({ panel, p0, p1, p2 }));
   // Timers while paused: start a boss wave then pause straight away
-  await ev(() => { const Q = window.__QA__, G = Q.G; G.wave = 4; G.eLeft = 0; G.enemies.slice().forEach(() => Q.hitEnemy(0, G.enemies[0].mesh.position.clone())); });
+  await ev(() => { const Q = window.__QA__, G = Q.G; G.wave = 4; G.eLeft = 0; G.enemies.slice().forEach(() => Q.hitEnemy(0, window.__QA__.posOf(G.enemies[0]).clone())); });
   await killAll();
   await waitFor(() => window.__QA__.G.lvlUp, 8000);
   await ev(() => { window.__QA__.applyUpgrade(window.__QA__.UPGRADES[6]); window.__QA__.pauseGame(); });
@@ -286,7 +293,7 @@ try {
 
   // T14 Game over + save
   await fresh(0);
-  await ev(() => { const Q = window.__QA__, G = Q.G; Q.spawnEnemy(false); const e = G.enemies[0]; e.hp = 1; Q.hitEnemy(0, e.mesh.position.clone()); });
+  await ev(() => { const Q = window.__QA__, G = Q.G; Q.spawnEnemy(false); const e = G.enemies[0]; e.hp = 1; Q.hitEnemy(0, window.__QA__.posOf(e).clone()); });
   const before = await ev(() => ({ n: window.__QA__.LS.get('scores', []).length, k: window.__QA__.LS.get('totalKills', 0) }));
   await ev(() => { const Q = window.__QA__; let g = 0; while (!Q.G.over && g++ < 100) Q.takeDmg(500); });
   const goShown = await waitFor(() => !document.getElementById('gameover').classList.contains('off'), 5000);
@@ -300,9 +307,9 @@ try {
   // T15 Input
   await fresh(0);
   await sleep(300);
-  const x0 = await ev(() => window.__QA__.G.ship.position.x);
+  const x0 = await ev(() => window.__QA__.posOf(window.__QA__.G.ship).x);
   await page.keyboard.down('d'); await sleep(700); await page.keyboard.up('d');
-  const x1 = await ev(() => window.__QA__.G.ship.position.x);
+  const x1 = await ev(() => window.__QA__.posOf(window.__QA__.G.ship).x);
   await page.mouse.move(640, 400);
   const a0 = await ev(() => window.__QA__.G.ammo);
   await page.mouse.down(); await sleep(900); await page.mouse.up();
@@ -320,7 +327,7 @@ try {
   let padOk = true;
   if (MODE === 'build') {
     await fresh(0); await sleep(200);
-    const gx0 = await ev(() => window.__QA__.G.ship.position.x);
+    const gx0 = await ev(() => window.__QA__.posOf(window.__QA__.G.ship).x);
     const ga0 = await ev(() => window.__QA__.G.ammo);
     await ev(() => {
       const btn = p => ({ pressed: p, value: p ? 1 : 0, touched: p });
@@ -330,7 +337,7 @@ try {
     });
     await sleep(800);
     await ev(() => { navigator.getGamepads = () => []; });
-    const gx1 = await ev(() => window.__QA__.G.ship.position.x);
+    const gx1 = await ev(() => window.__QA__.posOf(window.__QA__.G.ship).x);
     const ga1 = await ev(() => window.__QA__.G.ammo);
     padOk = gx1 > gx0 + 0.3 && ga1 < ga0;
     pad = JSON.stringify({ gx0, gx1, ga0, ga1 });
@@ -400,7 +407,7 @@ try {
       }
       Q.quitGame(); Q.startGame(); G.hp = G.maxHp = 1e9; G.wave = 4; G.eLeft = 0; Q.fastForward(5); Q.applyUpgrade(Q.UPGRADES[6]);
       let minDist = 1e9, maxZ = -1e9;
-      for (let k = 0; k < 400 && live(); k++) { Q.fastForward(0.5); const b = G.enemies.find(e => e.boss); if (b) { minDist = Math.min(minDist, b.mesh.position.distanceTo(G.ship.position)); maxZ = Math.max(maxZ, b.mesh.position.z); } }
+      for (let k = 0; k < 400 && live(); k++) { Q.fastForward(0.5); const b = G.enemies.find(e => e.boss); if (b) { minDist = Math.min(minDist, window.__QA__.posOf(b).distanceTo(window.__QA__.posOf(G.ship))); maxZ = Math.max(maxZ, window.__QA__.posOf(b).z); } }
       out.boss = { minDistance: +minDist.toFixed(1), maxZ: +maxZ.toFixed(1) };
       Q.quitGame();
       return out;
@@ -415,7 +422,7 @@ try {
       Q.LS.set('achs', Q.LS.get('achs', []).filter(a => a !== 'flawless'));
       Q.fastForward(2.5);
       const atStart = Q.LS.get('achs', []).includes('flawless');
-      G.eLeft = 0; while (G.enemies.length) Q.hitEnemy(0, G.enemies[0].mesh.position.clone());
+      G.eLeft = 0; while (G.enemies.length) Q.hitEnemy(0, window.__QA__.posOf(G.enemies[0]).clone());
       Q.fastForward(3);
       Q.applyUpgrade(Q.UPGRADES[6]); Q.fastForward(1.5);
       return { atStart, afterFlawlessWave: Q.LS.get('achs', []).includes('flawless') };
@@ -451,9 +458,9 @@ try {
       const Q = window.__QA__, G = Q.G;
       G.pierce = true; G.eLeft = 0;
       Q.spawnEnemy(false); const e = G.enemies[0];
-      e.hp = 5; e.spd = 0; e.mesh.position.set(G.ship.position.x, G.ship.position.y, G.ship.position.z - 6);
+      e.hp = 5; e.spd = 0; window.__QA__.posOf(e).set(window.__QA__.posOf(G.ship).x, window.__QA__.posOf(G.ship).y, window.__QA__.posOf(G.ship).z - 6);
       G.lastShot = -1e12; Q.tryShoot();
-      for (let i = 0; i < 40; i++) { e.mesh.position.set(G.ship.position.x, G.ship.position.y, G.ship.position.z - 6); Q.fastForward(1 / 60); }
+      for (let i = 0; i < 40; i++) { window.__QA__.posOf(e).set(window.__QA__.posOf(G.ship).x, window.__QA__.posOf(G.ship).y, window.__QA__.posOf(G.ship).z - 6); Q.fastForward(1 / 60); }
       return { hpAfterOneShot: e.hp };
     });
     record('T22d', 'Piercing bolt damages each enemy once', t22d.hpAfterOneShot === 4, JSON.stringify(t22d));
@@ -463,7 +470,7 @@ try {
     const t22e = await ev(() => {
       const Q = window.__QA__, G = Q.G;
       G.eLeft = 0; G.shield = 0; Q.spawnEnemy(false); const e = G.enemies[0];
-      const hp0 = G.hp; e.mesh.position.copy(G.ship.position); Q.fastForward(1 / 60);
+      const hp0 = G.hp; window.__QA__.posOf(e).copy(window.__QA__.posOf(G.ship)); Q.fastForward(1 / 60);
       return { removed: !G.enemies.includes(e), damage: hp0 - G.hp };
     });
     record('T22e', 'Enemy contact damages the ship and resolves', t22e.removed && t22e.damage > 0, JSON.stringify(t22e));
@@ -472,7 +479,7 @@ try {
     await fresh(0);
     const t22f = await ev(() => {
       const Q = window.__QA__, G = Q.G, k0 = Q.LS.get('totalKills', 0);
-      Q.spawnEnemy(false); const e = G.enemies[G.enemies.length - 1]; e.hp = 1; Q.hitEnemy(G.enemies.indexOf(e), e.mesh.position.clone());
+      Q.spawnEnemy(false); const e = G.enemies[G.enemies.length - 1]; e.hp = 1; Q.hitEnemy(G.enemies.indexOf(e), window.__QA__.posOf(e).clone());
       Q.quitGame();
       return { before: k0, after: Q.LS.get('totalKills', 0) };
     });
@@ -496,6 +503,20 @@ try {
   // T24 Main menu (command centre): profile, navigation, quick launch, daily, showcase (build only)
   if (MODE === 'legacy') record('T24', 'Main menu: profile, navigation, quick launch, daily challenge, ship showcase', false, 'Phase 1 feature; the original game has a different main menu', true);
   else (await runMenuInteractions({ browser, url, threeJs: THREE_JS, log: console.log })).forEach(recordRow);
+
+  // T25 Phase 2.0 restore fixtures F1–F6 (§10.1) and T26 offline cache (build only)
+  const fontsPrep = async p => { await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ body: '', contentType: 'text/css' })); };
+  if (MODE === 'legacy') {
+    record('T25', 'Restore a mission in progress (F1–F6)', false, 'Phase 2.0 feature; the original game has no snapshot/restore', true);
+    record('T26', 'Offline start and safe updates (service worker)', false, 'Phase 2.0 feature; the original game loads three.js from a CDN and has no offline cache', true);
+  } else {
+    const rs = await runRestore({ browser, url, prep: fontsPrep, outDir: path.join(OUT, 'restore'), log: () => {} });
+    rs.rows.forEach(recordRow);
+    (await runOffline({ browser, prep: fontsPrep, log: () => {} })).rows.forEach(recordRow);
+  }
+  // T27 The relay and every other outside host are unreachable during the whole suite.
+  const t27 = await ev(async () => { try { await fetch('https://example.com/', { mode: 'no-cors' }); return 'reachable'; } catch { return 'blocked'; } });
+  record('T27', 'Standalone: suite runs with relay, STUN, TURN and all outside hosts blocked', t27 === 'blocked', 'probe: ' + t27);
 
   // T20 Responsive layout at 15 viewports: every layout rule must hold
   if (process.env.QA_SKIP_RESPONSIVE) console.log('T20 skipped (QA_SKIP_RESPONSIVE set)');

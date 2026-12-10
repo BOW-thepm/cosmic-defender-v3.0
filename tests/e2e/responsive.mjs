@@ -87,7 +87,7 @@ const contrast = async (page, root) => { await settle(page); return page.evaluat
 
 const ADAPTER = `(() => {
   if (window.__CD__) { window.__QA__ = window.__CD__; return; }
-  window.__QA__ = { G, LS, PUS, goTo, startGame, quitGame,
+  window.__QA__ = { posOf: o => o.mesh ? o.mesh.position : o.position, G, LS, PUS, goTo, startGame, quitGame,
     spawnEnemy: _spawnEnemy, collectPU: _collectPU, hitEnemy: _hitEnemy };
 })()`;
 
@@ -111,7 +111,8 @@ async function measureViewport(browser, url, [name, width, height, phone], shotD
   const m = { viewport: { width, height, phone } };
   const shot = async step => shotDir && page.screenshot({ path: path.join(shotDir, `${name}-${step}.png`) });
 
-  // ── Main menu ──
+  // ── Main menu ── (measured after its fade-in, like the other screens)
+  await settle(page);
   await shot('1-menu');
   m.menu = await page.evaluate(() => {
     const s = document.getElementById('splash');
@@ -157,9 +158,9 @@ async function measureViewport(browser, url, [name, width, height, phone], shotD
   await page.waitForTimeout(400);
   const shipNow = () => page.evaluate(() => {
     const G = window.__QA__.G; if (!G.ship) return null;
-    const p = G.ship.position.clone().project(G.camera);
+    const p = window.__QA__.posOf(G.ship).clone().project(G.camera);
     const sx = (p.x * .5 + .5) * innerWidth, sy = (-p.y * .5 + .5) * innerHeight;
-    return { world: [+G.ship.position.x.toFixed(2), +G.ship.position.y.toFixed(2)], screen: [Math.round(sx), Math.round(sy)], onScreen: sx >= 0 && sx <= innerWidth && sy >= 0 && sy <= innerHeight };
+    return { world: [+window.__QA__.posOf(G.ship).x.toFixed(2), +window.__QA__.posOf(G.ship).y.toFixed(2)], screen: [Math.round(sx), Math.round(sy)], onScreen: sx >= 0 && sx <= innerWidth && sy >= 0 && sy <= innerHeight };
   });
   const atSpawn = await shipNow();
   // The launch tap/click must not leave a steering target behind. Wait until the ship has come to
@@ -179,7 +180,7 @@ async function measureViewport(browser, url, [name, width, height, phone], shotD
     for (const k of keys) await page.keyboard.down(k);
     await page.waitForTimeout(RULES.cornerHoldSeconds * 1000);
     corners[corner] = await page.evaluate(({ half, sel, avoid, touch, tol }) => {
-      const G = window.__QA__.G, V = G.ship.position.constructor, p = G.ship.position;
+      const G = window.__QA__.G, V = window.__QA__.posOf(G.ship).constructor, p = window.__QA__.posOf(G.ship);
       const pts = [[-half.w, 0], [half.w, 0], [0, -half.h], [0, half.h]].map(([dx, dy]) => {
         const v = new V(p.x + dx, p.y + dy, p.z).project(G.camera);
         return [(v.x * .5 + .5) * innerWidth, (-v.y * .5 + .5) * innerHeight];
@@ -206,7 +207,7 @@ async function measureViewport(browser, url, [name, width, height, phone], shotD
     const Q = window.__QA__, G = Q.G;
     for (let i = 0; i < 5; i++) Q.spawnEnemy(false);
     Q.collectPU(Q.PUS.find(p => p.type === 'RAPID')); Q.collectPU(Q.PUS.find(p => p.type === 'SCORE'));
-    for (let i = 0; i < 3; i++) { const e = G.enemies[0]; e.hp = 1; Q.hitEnemy(0, e.mesh.position.clone()); }
+    for (let i = 0; i < 3; i++) { const e = G.enemies[0]; e.hp = 1; Q.hitEnemy(0, window.__QA__.posOf(e).clone()); }
     document.getElementById('ach-pop').classList.add('show');
   });
   await page.waitForTimeout(1200); // let the medal pop-up finish sliding in

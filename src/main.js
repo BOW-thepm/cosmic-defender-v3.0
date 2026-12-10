@@ -11,6 +11,7 @@ import { initActions } from './ui/actions.js';
 import { initSettingsPanel } from './ui/settingsPanel.js';
 import { refreshSplash } from './ui/screens.js';
 import { installQAHook } from './debug/qaHook.js';
+import { initOffline } from './core/offline.js';
 
 initThree(frame);
 initEntityLights();
@@ -20,3 +21,4 @@ initInput({ onPause: togglePause, onGuide: toggleGuide, onMusic: toggleMusic });
 initAutoPause();
 refreshSplash();
 installQAHook();
+initOffline();

@@ -47,17 +47,21 @@ away. The menu stores two extra fields in `cd_v3` (`lastShip`, `dailyLast`); not
 ```
 index.html            markup for every screen (no inline script)
 src/main.js           entry point
-src/core/             state, storage (cd_v3), GameClock, Pool, utils
+src/core/             state (SessionState), storage (cd_v3), Pool, offline (service worker), utils
+src/sim/              fixed 60 Hz time, seeded RNG, named timers, tick input, snapshot/restore
 src/data/             ships, enemies, power-ups, upgrades, achievements
 src/input/            InputManager + keyboard, mouse, touch controls, gamepad, remote sources
-src/render/           scene, ship meshes, pooled entities, particles, LightPool
-src/game/             player, weapons, enemies, power-ups, waves, scoring, lifecycle, loop
+src/render/           scene, ship meshes, pooled entities, presentation sync, particles, LightPool
+src/game/             player, weapons, enemies, power-ups, waves, scoring, lifecycle, loop, restore
 src/ui/               screens, ship select, HUD, overlays, data-action wiring
 src/audio/            procedural WebAudio music and SFX
 src/debug/qaHook.js   window.__CD__ hook used by the QA suite
 tests/unit/           node:test unit tests (npm test)
 tests/e2e/qa.mjs      Playwright QA suite (npm run qa / npm run qa:legacy)
 tests/e2e/responsive.mjs  T20 responsive-layout check at 15 viewports (no known-issue baseline)
+tests/e2e/restore.mjs     T25 Phase 2.0 restore fixtures F1–F6
+tests/e2e/offline.mjs     T26 offline cache: offline start, safe updates, eviction
+build/                Vite plugin that generates dist/sw.js (service worker)
 docs/                 Phase 0 and Phase 1 checklists, test plan, QA reports, results and screenshots
 ```
 
@@ -66,8 +70,18 @@ docs/                 Phase 0 and Phase 1 checklists, test plan, QA reports, res
   per player slot. The game reads only that state. Sources are bound to slots, so local co-op or a
   second phone controller needs no changes to gameplay code. `RemoteSource` and
   `remoteProtocol.js` define the 8-byte packet the Phase 2 phone controller will send.
-- **GameClock** (`src/core/clock.js`) only advances during live gameplay. Gameplay timers are
-  scheduled on it, so pause really pauses and restarting drops pending timers.
+- **Session core (Phase 2.0).** All gameplay state is plain, serialisable data in `G`
+  (`src/core/state.js`): entities are records with a stable `id` and a `pos` vector, never meshes.
+  `step()` (`src/game/loop.js`) advances it in fixed 1/60 s ticks from one `TickInput`; the render
+  loop runs 0–5 ticks per frame (excess time is dropped) and interpolates for 90/120 Hz screens.
+  Gameplay randomness uses a seeded generator in the state (`src/sim/rng.js`), delays are named
+  timers on tick time (`src/sim/timers.js`), and `snapshot()` / `restore()`
+  (`src/sim/snapshot.js`, `src/game/restore.js`) move a mission in progress between pages.
+- **Presentation** (`src/render/present.js`) keeps one pooled mesh per entity id and copies
+  positions across each frame. Particles, hit flashes, the engine trail and audio are cosmetic.
+- **Offline cache** (`build/swPlugin.js`, `build/sw-template.js`, `src/core/offline.js`): after
+  one online visit the game starts offline. Only the build's own files are cached; updates
+  install atomically in the background and are applied at the next start, never mid-mission.
 - **Pooling** (`src/core/pool.js`, `src/render/entities.js`, `src/render/fx.js`): bullets,
   enemies, power-ups and particles are reused on shared geometry. **LightPool**
   (`src/render/lights.js`) keeps a fixed set of 12 lights, so the shader set never changes.
@@ -79,6 +93,8 @@ npm test                 # unit tests
 npm run qa               # builds, serves dist/ and runs the browser QA suite
 npm run qa:legacy        # same suite against the original single-file game (commit f5b30f2)
 npm run qa:responsive    # T20 only: responsive layout at 15 viewports; any defect fails
+node tests/e2e/restore.mjs   # T25 only, against an existing dist/ (npm run build first)
+node tests/e2e/offline.mjs   # T26 only, against an existing dist/
 ```
 
 The QA suite needs the `playwright` package and a Chromium build available on the machine
