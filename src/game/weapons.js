@@ -25,7 +25,7 @@ export function tryShoot() {
   const p = G.ship.position;
   (DUAL.includes(SHIPS[G.sel].id) ? [-.42, .42] : [0]).forEach(ox => {
     // Bullet travels purely forward — z decreases each frame
-    G.bullets.push({ mesh: makePlayerBullet(p.x + ox, p.y, p.z - 1.5), spd: 40, type: 'player', pierce: G.pierce, ph: 0 });
+    G.bullets.push({ mesh: makePlayerBullet(p.x + ox, p.y, p.z - 1.5), spd: 40, type: 'player', pierce: G.pierce, ph: 0, hit: [] });
   });
   muzzleFlash(p.x, p.y, p.z - 2);
   fireRingPulse();
@@ -59,7 +59,9 @@ export function updateBullets(dt) {
       if (b.mesh.position.z < -75 || Math.abs(b.mesh.position.x) > 35) { removeBullet(i); continue; }
       for (let j = G.enemies.length - 1; j >= 0; j--) {
         const e = G.enemies[j]; if (!e || !e.mesh) continue;
+        if (b.hit && b.hit.includes(e)) continue; // a piercing bolt hits each enemy once
         if (b.mesh.position.distanceTo(e.mesh.position) < (e.boss ? 2.3 : 1.4)) {
+          if (b.hit) b.hit.push(e);
           hitEnemy(j, e.mesh.position.clone());
           if (!b.pierce) { removeBullet(i); break; }
           else { b.ph++; if (b.ph >= 2) { removeBullet(i); break; } }

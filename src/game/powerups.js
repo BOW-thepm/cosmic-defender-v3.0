@@ -6,7 +6,9 @@ import { playSFX } from '../audio/audio.js';
 import { makePowerup, release } from '../render/entities.js';
 import { showToast } from '../ui/overlays.js';
 import { puTimers } from '../ui/hud.js';
-import { clearEnemies } from './enemies.js';
+import { clearEnemies, damageEnemy } from './enemies.js';
+
+export const NOVA_BOSS_DAMAGE = 8; // a Nova bomb wounds the boss instead of deleting it
 
 export function spawnPU(pos) {
   const pt = PUS[Math.floor(Math.random() * PUS.length)];
@@ -29,8 +31,9 @@ export function collectPU(p) {
   if (p.type === 'SHIELD') G.shield = Math.min(G.maxShield, G.shield + 50);
   else if (p.type === 'RAPID') { G.rf = true; G.rfT = G.rfMax; }
   else if (p.type === 'NOVA') {
-    G.kills += G.enemies.length; G.score += 50 * G.enemies.length;
-    clearEnemies(true);
+    const n = clearEnemies(true, e => e.boss);
+    G.kills += n; G.score += 50 * n;
+    G.enemies.filter(e => e.boss).forEach(b => damageEnemy(b, NOVA_BOSS_DAMAGE));
     if (G.wave % 5 !== 0) G.eLeft = 0;
   }
   else if (p.type === 'REPAIR') G.hp = Math.min(G.maxHp, G.hp + 30);

@@ -25,7 +25,18 @@ export function frame() {
 
 function gameLoop() {
   const dt = clock.tick(performance.now());
+  step(dt);
+  updateHUD(); camLerp(dt);
+  syncEntityLights();
+  G.renderer.render(G.scene, G.camera);
+}
 
+/**
+ * Advance the simulation by `dt` seconds of game time without rendering
+ * (the clock must already have been advanced). The render loop calls it once
+ * per frame; the QA hook calls it repeatedly to fast-forward.
+ */
+export function step(dt) {
   const ctl = input.player(0);
   moveShip(dt, ctl); handleFire(dt, ctl, input.consumeTaps(0));
   updateBullets(dt); updateEnemies(dt);
@@ -47,10 +58,14 @@ function gameLoop() {
   // Throttled achievement check (once/sec)
   const sec = Math.floor(clock.time);
   if (sec !== G._achSec) { G._achSec = sec; checkAchs(); }
+}
 
-  updateHUD(); camLerp(dt);
-  syncEntityLights();
-  G.renderer.render(G.scene, G.camera);
+/** QA: run up to `seconds` of game time in fixed steps; stops early when play stops being live. */
+export function fastForward(seconds, dt = 1 / 60) {
+  let t = 0;
+  while (t < seconds && isLive()) { clock.advance(dt); step(dt); t += dt; }
+  updateHUD();
+  return +t.toFixed(3);
 }
 
 const _camTarget = new THREE.Vector3();

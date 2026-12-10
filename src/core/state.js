@@ -12,7 +12,7 @@ export const G = {
   /* powerups */ rf: false, rfT: 0, rfMax: 5,
   /* ammo */ ammo: 10, maxAmmo: 10, reloading: false, reloadT: 0,
   /* fire */ lastShot: 0, fBonus: 1, spdBonus: 1, pierce: false, sRegen: 1.8,
-  /* session */ startT: 0, runAchs: [], _flawless: true, _achSec: -1,
+  /* session */ startT: 0, runAchs: [], _flawless: true, _achSec: -1, flawlessWaves: 0,
   /* bg */ nebulas: [], bgStars: null,
   isDaily: false, bossSpawning: false,
 };

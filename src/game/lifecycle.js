@@ -30,7 +30,7 @@ export function startGame() {
   G.rf = false; G.rfT = 0; G.lastShot = -Infinity;
   G.fBonus = 1; G.spdBonus = 1; G.pierce = false; G.sRegen = 1.8;
   clock.reset();
-  G.startT = Date.now(); G.runAchs = []; G._flawless = true; G._achSec = -1;
+  G.startT = Date.now(); G.runAchs = []; G._flawless = true; G._achSec = -1; G.flawlessWaves = 0;
   buildShip(ui.si);
   document.querySelectorAll('.screen').forEach(el => el.classList.add('off'));
   $('hud').style.display = 'block'; $('chint').style.display = 'block';
@@ -41,7 +41,7 @@ export function startGame() {
   resetFrameTiming();
 }
 
-export function restartGame() { clearObjs(); startGame(); }
+export function restartGame() { saveProgress(); clearObjs(); startGame(); }
 
 function clearObjs() {
   clearBullets(); clearEnemies(false); clearParticles(); clearPowerups();
@@ -49,7 +49,16 @@ function clearObjs() {
   removeShip();
 }
 
+/** Bank lifetime progress (kills, best wave) for a run that ends without a game over. */
+function saveProgress() {
+  if (!G.running || G.over) return;
+  if (G.kills > 0) LS.set('totalKills', LS.get('totalKills', 0) + G.kills);
+  LS.set('bestWave', Math.max(LS.get('bestWave', 0), G.wave));
+  G.kills = 0;
+}
+
 export function quitGame() {
+  saveProgress();
   G.running = false; G.paused = false; G.guideOpen = false; G.lvlUp = false; G.isDaily = false;
   clock.reset();
   clearObjs();
@@ -77,7 +86,19 @@ export function resumeGame() {
 export function togglePause() { if (G.running && !G.over) { G.paused ? resumeGame() : pauseGame(); } }
 
 export function showGuide() { G.guideOpen = true; $('guide-ov').classList.remove('off'); $('pause-panel').classList.add('off'); }
-export function hideGuide() { G.guideOpen = false; $('guide-ov').classList.add('off'); }
+export function hideGuide() {
+  G.guideOpen = false; $('guide-ov').classList.add('off');
+  // Opened from the pause menu: go back to it instead of leaving the game paused with no menu.
+  if (G.paused) $('pause-panel').classList.remove('off');
+  resetFrameTiming();
+}
+
+/** Pause automatically when the tab or app goes to the background. */
+export function initAutoPause() {
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && G.running && !G.over && !G.paused && !G.lvlUp) pauseGame();
+  });
+}
 export function toggleGuide() { if (G.running && !G.over) { G.guideOpen ? hideGuide() : showGuide(); } }
 
 export function startDaily() {

@@ -13,5 +13,5 @@ export const ACHS=[
   {id:'boss1',     ico:'😤',name:'BOSS SLAYER',    desc:'Defeat your first boss',               chk:g=>g.bossKills>=1},
   {id:'boss5',     ico:'👑',name:'KING OF CHAOS',  desc:'5 bosses total (cumulative)',          chk:()=>LS.get('totalBossKills',0)>=5},
   {id:'score10k',  ico:'💎',name:'HIGH SCORER',    desc:'Score 10,000 in one run',              chk:g=>g.score>=10000},
-  {id:'flawless',  ico:'🛡',name:'UNTOUCHABLE',    desc:'Clear a wave without taking damage',   chk:g=>g._flawless},
+  {id:'flawless',  ico:'🛡',name:'UNTOUCHABLE',    desc:'Clear a wave without taking damage',   chk:g=>g.flawlessWaves>=1},
 ];

@@ -28,6 +28,16 @@ const SEED = {
 };
 
 const results = [];
+const PHASE1_CHECKS = [
+  ['T21', 'No unwinnable waves: idle player, waves 1 and 4 clear; boss keeps its distance'],
+  ['T22a', 'UNTOUCHABLE not awarded at the start, awarded after a flawless wave'],
+  ['T22b', 'Guide from pause returns to the pause menu (no soft-lock)'],
+  ['T22c', 'Nova bomb clears regular enemies and wounds the boss'],
+  ['T22d', 'Piercing bolt damages each enemy once'],
+  ['T22e', 'Enemy contact damages the ship and resolves'],
+  ['T22f', 'Quitting mid-run keeps lifetime kills'],
+  ['T22g', 'Run pauses when the page is hidden'],
+];
 const record = (id, name, ok, detail = '', expectedDeviation = false) => {
   results.push({ id, name, status: ok ? 'PASS' : expectedDeviation ? 'DEVIATION' : 'FAIL', detail });
   console.log(`${ok ? 'PASS' : expectedDeviation ? 'DEV ' : 'FAIL'} ${id} ${name}${detail ? ' — ' + detail : ''}`);
@@ -370,12 +380,120 @@ try {
   }));
   record('T19', 'HUD does not rebuild DOM nodes every frame', churn.added < churn.frames, JSON.stringify(churn), MODE === 'legacy');
 
+  // T21–T22 Phase 1 stabilisation fixes (build only: the original game has these defects)
+  if (MODE === 'legacy') {
+    for (const [id, name] of PHASE1_CHECKS) record(id, name, false, 'Phase 1 fix; defect present in the original game', true);
+  } else {
+    // T21 No unwinnable waves: with no input at all, waves 1 and 4 clear and the boss never parks on the ship
+    const t21 = await ev(() => {
+      const Q = window.__QA__, G = Q.G, out = {};
+      const live = () => G.running && !G.paused && !G.lvlUp && !G.over && !G.guideOpen;
+      for (const w of [1, 4]) {
+        Q.quitGame(); Q.setSel(0); Q.startGame(); G.hp = G.maxHp = 1e9;
+        if (w > 1) { G.wave = w - 1; G.eLeft = 0; Q.fastForward(5); Q.applyUpgrade(Q.UPGRADES[6]); }
+        const t = Q.fastForward(120);
+        out['wave' + w] = { cleared: G.lvlUp && G.enemies.length === 0, gameSeconds: t };
+      }
+      Q.quitGame(); Q.startGame(); G.hp = G.maxHp = 1e9; G.wave = 4; G.eLeft = 0; Q.fastForward(5); Q.applyUpgrade(Q.UPGRADES[6]);
+      let minDist = 1e9, maxZ = -1e9;
+      for (let k = 0; k < 400 && live(); k++) { Q.fastForward(0.5); const b = G.enemies.find(e => e.boss); if (b) { minDist = Math.min(minDist, b.mesh.position.distanceTo(G.ship.position)); maxZ = Math.max(maxZ, b.mesh.position.z); } }
+      out.boss = { minDistance: +minDist.toFixed(1), maxZ: +maxZ.toFixed(1) };
+      Q.quitGame();
+      return out;
+    });
+    record('T21', 'No unwinnable waves: idle player, waves 1 and 4 clear; boss keeps its distance',
+      t21.wave1.cleared && t21.wave4.cleared && t21.boss.minDistance > 10 && t21.boss.maxZ <= -17.9 && t21.boss.maxZ >= -18.1, JSON.stringify(t21));
+
+    // T22a UNTOUCHABLE only after a wave is actually cleared without damage
+    await fresh(0);
+    const t22a = await ev(() => {
+      const Q = window.__QA__, G = Q.G;
+      Q.LS.set('achs', Q.LS.get('achs', []).filter(a => a !== 'flawless'));
+      Q.fastForward(2.5);
+      const atStart = Q.LS.get('achs', []).includes('flawless');
+      G.eLeft = 0; while (G.enemies.length) Q.hitEnemy(0, G.enemies[0].mesh.position.clone());
+      Q.fastForward(3);
+      Q.applyUpgrade(Q.UPGRADES[6]); Q.fastForward(1.5);
+      return { atStart, afterFlawlessWave: Q.LS.get('achs', []).includes('flawless') };
+    });
+    record('T22a', 'UNTOUCHABLE not awarded at the start, awarded after a flawless wave', !t22a.atStart && t22a.afterFlawlessWave, JSON.stringify(t22a));
+
+    // T22b Guide opened from the pause menu returns to the pause menu
+    await fresh(0);
+    const t22b = await ev(() => {
+      const Q = window.__QA__, G = Q.G, on = id => !document.getElementById(id).classList.contains('off');
+      Q.pauseGame(); Q.showGuide(); const guide = on('guide-ov'); Q.hideGuide();
+      const back = { paused: G.paused, pausePanel: on('pause-panel'), guideStillOpen: on('guide-ov') };
+      Q.resumeGame();
+      return { guideShown: guide, ...back, resumed: !G.paused && !on('pause-panel') };
+    });
+    record('T22b', 'Guide from pause returns to the pause menu (no soft-lock)', t22b.guideShown && t22b.paused && t22b.pausePanel && !t22b.guideStillOpen && t22b.resumed, JSON.stringify(t22b));
+
+    // T22c Nova bomb wounds the boss instead of deleting it
+    await fresh(0);
+    const t22c = await ev(() => {
+      const Q = window.__QA__, G = Q.G;
+      Q.spawnEnemy(true); Q.spawnEnemy(false); Q.spawnEnemy(false);
+      const hp0 = G.enemies.find(e => e.boss).hp, k0 = G.kills;
+      Q.collectPU(Q.PUS.find(p => p.type === 'NOVA'));
+      const b = G.enemies.find(e => e.boss);
+      return { bossAlive: !!b, hp0, hp1: b && b.hp, regularsLeft: G.enemies.filter(e => !e.boss).length, kills: G.kills - k0 };
+    });
+    record('T22c', 'Nova bomb clears regular enemies and wounds the boss', t22c.bossAlive && t22c.hp1 === t22c.hp0 - 8 && t22c.regularsLeft === 0 && t22c.kills === 2, JSON.stringify(t22c));
+
+    // T22d A piercing bolt hits each enemy at most once
+    await fresh(0);
+    const t22d = await ev(() => {
+      const Q = window.__QA__, G = Q.G;
+      G.pierce = true; G.eLeft = 0;
+      Q.spawnEnemy(false); const e = G.enemies[0];
+      e.hp = 5; e.spd = 0; e.mesh.position.set(G.ship.position.x, G.ship.position.y, G.ship.position.z - 6);
+      G.lastShot = -1e12; Q.tryShoot();
+      for (let i = 0; i < 40; i++) { e.mesh.position.set(G.ship.position.x, G.ship.position.y, G.ship.position.z - 6); Q.fastForward(1 / 60); }
+      return { hpAfterOneShot: e.hp };
+    });
+    record('T22d', 'Piercing bolt damages each enemy once', t22d.hpAfterOneShot === 4, JSON.stringify(t22d));
+
+    // T22e Enemy body contact damages the ship and removes the enemy
+    await fresh(0);
+    const t22e = await ev(() => {
+      const Q = window.__QA__, G = Q.G;
+      G.eLeft = 0; G.shield = 0; Q.spawnEnemy(false); const e = G.enemies[0];
+      const hp0 = G.hp; e.mesh.position.copy(G.ship.position); Q.fastForward(1 / 60);
+      return { removed: !G.enemies.includes(e), damage: hp0 - G.hp };
+    });
+    record('T22e', 'Enemy contact damages the ship and resolves', t22e.removed && t22e.damage > 0, JSON.stringify(t22e));
+
+    // T22f Quitting mid-run keeps lifetime kills
+    await fresh(0);
+    const t22f = await ev(() => {
+      const Q = window.__QA__, G = Q.G, k0 = Q.LS.get('totalKills', 0);
+      Q.spawnEnemy(false); const e = G.enemies[G.enemies.length - 1]; e.hp = 1; Q.hitEnemy(G.enemies.indexOf(e), e.mesh.position.clone());
+      Q.quitGame();
+      return { before: k0, after: Q.LS.get('totalKills', 0) };
+    });
+    record('T22f', 'Quitting mid-run keeps lifetime kills', t22f.after === t22f.before + 1, JSON.stringify(t22f));
+
+    // T22g Hiding the page pauses a live run
+    await fresh(0);
+    const t22g = await ev(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      delete document.hidden;
+      const paused = window.__QA__.G.paused; window.__QA__.resumeGame(); return { paused };
+    });
+    record('T22g', 'Run pauses when the page is hidden', t22g.paused, JSON.stringify(t22g));
+  }
+
   // T20 Responsive layout at 15 viewports, compared with tests/e2e/responsive-baseline.json
-  console.log('T20 responsive layout (15 viewports, about 3.5 minutes)');
-  const shotDir = path.join(OUT, 'responsive'); mkdirSync(shotDir, { recursive: true });
-  const resp = await runResponsive({ browser, url, shotDir, log: console.log });
-  writeFileSync(path.join(OUT, 'responsive.json'), JSON.stringify(resp, null, 2));
-  summarise(resp).forEach(recordRow);
+  if (process.env.QA_SKIP_RESPONSIVE) console.log('T20 skipped (QA_SKIP_RESPONSIVE set)');
+  else {
+    console.log('T20 responsive layout (15 viewports, about 4 minutes)');
+    const shotDir = path.join(OUT, 'responsive'); mkdirSync(shotDir, { recursive: true });
+    const resp = await runResponsive({ browser, url, shotDir, log: console.log });
+    writeFileSync(path.join(OUT, 'responsive.json'), JSON.stringify(resp, null, 2));
+    summarise(resp).forEach(recordRow);
+  }
 
   record('T00', 'No runtime errors during the suite', errors.length === 0, errors.slice(0, 5).join(' | '));
 } catch (e) {

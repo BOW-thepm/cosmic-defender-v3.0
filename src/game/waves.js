@@ -24,7 +24,7 @@ export function checkWave() {
   if (G.eLeft <= 0 && G.enemies.length === 0 && !G.wTrans && G.running) {
     G.wTrans = true;
     const bon = G.wave * 60; G.score += bon;
-    if (G._flawless) G.score += 200;
+    if (G._flawless) { G.score += 200; G.flawlessWaves = (G.flawlessWaves || 0) + 1; }
     clock.after(1, () => { if (G.running && !G.over) showLvlUp(bon); });
   }
 }
