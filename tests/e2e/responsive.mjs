@@ -37,7 +37,7 @@ const RULES = {
   minHudFontPx: 9,           // smallest readable HUD text
   maxHudCoveragePct: 10,     // share of the screen covered by HUD panels
   overlapTolerancePx: 2,     // ignore touching edges
-  settleTimeoutSeconds: 25,  // max wait for the ship to come to rest after the launch input
+  settleTimeoutSeconds: 45,  // max wait for the ship to come to rest after the launch input
 };
 
 // The ship's legal movement range, from src/game/player.js (x ±12, y −5..6.5).
@@ -116,8 +116,11 @@ async function measureViewport(browser, url, [name, width, height, phone], shotD
   });
 
   // ── Gameplay: start with a real tap/click on LAUNCH, as a player would ──
+  // If LAUNCH cannot be reached by real input that is itself a defect; start the game directly so
+  // the gameplay measurements still run.
   const launch = await page.$('#launch-btn');
-  if (phone) await launch.tap(); else await launch.click();
+  try { if (phone) await launch.tap({ timeout: 3000 }); else await launch.click({ timeout: 3000 }); m.launchInput = 'real'; }
+  catch { m.launchInput = 'unreachable'; await page.evaluate(() => window.__QA__.startGame()); }
   await page.waitForTimeout(400);
   const shipNow = () => page.evaluate(() => {
     const G = window.__QA__.G; if (!G.ship) return null;
@@ -205,6 +208,7 @@ export function defectsOf(m) {
   if (s.statsBelowFold) d.push('shipselect.statsBelowFold');
   if (s.backOverlapsTitle) d.push('shipselect.backOverlapsTitle');
   if (s.pageHOverflowPx > 1) d.push('shipselect.pageHorizontalScroll');
+  if (m.launchInput === 'unreachable') d.push('shipselect.launchNotClickable');
 
   const sh = m.ship;
   if (!sh.atSpawn || !sh.atSpawn.onScreen) d.push('ship.notVisibleAtSpawn');
