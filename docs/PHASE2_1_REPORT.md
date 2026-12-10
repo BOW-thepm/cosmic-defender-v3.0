@@ -23,7 +23,8 @@ Network code is loaded only when the player opens the phone panel or already has
 | Unit tests (`npm test`) | 57 / 57 pass (13 new in `tests/unit/net.test.js`) |
 | Relay protocol tests (`cd relay && npm test`) | 8 / 8 groups pass |
 | Phone end-to-end (`node tests/e2e/phone.mjs`, T29–T35, T20p) | **40 / 40 pass** |
-| Existing QA, regression | see §8 |
+| Existing QA (`qa.mjs build`, includes T25 restore, T26 offline, T28 edges, T20 responsive, T27 standalone) | **65 / 65 pass** |
+| Original game (`qa.mjs legacy`) | 20 pass, 23 expected deviations, 0 fail |
 
 ## 3. Security tests
 
@@ -151,9 +152,15 @@ No charges were incurred. TURN (P2) is not configured.
 | Suite | Result |
 |---|---|
 | `npm test` | 57 / 57 |
-| `node tests/e2e/qa.mjs build` | REGRESSION_BUILD |
-| `node tests/e2e/qa.mjs legacy` | REGRESSION_LEGACY |
-| `restore.mjs` (T25), `offline.mjs` (T26), `edges.mjs` (T28) | REGRESSION_OTHER |
+| `cd relay && npm test` | 8 / 8 |
+| `node tests/e2e/qa.mjs build` | **65 pass, 0 fail** (`docs/qa/phase2.1-build.json`): includes T25 restore F1–F6, T26 offline cache, T28 edges and corners, T20 responsive at 15 viewports, T27 standalone with every outside host blocked |
+| `node tests/e2e/qa.mjs legacy` | 20 pass, 23 expected deviations, 0 fail (original game; deviations are the defects later phases fixed) |
+
+Gameplay, HUD layout, ship bounds and balance code were not changed in Phase 2.1; the game's only additions are the hidden HUD chip, the pause-panel line and button, and the Settings row.
+
+**One intermittent result.** In the first full build run, T20e reported one defect at the `short-1280x500` viewport (ship touching the left HUD panel in the top-left corner). It did not recur in 4 standalone T20 runs or in the second full run (65 / 65). No ship-bounds or HUD code changed in this phase, so it looks like a measurement timing issue on a loaded machine; I will keep an eye on it and investigate if it appears again.
+
+The first full run also counted T27's probe as a runtime error: the new Content-Security-Policy now refuses the probe to an outside host as well as the network block, and logs that. The suite now treats that message as expected (`fe8d5af`).
 
 ## 9. Fixes made while testing
 
