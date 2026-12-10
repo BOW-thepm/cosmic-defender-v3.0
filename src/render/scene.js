@@ -1,6 +1,7 @@
 // Main Three.js scene: renderer, camera, starfield, nebulae and arena grid.
 import * as THREE from 'three';
 import { G } from '../core/state.js';
+import { fitCamera } from './viewport.js';
 
 let frameHook = null;
 
@@ -12,13 +13,14 @@ export function initThree(onFrame) {
   G.scene = new THREE.Scene(); G.scene.fog = new THREE.FogExp2(0x020810, .0095);
   G.camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, .1, 700);
   G.camera.position.set(0, 5, 14); G.camera.lookAt(0, 0, 0);
+  fitCamera(G.camera);
   G.clock = new THREE.Clock();
   G.scene.add(new THREE.AmbientLight(0x0f1e33, 2.5));
   const p1 = new THREE.PointLight(0x00f5ff, 3, 60); p1.position.set(0, 15, 0); G.scene.add(p1);
   const p2 = new THREE.PointLight(0xff00e5, 2, 45); p2.position.set(-15, 4, -9); G.scene.add(p2);
   buildStars(); buildNebulae(); buildArena();
   window.addEventListener('resize', () => {
-    G.camera.aspect = innerWidth / innerHeight; G.camera.updateProjectionMatrix();
+    fitCamera(G.camera);
     G.renderer.setSize(innerWidth, innerHeight);
   });
   bgLoop();

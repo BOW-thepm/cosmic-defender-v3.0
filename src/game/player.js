@@ -7,6 +7,7 @@ import { trailPuff } from '../render/fx.js';
 import { playSFX } from '../audio/audio.js';
 import { screenFlash } from '../ui/overlays.js';
 import { gameOver } from './lifecycle.js';
+import { clampToView } from '../render/viewport.js';
 
 const shipCache = new Map(); // one mesh per ship, built once and reused across runs
 
@@ -37,6 +38,7 @@ export function moveShip(dt, ctl) {
   p.x += ctl.steerX * spd * .18; p.y += ctl.steerY * spd * .14;
   p.x = Math.max(-12, Math.min(12, p.x));
   p.y = Math.max(-5, Math.min(6.5, p.y));
+  clampToView(p); // never off-screen or under the HUD/controls, on any screen shape
   // Bank on horizontal movement
   const bank = -ctl.moveX * .36;
   G.ship.rotation.z += (bank - G.ship.rotation.z) * dt * 7;
