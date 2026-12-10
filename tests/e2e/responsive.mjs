@@ -42,12 +42,12 @@ const RULES = {
 };
 
 // Ship extents in world units, from src/render/viewport.js.
-const SHIP_HALF = { w: 2.1, h: .8 };
+export const SHIP_HALF = { w: 2.1, h: .8 };
 const CORNERS = { topLeft: ['ArrowLeft', 'ArrowUp'], topRight: ['ArrowRight', 'ArrowUp'], bottomLeft: ['ArrowLeft', 'ArrowDown'], bottomRight: ['ArrowRight', 'ArrowDown'] };
-const SHIP_AVOID = ['hudL', 'hudC', 'hudR', 'hudBtns', 'ammo'];
-const TOUCH_SELECTORS = { stick: '#tc-stick', fire: '#tc-fire', special: '#tc-spc', secondary: '#tc-sec' };
+export const SHIP_AVOID = ['hudL', 'hudC', 'hudR', 'hudBtns', 'ammo'];
+export const TOUCH_SELECTORS = { stick: '#tc-stick', fire: '#tc-fire', special: '#tc-spc', secondary: '#tc-sec' };
 
-const HUD_SELECTORS = {
+export const HUD_SELECTORS = {
   hudL: '.hud-L', hudC: '.hud-C', hudR: '.hud-R', hudBtns: '.hud-btns', killFeed: '#kfeed',
   medalPop: '#ach-pop .ap-box', puTimers: '#pu-timers', ammo: '.ammo-row', controlHint: '#chint',
   musicBtn: '#mbtn', rapidBar: '#rf-ind', toast: '#toast',

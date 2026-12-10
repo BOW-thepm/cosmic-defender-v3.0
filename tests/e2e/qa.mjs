@@ -12,6 +12,7 @@ import { runTouchControls } from './touchControls.mjs';
 import { runMenuInteractions } from './menuInteractions.mjs';
 import { runRestore } from './restore.mjs';
 import { runOffline } from './offline.mjs';
+import { runEdges } from './edges.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -514,6 +515,15 @@ try {
     rs.rows.forEach(recordRow);
     (await runOffline({ browser, prep: fontsPrep, log: () => {} })).rows.forEach(recordRow);
   }
+  // T28 Ship at the screen edges and corners with keyboard, joystick and drag (build only:
+  // the original game sinks along a side edge, and has no touch controls)
+  if (MODE === 'legacy') record('T28', 'Ship at edges and corners: no drift, on screen, clear of HUD, collisions work', false, 'Fixed after Phase 2.0; the original game lets the ship sink along a side edge', true);
+  else {
+    const ed = await runEdges({ browser, url, prep: async p => { await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ body: '', contentType: 'text/css' })); }, log: () => {} });
+    ed.rows.forEach(recordRow);
+    writeFileSync(path.join(OUT, 'edges.json'), JSON.stringify(ed, null, 2));
+  }
+
   // T27 The relay and every other outside host are unreachable during the whole suite.
   const t27 = await ev(async () => { try { await fetch('https://example.com/', { mode: 'no-cors' }); return 'reachable'; } catch { return 'blocked'; } });
   record('T27', 'Standalone: suite runs with relay, STUN, TURN and all outside hosts blocked', t27 === 'blocked', 'probe: ' + t27);

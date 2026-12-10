@@ -1,6 +1,6 @@
 # Phase 2: Dual-Mode Play and Device Handoff (architecture)
 
-**Revision 2, approved with D1–D6.** Step 2.0 (§14) is implemented and awaiting review: see `PHASE2_0_REPORT.md`. Steps 2.1–2.4 have not been started and no infrastructure has been created.
+**Revision 2, approved with D1–D6.** Step 2.0 (§14) is implemented and approved; the ship edge-clamp fix that followed it is awaiting review (see `PHASE2_0_REPORT.md` §5.1). Steps 2.1–2.4 have not been started and no infrastructure has been created.
 Revision 1 (`268cfd5`) was approved with decisions D1–D4 as recommended. This revision adds the refinements requested at that review:
 
 | # | Refinement | Section |
@@ -448,13 +448,17 @@ A player-only snapshot is not enough. The 2.0 restore test builds **real mission
 3. **Mode A latency:** about 1–10 ms extra on the same Wi-Fi, more with TURN (+10–40 ms) or the WebSocket fallback (+20–80 ms). Mode B has none.
 4. **A handoff pauses play** for about 0.5–2 s plus a countdown.
 5. **Cosmetic effects and the music position are not carried over.** Audio needs one tap on the new device.
-6. **Screen shape.** In portrait, the ship keeps its world position. If that falls under the phone's HUD or controls, the Phase 1 clamp moves it just enough to stay visible.
+6. **Screen shape.** In portrait, the ship keeps its world position. If that falls under the phone's HUD or controls, the on-screen clamp moves it just enough to stay visible (only along the axis that is out of bounds).
 7. **Scenario B loses up to about 1 s** unless cloud simulation (B3) is built.
 8. **iOS Safari** suspends background tabs and closes connections when the screen locks. The game pauses and reconnects. Wake Lock keeps the controller screen on.
 9. **One player** per mission; no co-op in this phase.
 10. **QR links point to the deployed site,** not `localhost`, so the phone can load the game.
 11. **Paired devices are trusted for handoff** without a confirmation on the other screen. Revocation is the safeguard (§5.3).
 12. **Offline start works only after one online visit,** and needs the service worker.
+
+**Standing requirements for 2.1 and later** (set at the Phase 2.0 review):
+- **Portrait restoration** may adapt the ship's position to the new viewport, but must not unintentionally alter the rest of the mission state. T25 checks this one tick after every restore into a phone (every fact the ship's position cannot change within a tick must be equal), and every later handoff test must keep that check.
+- **Slow devices** must stay controlled and predictable: no uncontrolled simulation catch-up. The step limits (at most 5 ticks and 0.25 s of real time per frame; time beyond that is dropped) are part of the contract. Handoff, reconnect and catch-up code must not bypass them, for example by replaying a backlog of ticks in one frame.
 
 ## 14. Delivery order
 

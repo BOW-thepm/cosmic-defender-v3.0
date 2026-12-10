@@ -61,6 +61,7 @@ tests/e2e/qa.mjs      Playwright QA suite (npm run qa / npm run qa:legacy)
 tests/e2e/responsive.mjs  T20 responsive-layout check at 15 viewports (no known-issue baseline)
 tests/e2e/restore.mjs     T25 Phase 2.0 restore fixtures F1–F6
 tests/e2e/offline.mjs     T26 offline cache: offline start, safe updates, eviction
+tests/e2e/edges.mjs       T28 ship at the 4 edges and 4 corners: keyboard, joystick, drag
 build/                Vite plugin that generates dist/sw.js (service worker)
 docs/                 Phase 0 and Phase 1 checklists, test plan, QA reports, results and screenshots
 ```
@@ -95,6 +96,7 @@ npm run qa:legacy        # same suite against the original single-file game (com
 npm run qa:responsive    # T20 only: responsive layout at 15 viewports; any defect fails
 node tests/e2e/restore.mjs   # T25 only, against an existing dist/ (npm run build first)
 node tests/e2e/offline.mjs   # T26 only, against an existing dist/
+node tests/e2e/edges.mjs     # T28 only, against an existing dist/ (or a dist folder given as argument)
 ```
 
 The QA suite needs the `playwright` package and a Chromium build available on the machine

@@ -112,7 +112,7 @@
       "enemies": 8,
       "bullets": 3,
       "timers": 0,
-      "runId": "3d9c3133-3515-44d0-aa70-21160b4a81c8"
+      "runId": "9b2620ea-4c0a-4a86-89a2-d6b60b720deb"
     },
     "fields": {
       "Current wave": "ok",
@@ -144,7 +144,7 @@
       },
       "pixels": {
         "lit": 153,
-        "colours": 70
+        "colours": 67
       },
       "activePoolMeshes": 25,
       "dom": {
@@ -174,16 +174,16 @@
     },
     "behaviour": {
       "hashesA": [
-        "641a9ab7@3640",
-        "b2a5c708@3700",
-        "b4c93a28@3760",
-        "0f773f88@3820",
-        "a4310b76@3880",
-        "ed6e3ab5@3940",
-        "24ce5db7@4000",
-        "7c8e1aa9@4060",
-        "910704eb@4120",
-        "d29f784d@4180"
+        "e739a94d@3640",
+        "e8ec6e46@3700",
+        "c4036446@3760",
+        "f2fbd922@3820",
+        "00bfe5f0@3880",
+        "5fb4cd63@3940",
+        "815167a1@4000",
+        "f1620e47@4060",
+        "bbff46d5@4120",
+        "6f1863db@4180"
       ],
       "matchB": true,
       "matchC": true,
@@ -197,8 +197,8 @@
         "z": 5
       },
       "phoneShip": {
-        "x": 3.7611420025222415,
-        "y": 1.15281547396369,
+        "x": 3.806289593351273,
+        "y": 1.2177281791266263,
         "z": 5
       },
       "desktopOnPhoneScreen": true,
@@ -332,7 +332,7 @@
       "enemies": 8,
       "bullets": 3,
       "timers": 0,
-      "runId": "dc3fefd9-1c68-491f-a8db-0f22c2d26df8"
+      "runId": "580660cf-ae9c-4c2e-8806-44ec12eae1a1"
     },
     "fields": {
       "Current wave": "ok",
@@ -363,7 +363,7 @@
         "ship": 1
       },
       "pixels": {
-        "lit": 116,
+        "lit": 110,
         "colours": 42
       },
       "activePoolMeshes": 1,
@@ -394,16 +394,16 @@
     },
     "behaviour": {
       "hashesA": [
-        "ada649d1@5936",
-        "4cfb7dc1@5996",
-        "efff0e9b@6056",
-        "52ca8af9@6116",
-        "a68328cc@6176",
-        "a8394e86@6236",
-        "11c17967@6296",
-        "0c95e7eb@6356",
-        "701a5282@6416",
-        "3b68e9d0@6454"
+        "6a8580a4@5936",
+        "4bc831e0@5996",
+        "81c52caa@6056",
+        "012136e6@6116",
+        "68cb3f59@6176",
+        "707e1b83@6236",
+        "8fb23bda@6296",
+        "45744768@6356",
+        "e0f01d2d@6416",
+        "803e5ce1@6454"
       ],
       "matchB": true,
       "matchC": false,
@@ -495,7 +495,7 @@
       "enemies": 8,
       "bullets": 3,
       "timers": 0,
-      "runId": "7a917aa4-eeeb-4f94-9dda-747ab19a54e6"
+      "runId": "dc762786-7c5d-4d19-9129-20ad84efcd6b"
     },
     "fields": {
       "Current wave": "ok",
@@ -526,8 +526,8 @@
         "ship": 1
       },
       "pixels": {
-        "lit": 140,
-        "colours": 66
+        "lit": 145,
+        "colours": 67
       },
       "activePoolMeshes": 6,
       "dom": {
@@ -557,16 +557,16 @@
     },
     "behaviour": {
       "hashesA": [
-        "7939675b@10888",
-        "3ed7ff68@10948",
-        "2d66255b@11008",
-        "26bb4d52@11068",
-        "9681e12f@11128",
-        "f3170118@11188",
-        "47f6bb03@11248",
-        "e4e6632d@11308",
-        "7d037aff@11368",
-        "80df1077@11428"
+        "9b14cc47@10888",
+        "6b33c3b0@10948",
+        "64bbc8ab@11008",
+        "c147f586@11068",
+        "1a5d916b@11128",
+        "4137ef9c@11188",
+        "9226cedf@11248",
+        "e20f843d@11308",
+        "a0355dcf@11368",
+        "9d5ed773@11428"
       ],
       "matchB": true,
       "matchC": true,
@@ -645,7 +645,7 @@
       "enemies": 8,
       "bullets": 3,
       "timers": 0,
-      "runId": "ba7cb0fc-4b88-4bfe-8344-12b3aaeecd64"
+      "runId": "0081c6ca-69d7-49cd-8f40-a46647d7c57b"
     },
     "fields": {
       "Current wave": "ok",
@@ -676,8 +676,8 @@
         "ship": 1
       },
       "pixels": {
-        "lit": 104,
-        "colours": 33
+        "lit": 108,
+        "colours": 37
       },
       "activePoolMeshes": 1,
       "dom": {
@@ -712,9 +712,9 @@
       ]
     ],
     "pickedHash": [
-      "b7b0fcf8",
-      "b7b0fcf8",
-      "b7b0fcf8"
+      "ce6d4770",
+      "ce6d4770",
+      "ce6d4770"
     ],
     "tick1": {
       "restoredEqual": true,
@@ -733,16 +733,16 @@
     },
     "behaviour": {
       "hashesA": [
-        "2eaf344a@4066",
-        "7b938620@4126",
-        "e8dc8cc1@4186",
-        "33b610ba@4246",
-        "166a41c3@4306",
-        "298dca09@4366",
-        "e10c64c8@4426",
-        "1fc94df0@4486",
-        "08eab940@4546",
-        "05991dd7@4606"
+        "5fb5b4ca@4066",
+        "007d7238@4126",
+        "19c892e9@4186",
+        "3c24497a@4246",
+        "e42bf35b@4306",
+        "d72428b1@4366",
+        "cf485588@4426",
+        "e7932bb8@4486",
+        "5870c7f0@4546",
+        "dd77e7df@4606"
       ],
       "matchB": true,
       "matchC": false,
@@ -831,7 +831,7 @@
       "enemies": 8,
       "bullets": 3,
       "timers": 0,
-      "runId": "10507ea4-3c4a-4e82-8565-c5b9c6c688f5"
+      "runId": "eb904942-ff58-4648-87ef-74364ed7651f"
     },
     "fields": {
       "Current wave": "ok",
@@ -862,8 +862,8 @@
         "ship": 1
       },
       "pixels": {
-        "lit": 193,
-        "colours": 80
+        "lit": 191,
+        "colours": 78
       },
       "activePoolMeshes": 36,
       "dom": {
@@ -925,16 +925,16 @@
     },
     "behaviour": {
       "hashesA": [
-        "591415e0@1755",
-        "3b8a2104@1815",
-        "249d0090@1875",
-        "eebea430@1935",
-        "6d47e32e@1995",
-        "f54438dd@2055",
-        "ea888e0f@2115",
-        "587ae301@2175",
-        "5d3e70c0@2235",
-        "6347bfdf@2295"
+        "ca5a5597@1755",
+        "e59442dd@1815",
+        "d4ba3923@1875",
+        "c83d14b1@1935",
+        "9e12535f@1995",
+        "fd0064ba@2055",
+        "dfa00694@2115",
+        "0c3e1da6@2175",
+        "a944c0d7@2235",
+        "793f1858@2295"
       ],
       "matchB": true,
       "matchC": false,
@@ -1041,7 +1041,7 @@
       "enemies": 8,
       "bullets": 3,
       "timers": 0,
-      "runId": "4c69c918-1c40-4256-a830-19e6cb1fbf39"
+      "runId": "dc94979d-b37b-49fb-99a1-727afabe4630"
     },
     "fields": {
       "Current wave": "ok",
@@ -1072,8 +1072,8 @@
         "ship": 1
       },
       "pixels": {
-        "lit": 147,
-        "colours": 60
+        "lit": 145,
+        "colours": 57
       },
       "activePoolMeshes": 28,
       "dom": {
@@ -1103,16 +1103,16 @@
     },
     "behaviour": {
       "hashesA": [
-        "495bb58b@924",
-        "5daeb124@984",
-        "c6e9901b@1044",
-        "e850e7ac@1104",
-        "b3fd0999@1164",
-        "cc30c526@1224",
-        "44974fcd@1284",
-        "5ba02fc9@1344",
-        "588d9ac5@1404",
-        "3b9f810a@1464"
+        "c8de3b7b@924",
+        "75f47f84@984",
+        "1774ad53@1044",
+        "9e78f914@1104",
+        "56d56501@1164",
+        "a266d846@1224",
+        "80ccbe05@1284",
+        "cf751841@1344",
+        "8c0df9ed@1404",
+        "5eb86922@1464"
       ],
       "matchB": true,
       "matchC": false,

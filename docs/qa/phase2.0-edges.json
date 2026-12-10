@@ -1,0 +1,4163 @@
+{
+  "rows": [
+    {
+      "id": "T28a",
+      "name": "Edges: ship keeps its position along the edge while held (keyboard, joystick, drag; 3 viewports)",
+      "status": "PASS",
+      "detail": "28/28 ok"
+    },
+    {
+      "id": "T28b",
+      "name": "Corners: ship comes to rest in each corner",
+      "status": "PASS",
+      "detail": "28/28 ok"
+    },
+    {
+      "id": "T28c",
+      "name": "Edges and corners: whole ship on screen, clear of HUD and touch controls",
+      "status": "PASS",
+      "detail": "56/56 ok"
+    },
+    {
+      "id": "T28d",
+      "name": "Edges and corners: enemy contact still damages the ship",
+      "status": "PASS",
+      "detail": "56/56 ok"
+    }
+  ],
+  "runs": [
+    {
+      "vp": "desktop-1280x800",
+      "input": "keyboard",
+      "dir": "left",
+      "corner": false,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          -9.481,
+          0,
+          150
+        ],
+        [
+          -9.481,
+          0,
+          165
+        ],
+        [
+          -9.481,
+          0,
+          180
+        ],
+        [
+          -9.481,
+          0,
+          195
+        ],
+        [
+          -9.481,
+          0,
+          210
+        ],
+        [
+          -9.481,
+          0,
+          225
+        ],
+        [
+          -9.481,
+          0,
+          240
+        ],
+        [
+          -9.481,
+          0,
+          255
+        ],
+        [
+          -9.481,
+          0,
+          270
+        ],
+        [
+          -9.481,
+          0,
+          285
+        ]
+      ],
+      "pos": [
+        -9.462,
+        0
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 78,
+        "bottom": 794,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "desktop-1280x800",
+      "input": "keyboard",
+      "dir": "right",
+      "corner": false,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          9.425,
+          0,
+          446
+        ],
+        [
+          9.425,
+          0,
+          461
+        ],
+        [
+          9.424,
+          0,
+          476
+        ],
+        [
+          9.424,
+          0,
+          491
+        ],
+        [
+          9.424,
+          0,
+          506
+        ],
+        [
+          9.424,
+          0,
+          521
+        ],
+        [
+          9.424,
+          0,
+          536
+        ],
+        [
+          9.424,
+          0,
+          551
+        ],
+        [
+          9.424,
+          0,
+          566
+        ],
+        [
+          9.424,
+          0,
+          581
+        ]
+      ],
+      "pos": [
+        9.404,
+        0
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 148,
+        "bottom": 794,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "desktop-1280x800",
+      "input": "keyboard",
+      "dir": "up",
+      "corner": false,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": true,
+      "trace": [
+        [
+          0,
+          6.151,
+          747
+        ],
+        [
+          0,
+          6.151,
+          762
+        ],
+        [
+          0,
+          6.151,
+          777
+        ],
+        [
+          0,
+          6.151,
+          792
+        ],
+        [
+          0,
+          6.151,
+          807
+        ],
+        [
+          0,
+          6.151,
+          822
+        ],
+        [
+          0,
+          6.151,
+          837
+        ],
+        [
+          0,
+          6.151,
+          852
+        ],
+        [
+          0,
+          6.151,
+          867
+        ],
+        [
+          0,
+          6.151,
+          882
+        ]
+      ],
+      "pos": [
+        0,
+        6.148
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 89,
+        "bottom": 710,
+        "onTop": true,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "desktop-1280x800",
+      "input": "keyboard",
+      "dir": "down",
+      "corner": false,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": true,
+      "trace": [
+        [
+          0,
+          -4.505,
+          1048
+        ],
+        [
+          0,
+          -4.505,
+          1063
+        ],
+        [
+          0,
+          -4.505,
+          1078
+        ],
+        [
+          0,
+          -4.505,
+          1093
+        ],
+        [
+          0,
+          -4.505,
+          1108
+        ],
+        [
+          0,
+          -4.505,
+          1123
+        ],
+        [
+          0,
+          -4.505,
+          1138
+        ],
+        [
+          0,
+          -4.505,
+          1153
+        ],
+        [
+          0,
+          -4.505,
+          1168
+        ],
+        [
+          0,
+          -4.505,
+          1183
+        ]
+      ],
+      "pos": [
+        0,
+        -4.497
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 89,
+        "bottom": 710,
+        "onTop": false,
+        "onBottom": true
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "desktop-1280x800",
+      "input": "keyboard",
+      "dir": "upLeft",
+      "corner": true,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": true,
+      "trace": [
+        [
+          -7.159,
+          6.26,
+          1344
+        ],
+        [
+          -7.159,
+          6.26,
+          1359
+        ],
+        [
+          -7.159,
+          6.26,
+          1374
+        ],
+        [
+          -7.159,
+          6.26,
+          1389
+        ],
+        [
+          -7.159,
+          6.26,
+          1404
+        ],
+        [
+          -7.159,
+          6.26,
+          1419
+        ],
+        [
+          -7.159,
+          6.26,
+          1434
+        ],
+        [
+          -7.159,
+          6.26,
+          1449
+        ],
+        [
+          -7.159,
+          6.26,
+          1464
+        ],
+        [
+          -7.159,
+          6.26,
+          1479
+        ]
+      ],
+      "pos": [
+        -7.142,
+        6.257
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 78,
+        "bottom": 794,
+        "onTop": true,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "desktop-1280x800",
+      "input": "keyboard",
+      "dir": "upRight",
+      "corner": true,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": true,
+      "trace": [
+        [
+          7.457,
+          5.347,
+          1645
+        ],
+        [
+          7.457,
+          5.348,
+          1660
+        ],
+        [
+          7.456,
+          5.348,
+          1675
+        ],
+        [
+          7.456,
+          5.348,
+          1690
+        ],
+        [
+          7.456,
+          5.348,
+          1705
+        ],
+        [
+          7.456,
+          5.348,
+          1720
+        ],
+        [
+          7.456,
+          5.348,
+          1735
+        ],
+        [
+          7.456,
+          5.348,
+          1750
+        ],
+        [
+          7.456,
+          5.348,
+          1765
+        ],
+        [
+          7.456,
+          5.348,
+          1780
+        ]
+      ],
+      "pos": [
+        7.438,
+        5.345
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 148,
+        "bottom": 794,
+        "onTop": true,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "desktop-1280x800",
+      "input": "keyboard",
+      "dir": "downLeft",
+      "corner": true,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          -11.196,
+          -5,
+          1941
+        ],
+        [
+          -11.195,
+          -5,
+          1956
+        ],
+        [
+          -11.195,
+          -5,
+          1971
+        ],
+        [
+          -11.195,
+          -5,
+          1986
+        ],
+        [
+          -11.195,
+          -5,
+          2001
+        ],
+        [
+          -11.195,
+          -5,
+          2016
+        ],
+        [
+          -11.195,
+          -5,
+          2031
+        ],
+        [
+          -11.195,
+          -5,
+          2046
+        ],
+        [
+          -11.195,
+          -5,
+          2061
+        ],
+        [
+          -11.195,
+          -5,
+          2076
+        ]
+      ],
+      "pos": [
+        -11.175,
+        -5
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 78,
+        "bottom": 794,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "desktop-1280x800",
+      "input": "keyboard",
+      "dir": "downRight",
+      "corner": true,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          11.138,
+          -5,
+          2237
+        ],
+        [
+          11.138,
+          -5,
+          2252
+        ],
+        [
+          11.137,
+          -5,
+          2267
+        ],
+        [
+          11.137,
+          -5,
+          2282
+        ],
+        [
+          11.137,
+          -5,
+          2297
+        ],
+        [
+          11.137,
+          -5,
+          2312
+        ],
+        [
+          11.137,
+          -5,
+          2327
+        ],
+        [
+          11.137,
+          -5,
+          2342
+        ],
+        [
+          11.137,
+          -5,
+          2357
+        ],
+        [
+          11.137,
+          -5,
+          2372
+        ]
+      ],
+      "pos": [
+        11.116,
+        -5
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 148,
+        "bottom": 794,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-landscape-844x390",
+      "input": "keyboard",
+      "dir": "left",
+      "corner": false,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 2.27,
+      "zoneHeld": true,
+      "trace": [
+        [
+          -11.88,
+          2.265,
+          160
+        ],
+        [
+          -11.879,
+          2.266,
+          175
+        ],
+        [
+          -11.879,
+          2.266,
+          190
+        ],
+        [
+          -11.878,
+          2.267,
+          205
+        ],
+        [
+          -11.878,
+          2.267,
+          220
+        ],
+        [
+          -11.878,
+          2.267,
+          235
+        ],
+        [
+          -11.878,
+          2.267,
+          255
+        ],
+        [
+          -11.878,
+          2.267,
+          270
+        ],
+        [
+          -11.878,
+          2.267,
+          285
+        ],
+        [
+          -11.878,
+          2.267,
+          300
+        ]
+      ],
+      "pos": [
+        -11.864,
+        2.27
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 74,
+        "bottom": 224,
+        "onTop": false,
+        "onBottom": true
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-landscape-844x390",
+      "input": "keyboard",
+      "dir": "right",
+      "corner": false,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 3.7,
+      "zoneHeld": true,
+      "trace": [
+        [
+          11.159,
+          3.695,
+          461
+        ],
+        [
+          11.159,
+          3.696,
+          476
+        ],
+        [
+          11.158,
+          3.696,
+          491
+        ],
+        [
+          11.158,
+          3.696,
+          506
+        ],
+        [
+          11.158,
+          3.696,
+          521
+        ],
+        [
+          11.158,
+          3.696,
+          541
+        ],
+        [
+          11.158,
+          3.696,
+          556
+        ],
+        [
+          11.158,
+          3.696,
+          571
+        ],
+        [
+          11.158,
+          3.696,
+          586
+        ],
+        [
+          11.158,
+          3.696,
+          601
+        ]
+      ],
+      "pos": [
+        11.132,
+        3.7
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 77,
+        "bottom": 184,
+        "onTop": false,
+        "onBottom": true
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-landscape-844x390",
+      "input": "keyboard",
+      "dir": "up",
+      "corner": false,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": true,
+      "trace": [
+        [
+          0,
+          5.017,
+          762
+        ],
+        [
+          0,
+          5.017,
+          777
+        ],
+        [
+          0,
+          5.017,
+          792
+        ],
+        [
+          0,
+          5.017,
+          807
+        ],
+        [
+          0,
+          5.017,
+          822
+        ],
+        [
+          0,
+          5.017,
+          837
+        ],
+        [
+          0,
+          5.017,
+          852
+        ],
+        [
+          0,
+          5.017,
+          867
+        ],
+        [
+          0,
+          5.017,
+          882
+        ],
+        [
+          0,
+          5.017,
+          897
+        ]
+      ],
+      "pos": [
+        0,
+        5.014
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 84,
+        "bottom": 353,
+        "onTop": true,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-landscape-844x390",
+      "input": "keyboard",
+      "dir": "down",
+      "corner": false,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": true,
+      "trace": [
+        [
+          0,
+          -4.912,
+          1058
+        ],
+        [
+          0,
+          -4.912,
+          1073
+        ],
+        [
+          0,
+          -4.912,
+          1088
+        ],
+        [
+          0,
+          -4.912,
+          1103
+        ],
+        [
+          0,
+          -4.912,
+          1118
+        ],
+        [
+          0,
+          -4.912,
+          1133
+        ],
+        [
+          0,
+          -4.912,
+          1148
+        ],
+        [
+          0,
+          -4.912,
+          1163
+        ],
+        [
+          0,
+          -4.912,
+          1178
+        ],
+        [
+          0,
+          -4.912,
+          1193
+        ]
+      ],
+      "pos": [
+        0,
+        -4.907
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 84,
+        "bottom": 353,
+        "onTop": false,
+        "onBottom": true
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-landscape-844x390",
+      "input": "keyboard",
+      "dir": "upLeft",
+      "corner": true,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": true,
+      "trace": [
+        [
+          -10.482,
+          5.296,
+          1349
+        ],
+        [
+          -10.482,
+          5.297,
+          1364
+        ],
+        [
+          -10.481,
+          5.297,
+          1379
+        ],
+        [
+          -10.481,
+          5.297,
+          1394
+        ],
+        [
+          -10.481,
+          5.297,
+          1409
+        ],
+        [
+          -10.481,
+          5.297,
+          1424
+        ],
+        [
+          -10.481,
+          5.297,
+          1439
+        ],
+        [
+          -10.481,
+          5.297,
+          1454
+        ],
+        [
+          -10.481,
+          5.297,
+          1469
+        ],
+        [
+          -10.481,
+          5.297,
+          1484
+        ]
+      ],
+      "pos": [
+        -10.459,
+        5.294
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 74,
+        "bottom": 224,
+        "onTop": true,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-landscape-844x390",
+      "input": "keyboard",
+      "dir": "upRight",
+      "corner": true,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": true,
+      "trace": [
+        [
+          10.451,
+          5.207,
+          1645
+        ],
+        [
+          10.45,
+          5.207,
+          1660
+        ],
+        [
+          10.45,
+          5.207,
+          1675
+        ],
+        [
+          10.449,
+          5.207,
+          1690
+        ],
+        [
+          10.449,
+          5.207,
+          1705
+        ],
+        [
+          10.449,
+          5.207,
+          1720
+        ],
+        [
+          10.449,
+          5.207,
+          1735
+        ],
+        [
+          10.449,
+          5.207,
+          1750
+        ],
+        [
+          10.449,
+          5.207,
+          1765
+        ],
+        [
+          10.449,
+          5.207,
+          1780
+        ]
+      ],
+      "pos": [
+        10.426,
+        5.204
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 77,
+        "bottom": 184,
+        "onTop": true,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-landscape-844x390",
+      "input": "keyboard",
+      "dir": "downLeft",
+      "corner": true,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": true,
+      "trace": [
+        [
+          -11.881,
+          2.261,
+          1941
+        ],
+        [
+          -11.881,
+          2.262,
+          1956
+        ],
+        [
+          -11.88,
+          2.263,
+          1971
+        ],
+        [
+          -11.88,
+          2.263,
+          1986
+        ],
+        [
+          -11.88,
+          2.263,
+          2001
+        ],
+        [
+          -11.88,
+          2.263,
+          2016
+        ],
+        [
+          -11.88,
+          2.263,
+          2031
+        ],
+        [
+          -11.88,
+          2.263,
+          2046
+        ],
+        [
+          -11.88,
+          2.263,
+          2061
+        ],
+        [
+          -11.88,
+          2.263,
+          2076
+        ]
+      ],
+      "pos": [
+        -11.864,
+        2.269
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 74,
+        "bottom": 224,
+        "onTop": false,
+        "onBottom": true
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-landscape-844x390",
+      "input": "keyboard",
+      "dir": "downRight",
+      "corner": true,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": true,
+      "trace": [
+        [
+          11.16,
+          3.691,
+          2242
+        ],
+        [
+          11.16,
+          3.692,
+          2257
+        ],
+        [
+          11.159,
+          3.693,
+          2272
+        ],
+        [
+          11.159,
+          3.693,
+          2287
+        ],
+        [
+          11.159,
+          3.693,
+          2302
+        ],
+        [
+          11.159,
+          3.693,
+          2317
+        ],
+        [
+          11.159,
+          3.693,
+          2332
+        ],
+        [
+          11.159,
+          3.693,
+          2347
+        ],
+        [
+          11.159,
+          3.693,
+          2362
+        ],
+        [
+          11.159,
+          3.693,
+          2377
+        ]
+      ],
+      "pos": [
+        11.132,
+        3.7
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 77,
+        "bottom": 184,
+        "onTop": false,
+        "onBottom": true
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-landscape-844x390",
+      "input": "joystick",
+      "dir": "left",
+      "corner": false,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0.0003,
+      "along": 2.27,
+      "zoneHeld": true,
+      "trace": [
+        [
+          -11.928,
+          2.233,
+          145
+        ],
+        [
+          -11.896,
+          2.254,
+          160
+        ],
+        [
+          -11.885,
+          2.262,
+          175
+        ],
+        [
+          -11.881,
+          2.265,
+          190
+        ],
+        [
+          -11.879,
+          2.266,
+          205
+        ],
+        [
+          -11.879,
+          2.266,
+          220
+        ],
+        [
+          -11.879,
+          2.267,
+          235
+        ],
+        [
+          -11.878,
+          2.267,
+          250
+        ],
+        [
+          -11.878,
+          2.267,
+          265
+        ],
+        [
+          -11.878,
+          2.267,
+          280
+        ]
+      ],
+      "pos": [
+        -11.864,
+        2.27
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 74,
+        "bottom": 224,
+        "onTop": false,
+        "onBottom": true
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-landscape-844x390",
+      "input": "joystick",
+      "dir": "right",
+      "corner": false,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0.0003,
+      "along": 3.7,
+      "zoneHeld": true,
+      "trace": [
+        [
+          11.196,
+          3.668,
+          451
+        ],
+        [
+          11.171,
+          3.685,
+          466
+        ],
+        [
+          11.163,
+          3.692,
+          481
+        ],
+        [
+          11.16,
+          3.694,
+          496
+        ],
+        [
+          11.159,
+          3.696,
+          511
+        ],
+        [
+          11.158,
+          3.696,
+          526
+        ],
+        [
+          11.158,
+          3.696,
+          541
+        ],
+        [
+          11.158,
+          3.696,
+          556
+        ],
+        [
+          11.158,
+          3.696,
+          571
+        ],
+        [
+          11.158,
+          3.696,
+          586
+        ]
+      ],
+      "pos": [
+        11.132,
+        3.7
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 77,
+        "bottom": 184,
+        "onTop": false,
+        "onBottom": true
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-landscape-844x390",
+      "input": "joystick",
+      "dir": "up",
+      "corner": false,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": true,
+      "trace": [
+        [
+          0,
+          5.014,
+          757
+        ],
+        [
+          0,
+          5.016,
+          772
+        ],
+        [
+          0,
+          5.017,
+          787
+        ],
+        [
+          0,
+          5.017,
+          802
+        ],
+        [
+          0,
+          5.017,
+          817
+        ],
+        [
+          0,
+          5.017,
+          832
+        ],
+        [
+          0,
+          5.017,
+          847
+        ],
+        [
+          0,
+          5.017,
+          862
+        ],
+        [
+          0,
+          5.017,
+          877
+        ],
+        [
+          0,
+          5.017,
+          892
+        ]
+      ],
+      "pos": [
+        0,
+        5.014
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 84,
+        "bottom": 353,
+        "onTop": true,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-landscape-844x390",
+      "input": "joystick",
+      "dir": "down",
+      "corner": false,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": true,
+      "trace": [
+        [
+          0,
+          -4.914,
+          1068
+        ],
+        [
+          0,
+          -4.913,
+          1083
+        ],
+        [
+          0,
+          -4.912,
+          1098
+        ],
+        [
+          0,
+          -4.912,
+          1113
+        ],
+        [
+          0,
+          -4.912,
+          1128
+        ],
+        [
+          0,
+          -4.912,
+          1143
+        ],
+        [
+          0,
+          -4.912,
+          1158
+        ],
+        [
+          0,
+          -4.912,
+          1173
+        ],
+        [
+          0,
+          -4.912,
+          1188
+        ],
+        [
+          0,
+          -4.912,
+          1203
+        ]
+      ],
+      "pos": [
+        0,
+        -4.907
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 84,
+        "bottom": 353,
+        "onTop": false,
+        "onBottom": true
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-landscape-844x390",
+      "input": "joystick",
+      "dir": "upLeft",
+      "corner": true,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0.0005,
+      "along": 0,
+      "zoneHeld": true,
+      "trace": [
+        [
+          -10.542,
+          5.288,
+          1374
+        ],
+        [
+          -10.499,
+          5.292,
+          1389
+        ],
+        [
+          -10.484,
+          5.294,
+          1404
+        ],
+        [
+          -10.478,
+          5.295,
+          1419
+        ],
+        [
+          -10.476,
+          5.296,
+          1434
+        ],
+        [
+          -10.475,
+          5.296,
+          1449
+        ],
+        [
+          -10.475,
+          5.296,
+          1464
+        ],
+        [
+          -10.475,
+          5.296,
+          1479
+        ],
+        [
+          -10.475,
+          5.296,
+          1494
+        ],
+        [
+          -10.475,
+          5.296,
+          1509
+        ]
+      ],
+      "pos": [
+        -10.459,
+        5.294
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 74,
+        "bottom": 224,
+        "onTop": true,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-landscape-844x390",
+      "input": "joystick",
+      "dir": "upRight",
+      "corner": true,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0.0005,
+      "along": 0,
+      "zoneHeld": true,
+      "trace": [
+        [
+          10.52,
+          5.198,
+          1685
+        ],
+        [
+          10.47,
+          5.203,
+          1700
+        ],
+        [
+          10.453,
+          5.205,
+          1715
+        ],
+        [
+          10.446,
+          5.206,
+          1730
+        ],
+        [
+          10.444,
+          5.206,
+          1745
+        ],
+        [
+          10.443,
+          5.206,
+          1760
+        ],
+        [
+          10.443,
+          5.206,
+          1775
+        ],
+        [
+          10.442,
+          5.206,
+          1790
+        ],
+        [
+          10.442,
+          5.206,
+          1805
+        ],
+        [
+          10.442,
+          5.206,
+          1820
+        ]
+      ],
+      "pos": [
+        10.426,
+        5.204
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 77,
+        "bottom": 184,
+        "onTop": true,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-landscape-844x390",
+      "input": "joystick",
+      "dir": "downLeft",
+      "corner": true,
+      "pushed": true,
+      "samples": 11,
+      "drift": 0.0017,
+      "along": 0,
+      "zoneHeld": true,
+      "trace": [
+        [
+          -12,
+          2.139,
+          1997
+        ],
+        [
+          -11.924,
+          2.212,
+          2011
+        ],
+        [
+          -11.893,
+          2.246,
+          2028
+        ],
+        [
+          -11.885,
+          2.255,
+          2040
+        ],
+        [
+          -11.882,
+          2.26,
+          2053
+        ],
+        [
+          -11.88,
+          2.262,
+          2067
+        ],
+        [
+          -11.88,
+          2.263,
+          2081
+        ],
+        [
+          -11.88,
+          2.264,
+          2094
+        ],
+        [
+          -11.88,
+          2.264,
+          2106
+        ],
+        [
+          -11.88,
+          2.264,
+          2119
+        ],
+        [
+          -11.88,
+          2.264,
+          2137
+        ]
+      ],
+      "pos": [
+        -11.864,
+        2.269
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 74,
+        "bottom": 224,
+        "onTop": false,
+        "onBottom": true
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-landscape-844x390",
+      "input": "joystick",
+      "dir": "downRight",
+      "corner": true,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0.0015,
+      "along": 0,
+      "zoneHeld": true,
+      "trace": [
+        [
+          11.267,
+          3.593,
+          2313
+        ],
+        [
+          11.188,
+          3.656,
+          2329
+        ],
+        [
+          11.165,
+          3.678,
+          2343
+        ],
+        [
+          11.157,
+          3.687,
+          2356
+        ],
+        [
+          11.153,
+          3.691,
+          2369
+        ],
+        [
+          11.152,
+          3.693,
+          2383
+        ],
+        [
+          11.152,
+          3.694,
+          2395
+        ],
+        [
+          11.151,
+          3.694,
+          2409
+        ],
+        [
+          11.151,
+          3.695,
+          2427
+        ],
+        [
+          11.151,
+          3.695,
+          2441
+        ]
+      ],
+      "pos": [
+        11.132,
+        3.7
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 77,
+        "bottom": 184,
+        "onTop": false,
+        "onBottom": true
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-landscape-844x390",
+      "input": "drag",
+      "dir": "left",
+      "corner": false,
+      "pushed": true,
+      "samples": 4,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          -12,
+          0,
+          585
+        ],
+        [
+          -12,
+          0,
+          735
+        ],
+        [
+          -12,
+          0,
+          885
+        ],
+        [
+          -12,
+          0,
+          1035
+        ]
+      ],
+      "pos": [
+        -12,
+        0
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 74,
+        "bottom": 384,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-landscape-844x390",
+      "input": "drag",
+      "dir": "right",
+      "corner": false,
+      "pushed": true,
+      "samples": 4,
+      "drift": 0,
+      "along": 3.7,
+      "zoneHeld": true,
+      "trace": [
+        [
+          11.131,
+          3.7,
+          1656
+        ],
+        [
+          11.131,
+          3.7,
+          1806
+        ],
+        [
+          11.131,
+          3.7,
+          1956
+        ],
+        [
+          11.131,
+          3.7,
+          2106
+        ]
+      ],
+      "pos": [
+        11.131,
+        3.7
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 77,
+        "bottom": 184,
+        "onTop": false,
+        "onBottom": true
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-landscape-844x390",
+      "input": "drag",
+      "dir": "up",
+      "corner": false,
+      "pushed": true,
+      "samples": 4,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": true,
+      "trace": [
+        [
+          0,
+          5.014,
+          2572
+        ],
+        [
+          0,
+          5.014,
+          2717
+        ],
+        [
+          0,
+          5.014,
+          2867
+        ],
+        [
+          0,
+          5.014,
+          3017
+        ]
+      ],
+      "pos": [
+        0,
+        5.014
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 84,
+        "bottom": 353,
+        "onTop": true,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-landscape-844x390",
+      "input": "drag",
+      "dir": "down",
+      "corner": false,
+      "pushed": true,
+      "samples": 4,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": true,
+      "trace": [
+        [
+          0,
+          -4.907,
+          3371
+        ],
+        [
+          0,
+          -4.907,
+          3453
+        ],
+        [
+          0,
+          -4.907,
+          3538
+        ],
+        [
+          0,
+          -4.907,
+          3617
+        ]
+      ],
+      "pos": [
+        0,
+        -4.907
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 84,
+        "bottom": 353,
+        "onTop": false,
+        "onBottom": true
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-landscape-844x390",
+      "input": "drag",
+      "dir": "upLeft",
+      "corner": true,
+      "pushed": true,
+      "samples": 4,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": true,
+      "trace": [
+        [
+          -10.504,
+          5.295,
+          3872
+        ],
+        [
+          -10.458,
+          5.294,
+          3952
+        ],
+        [
+          -10.458,
+          5.294,
+          4032
+        ],
+        [
+          -10.458,
+          5.294,
+          4118
+        ]
+      ],
+      "pos": [
+        -10.458,
+        5.294
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 74,
+        "bottom": 384,
+        "onTop": true,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-landscape-844x390",
+      "input": "drag",
+      "dir": "upRight",
+      "corner": true,
+      "pushed": true,
+      "samples": 4,
+      "drift": 0.0001,
+      "along": 0,
+      "zoneHeld": true,
+      "trace": [
+        [
+          10.464,
+          5.204,
+          4381
+        ],
+        [
+          10.425,
+          5.204,
+          4465
+        ],
+        [
+          10.425,
+          5.204,
+          4555
+        ],
+        [
+          10.425,
+          5.204,
+          4634
+        ]
+      ],
+      "pos": [
+        10.425,
+        5.204
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 77,
+        "bottom": 184,
+        "onTop": true,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-landscape-844x390",
+      "input": "drag",
+      "dir": "downLeft",
+      "corner": true,
+      "pushed": true,
+      "samples": 4,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          -10.8,
+          -5,
+          4889
+        ],
+        [
+          -12,
+          -5,
+          4970
+        ],
+        [
+          -12,
+          -5,
+          5048
+        ],
+        [
+          -12,
+          -5,
+          5133
+        ]
+      ],
+      "pos": [
+        -12,
+        -5
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 74,
+        "bottom": 384,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-landscape-844x390",
+      "input": "drag",
+      "dir": "downRight",
+      "corner": true,
+      "pushed": true,
+      "samples": 4,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": true,
+      "trace": [
+        [
+          10.8,
+          3.634,
+          5437
+        ],
+        [
+          11.131,
+          3.699,
+          5554
+        ],
+        [
+          11.131,
+          3.7,
+          5665
+        ],
+        [
+          11.131,
+          3.7,
+          5769
+        ]
+      ],
+      "pos": [
+        11.131,
+        3.7
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 77,
+        "bottom": 184,
+        "onTop": false,
+        "onBottom": true
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-portrait-390x844",
+      "input": "keyboard",
+      "dir": "left",
+      "corner": false,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          -3.746,
+          0,
+          155
+        ],
+        [
+          -3.746,
+          0,
+          170
+        ],
+        [
+          -3.746,
+          0,
+          185
+        ],
+        [
+          -3.746,
+          0,
+          200
+        ],
+        [
+          -3.746,
+          0,
+          215
+        ],
+        [
+          -3.746,
+          0,
+          230
+        ],
+        [
+          -3.746,
+          0,
+          245
+        ],
+        [
+          -3.746,
+          0,
+          260
+        ],
+        [
+          -3.746,
+          0,
+          275
+        ],
+        [
+          -3.746,
+          0,
+          290
+        ]
+      ],
+      "pos": [
+        -3.734,
+        0
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 74,
+        "bottom": 646,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-portrait-390x844",
+      "input": "keyboard",
+      "dir": "right",
+      "corner": false,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          3.724,
+          0,
+          456
+        ],
+        [
+          3.724,
+          0,
+          471
+        ],
+        [
+          3.724,
+          0,
+          486
+        ],
+        [
+          3.724,
+          0,
+          501
+        ],
+        [
+          3.724,
+          0,
+          516
+        ],
+        [
+          3.724,
+          0,
+          531
+        ],
+        [
+          3.724,
+          0,
+          546
+        ],
+        [
+          3.724,
+          0,
+          561
+        ],
+        [
+          3.724,
+          0,
+          576
+        ],
+        [
+          3.724,
+          0,
+          591
+        ]
+      ],
+      "pos": [
+        3.711,
+        0
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 191,
+        "bottom": 638,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-portrait-390x844",
+      "input": "keyboard",
+      "dir": "up",
+      "corner": false,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          0,
+          6.5,
+          752
+        ],
+        [
+          0,
+          6.5,
+          767
+        ],
+        [
+          0,
+          6.5,
+          782
+        ],
+        [
+          0,
+          6.5,
+          797
+        ],
+        [
+          0,
+          6.5,
+          812
+        ],
+        [
+          0,
+          6.5,
+          827
+        ],
+        [
+          0,
+          6.5,
+          842
+        ],
+        [
+          0,
+          6.5,
+          857
+        ],
+        [
+          0,
+          6.5,
+          872
+        ],
+        [
+          0,
+          6.5,
+          887
+        ]
+      ],
+      "pos": [
+        0,
+        6.5
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 81,
+        "bottom": 646,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-portrait-390x844",
+      "input": "keyboard",
+      "dir": "down",
+      "corner": false,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          0,
+          -5,
+          1053
+        ],
+        [
+          0,
+          -5,
+          1068
+        ],
+        [
+          0,
+          -5,
+          1083
+        ],
+        [
+          0,
+          -5,
+          1098
+        ],
+        [
+          0,
+          -5,
+          1113
+        ],
+        [
+          0,
+          -5,
+          1128
+        ],
+        [
+          0,
+          -5,
+          1143
+        ],
+        [
+          0,
+          -5,
+          1158
+        ],
+        [
+          0,
+          -5,
+          1173
+        ],
+        [
+          0,
+          -5,
+          1188
+        ]
+      ],
+      "pos": [
+        0,
+        -5
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 81,
+        "bottom": 646,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-portrait-390x844",
+      "input": "keyboard",
+      "dir": "upLeft",
+      "corner": true,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          -2.445,
+          6.5,
+          1354
+        ],
+        [
+          -2.445,
+          6.5,
+          1369
+        ],
+        [
+          -2.446,
+          6.5,
+          1384
+        ],
+        [
+          -2.446,
+          6.5,
+          1399
+        ],
+        [
+          -2.446,
+          6.5,
+          1414
+        ],
+        [
+          -2.446,
+          6.5,
+          1429
+        ],
+        [
+          -2.446,
+          6.5,
+          1444
+        ],
+        [
+          -2.446,
+          6.5,
+          1459
+        ],
+        [
+          -2.446,
+          6.5,
+          1474
+        ],
+        [
+          -2.446,
+          6.5,
+          1489
+        ]
+      ],
+      "pos": [
+        -2.434,
+        6.5
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 81,
+        "bottom": 646,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-portrait-390x844",
+      "input": "keyboard",
+      "dir": "upRight",
+      "corner": true,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          2.427,
+          6.5,
+          1655
+        ],
+        [
+          2.427,
+          6.5,
+          1670
+        ],
+        [
+          2.428,
+          6.5,
+          1685
+        ],
+        [
+          2.428,
+          6.5,
+          1700
+        ],
+        [
+          2.428,
+          6.5,
+          1715
+        ],
+        [
+          2.428,
+          6.5,
+          1730
+        ],
+        [
+          2.428,
+          6.5,
+          1745
+        ],
+        [
+          2.428,
+          6.5,
+          1760
+        ],
+        [
+          2.428,
+          6.5,
+          1775
+        ],
+        [
+          2.428,
+          6.5,
+          1790
+        ]
+      ],
+      "pos": [
+        2.415,
+        6.5
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 191,
+        "bottom": 638,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-portrait-390x844",
+      "input": "keyboard",
+      "dir": "downLeft",
+      "corner": true,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          -4.685,
+          -5,
+          1951
+        ],
+        [
+          -4.685,
+          -5,
+          1966
+        ],
+        [
+          -4.685,
+          -5,
+          1981
+        ],
+        [
+          -4.685,
+          -5,
+          1996
+        ],
+        [
+          -4.685,
+          -5,
+          2011
+        ],
+        [
+          -4.685,
+          -5,
+          2026
+        ],
+        [
+          -4.685,
+          -5,
+          2041
+        ],
+        [
+          -4.685,
+          -5,
+          2061
+        ],
+        [
+          -4.685,
+          -5,
+          2076
+        ],
+        [
+          -4.685,
+          -5,
+          2091
+        ]
+      ],
+      "pos": [
+        -4.672,
+        -5
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 74,
+        "bottom": 678,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-portrait-390x844",
+      "input": "keyboard",
+      "dir": "downRight",
+      "corner": true,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          4.661,
+          -5,
+          2252
+        ],
+        [
+          4.661,
+          -5,
+          2267
+        ],
+        [
+          4.661,
+          -5,
+          2282
+        ],
+        [
+          4.661,
+          -5,
+          2297
+        ],
+        [
+          4.661,
+          -5,
+          2312
+        ],
+        [
+          4.661,
+          -5,
+          2327
+        ],
+        [
+          4.661,
+          -5,
+          2342
+        ],
+        [
+          4.661,
+          -5,
+          2357
+        ],
+        [
+          4.661,
+          -5,
+          2372
+        ],
+        [
+          4.661,
+          -5,
+          2387
+        ]
+      ],
+      "pos": [
+        4.647,
+        -5
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 191,
+        "bottom": 638,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-portrait-390x844",
+      "input": "joystick",
+      "dir": "left",
+      "corner": false,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          -3.745,
+          0,
+          155
+        ],
+        [
+          -3.745,
+          0,
+          170
+        ],
+        [
+          -3.746,
+          0,
+          190
+        ],
+        [
+          -3.746,
+          0,
+          210
+        ],
+        [
+          -3.746,
+          0,
+          225
+        ],
+        [
+          -3.746,
+          0,
+          240
+        ],
+        [
+          -3.746,
+          0,
+          255
+        ],
+        [
+          -3.746,
+          0,
+          270
+        ],
+        [
+          -3.746,
+          0,
+          285
+        ],
+        [
+          -3.746,
+          0,
+          300
+        ]
+      ],
+      "pos": [
+        -3.734,
+        0
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 74,
+        "bottom": 646,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-portrait-390x844",
+      "input": "joystick",
+      "dir": "right",
+      "corner": false,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          3.723,
+          0,
+          461
+        ],
+        [
+          3.723,
+          0,
+          476
+        ],
+        [
+          3.724,
+          0,
+          491
+        ],
+        [
+          3.724,
+          0,
+          506
+        ],
+        [
+          3.724,
+          0,
+          521
+        ],
+        [
+          3.724,
+          0,
+          536
+        ],
+        [
+          3.724,
+          0,
+          551
+        ],
+        [
+          3.724,
+          0,
+          566
+        ],
+        [
+          3.724,
+          0,
+          581
+        ],
+        [
+          3.724,
+          0,
+          596
+        ]
+      ],
+      "pos": [
+        3.711,
+        0
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 191,
+        "bottom": 638,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-portrait-390x844",
+      "input": "joystick",
+      "dir": "up",
+      "corner": false,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          0,
+          6.5,
+          772
+        ],
+        [
+          0,
+          6.5,
+          787
+        ],
+        [
+          0,
+          6.5,
+          802
+        ],
+        [
+          0,
+          6.5,
+          817
+        ],
+        [
+          0,
+          6.5,
+          832
+        ],
+        [
+          0,
+          6.5,
+          847
+        ],
+        [
+          0,
+          6.5,
+          862
+        ],
+        [
+          0,
+          6.5,
+          877
+        ],
+        [
+          0,
+          6.5,
+          892
+        ],
+        [
+          0,
+          6.5,
+          907
+        ]
+      ],
+      "pos": [
+        0,
+        6.5
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 81,
+        "bottom": 646,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-portrait-390x844",
+      "input": "joystick",
+      "dir": "down",
+      "corner": false,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          0,
+          -5,
+          1083
+        ],
+        [
+          0,
+          -5,
+          1098
+        ],
+        [
+          0,
+          -5,
+          1113
+        ],
+        [
+          0,
+          -5,
+          1128
+        ],
+        [
+          0,
+          -5,
+          1148
+        ],
+        [
+          0,
+          -5,
+          1163
+        ],
+        [
+          0,
+          -5,
+          1178
+        ],
+        [
+          0,
+          -5,
+          1193
+        ],
+        [
+          0,
+          -5,
+          1208
+        ],
+        [
+          0,
+          -5,
+          1223
+        ]
+      ],
+      "pos": [
+        0,
+        -5
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 81,
+        "bottom": 646,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-portrait-390x844",
+      "input": "joystick",
+      "dir": "upLeft",
+      "corner": true,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          -2.442,
+          6.5,
+          1389
+        ],
+        [
+          -2.442,
+          6.5,
+          1404
+        ],
+        [
+          -2.442,
+          6.5,
+          1419
+        ],
+        [
+          -2.442,
+          6.5,
+          1434
+        ],
+        [
+          -2.442,
+          6.5,
+          1449
+        ],
+        [
+          -2.442,
+          6.5,
+          1464
+        ],
+        [
+          -2.442,
+          6.5,
+          1479
+        ],
+        [
+          -2.442,
+          6.5,
+          1494
+        ],
+        [
+          -2.442,
+          6.5,
+          1509
+        ],
+        [
+          -2.442,
+          6.5,
+          1524
+        ]
+      ],
+      "pos": [
+        -2.434,
+        6.5
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 81,
+        "bottom": 646,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-portrait-390x844",
+      "input": "joystick",
+      "dir": "upRight",
+      "corner": true,
+      "pushed": true,
+      "samples": 10,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          2.423,
+          6.5,
+          1695
+        ],
+        [
+          2.423,
+          6.5,
+          1710
+        ],
+        [
+          2.424,
+          6.5,
+          1725
+        ],
+        [
+          2.424,
+          6.5,
+          1740
+        ],
+        [
+          2.424,
+          6.5,
+          1755
+        ],
+        [
+          2.424,
+          6.5,
+          1770
+        ],
+        [
+          2.424,
+          6.5,
+          1785
+        ],
+        [
+          2.424,
+          6.5,
+          1800
+        ],
+        [
+          2.424,
+          6.5,
+          1815
+        ],
+        [
+          2.424,
+          6.5,
+          1830
+        ]
+      ],
+      "pos": [
+        2.415,
+        6.5
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 191,
+        "bottom": 638,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-portrait-390x844",
+      "input": "joystick",
+      "dir": "downLeft",
+      "corner": true,
+      "pushed": true,
+      "samples": 12,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          -4.684,
+          -5,
+          1999
+        ],
+        [
+          -4.682,
+          -5,
+          2013
+        ],
+        [
+          -4.681,
+          -5,
+          2027
+        ],
+        [
+          -4.681,
+          -5,
+          2040
+        ],
+        [
+          -4.681,
+          -5,
+          2053
+        ],
+        [
+          -4.681,
+          -5,
+          2066
+        ],
+        [
+          -4.681,
+          -5,
+          2079
+        ],
+        [
+          -4.681,
+          -5,
+          2093
+        ],
+        [
+          -4.681,
+          -5,
+          2106
+        ],
+        [
+          -4.681,
+          -5,
+          2122
+        ],
+        [
+          -4.681,
+          -5,
+          2134
+        ],
+        [
+          -4.681,
+          -5,
+          2147
+        ]
+      ],
+      "pos": [
+        -4.672,
+        -5
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 74,
+        "bottom": 678,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-portrait-390x844",
+      "input": "joystick",
+      "dir": "downRight",
+      "corner": true,
+      "pushed": true,
+      "samples": 11,
+      "drift": 0.0001,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          4.659,
+          -5,
+          2320
+        ],
+        [
+          4.658,
+          -5,
+          2332
+        ],
+        [
+          4.657,
+          -5,
+          2345
+        ],
+        [
+          4.657,
+          -5,
+          2362
+        ],
+        [
+          4.656,
+          -5,
+          2376
+        ],
+        [
+          4.656,
+          -5,
+          2390
+        ],
+        [
+          4.656,
+          -5,
+          2403
+        ],
+        [
+          4.656,
+          -5,
+          2417
+        ],
+        [
+          4.656,
+          -5,
+          2430
+        ],
+        [
+          4.656,
+          -5,
+          2448
+        ],
+        [
+          4.656,
+          -5,
+          2460
+        ]
+      ],
+      "pos": [
+        4.647,
+        -5
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 191,
+        "bottom": 638,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-portrait-390x844",
+      "input": "drag",
+      "dir": "left",
+      "corner": false,
+      "pushed": true,
+      "samples": 4,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          -3.733,
+          0,
+          345
+        ],
+        [
+          -3.733,
+          0,
+          455
+        ],
+        [
+          -3.733,
+          0,
+          565
+        ],
+        [
+          -3.733,
+          0,
+          675
+        ]
+      ],
+      "pos": [
+        -3.733,
+        0
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 74,
+        "bottom": 646,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-portrait-390x844",
+      "input": "drag",
+      "dir": "right",
+      "corner": false,
+      "pushed": true,
+      "samples": 4,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          3.71,
+          0,
+          1016
+        ],
+        [
+          3.71,
+          0,
+          1126
+        ],
+        [
+          3.71,
+          0,
+          1236
+        ],
+        [
+          3.71,
+          0,
+          1341
+        ]
+      ],
+      "pos": [
+        3.71,
+        0
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 191,
+        "bottom": 638,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-portrait-390x844",
+      "input": "drag",
+      "dir": "up",
+      "corner": false,
+      "pushed": true,
+      "samples": 4,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          0,
+          6.5,
+          1687
+        ],
+        [
+          0,
+          6.5,
+          1792
+        ],
+        [
+          0,
+          6.5,
+          1902
+        ],
+        [
+          0,
+          6.5,
+          2012
+        ]
+      ],
+      "pos": [
+        0,
+        6.5
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 81,
+        "bottom": 646,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-portrait-390x844",
+      "input": "drag",
+      "dir": "down",
+      "corner": false,
+      "pushed": true,
+      "samples": 4,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          0,
+          -5,
+          2358
+        ],
+        [
+          0,
+          -5,
+          2468
+        ],
+        [
+          0,
+          -5,
+          2578
+        ],
+        [
+          0,
+          -5,
+          2688
+        ]
+      ],
+      "pos": [
+        0,
+        -5
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 81,
+        "bottom": 646,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-portrait-390x844",
+      "input": "drag",
+      "dir": "upLeft",
+      "corner": true,
+      "pushed": true,
+      "samples": 4,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          -2.434,
+          6.5,
+          2924
+        ],
+        [
+          -2.433,
+          6.5,
+          3034
+        ],
+        [
+          -2.433,
+          6.5,
+          3139
+        ],
+        [
+          -2.433,
+          6.5,
+          3249
+        ]
+      ],
+      "pos": [
+        -2.433,
+        6.5
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 81,
+        "bottom": 646,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-portrait-390x844",
+      "input": "drag",
+      "dir": "upRight",
+      "corner": true,
+      "pushed": true,
+      "samples": 4,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          2.415,
+          6.5,
+          3485
+        ],
+        [
+          2.414,
+          6.5,
+          3595
+        ],
+        [
+          2.414,
+          6.5,
+          3705
+        ],
+        [
+          2.414,
+          6.5,
+          3815
+        ]
+      ],
+      "pos": [
+        2.414,
+        6.5
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 191,
+        "bottom": 638,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-portrait-390x844",
+      "input": "drag",
+      "dir": "downLeft",
+      "corner": true,
+      "pushed": true,
+      "samples": 4,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          -4.671,
+          -5,
+          4161
+        ],
+        [
+          -4.671,
+          -5,
+          4271
+        ],
+        [
+          -4.671,
+          -5,
+          4381
+        ],
+        [
+          -4.671,
+          -5,
+          4491
+        ]
+      ],
+      "pos": [
+        -4.671,
+        -5
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 74,
+        "bottom": 838,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    },
+    {
+      "vp": "phone-portrait-390x844",
+      "input": "drag",
+      "dir": "downRight",
+      "corner": true,
+      "pushed": true,
+      "samples": 4,
+      "drift": 0,
+      "along": 0,
+      "zoneHeld": false,
+      "trace": [
+        [
+          4.646,
+          -5,
+          4837
+        ],
+        [
+          4.646,
+          -5,
+          4947
+        ],
+        [
+          4.646,
+          -5,
+          5057
+        ],
+        [
+          4.646,
+          -5,
+          5167
+        ]
+      ],
+      "pos": [
+        4.646,
+        -5
+      ],
+      "onScreen": true,
+      "hits": [],
+      "zone": {
+        "top": 191,
+        "bottom": 638,
+        "onTop": false,
+        "onBottom": false
+      },
+      "collision": {
+        "removed": true,
+        "damage": 17
+      },
+      "okDrift": true,
+      "okView": true,
+      "okHit": true
+    }
+  ],
+  "errors": []
+}

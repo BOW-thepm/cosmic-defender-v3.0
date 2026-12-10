@@ -1,6 +1,6 @@
 {
   "mode": "build",
-  "date": "2026-12-10T18:39:40.570Z",
+  "date": "2026-12-10T20:38:16.211Z",
   "results": [
     {
       "id": "T01",
@@ -84,7 +84,7 @@
       "id": "T13a",
       "name": "Pause freezes simulation, resume continues",
       "status": "PASS",
-      "detail": "{\"panel\":true,\"p0\":-48.78459338411085,\"p1\":-48.78459338411085,\"p2\":-45.205017033801774}"
+      "detail": "{\"panel\":true,\"p0\":-48.73099754489412,\"p1\":-48.73099754489412,\"p2\":-45.256294241405676}"
     },
     {
       "id": "T13b",
@@ -108,7 +108,7 @@
       "id": "T15",
       "name": "Input: keyboard, mouse hold, touch tap, gamepad",
       "status": "PASS",
-      "detail": "kbd dx=9.57 mouseShots=5 touchShots=1 pad={\"gx0\":0,\"gx1\":9.55200318824247,\"ga0\":10,\"ga1\":5}"
+      "detail": "kbd dx=9.45 mouseShots=6 touchShots=1 pad={\"gx0\":0,\"gx1\":9.554157943551212,\"ga0\":10,\"ga1\":5}"
     },
     {
       "id": "T18",
@@ -126,19 +126,19 @@
       "id": "T17",
       "name": "Memory: no geometry growth during 20 s of fire",
       "status": "PASS",
-      "detail": "{\"m5\":{\"pools\":137,\"geo\":36,\"tex\":0,\"programs\":5,\"live\":30,\"heapMB\":9.5},\"m20\":{\"pools\":149,\"geo\":37,\"tex\":0,\"programs\":5,\"live\":74,\"heapMB\":9.5},\"geoGrowth\":1,\"fpsSwiftShader\":34}"
+      "detail": "{\"m5\":{\"pools\":142,\"geo\":49,\"tex\":0,\"programs\":4,\"live\":27,\"heapMB\":9.5},\"m20\":{\"pools\":155,\"geo\":50,\"tex\":0,\"programs\":4,\"live\":74,\"heapMB\":9.5},\"geoGrowth\":1,\"fpsSwiftShader\":26}"
     },
     {
       "id": "T19",
       "name": "HUD does not rebuild DOM nodes every frame",
       "status": "PASS",
-      "detail": "{\"added\":1,\"removed\":1,\"frames\":70}"
+      "detail": "{\"added\":1,\"removed\":1,\"frames\":52}"
     },
     {
       "id": "T21",
       "name": "No unwinnable waves: idle player, waves 1 and 4 clear; boss keeps its distance",
       "status": "PASS",
-      "detail": "{\"wave1\":{\"cleared\":true,\"gameSeconds\":31.583},\"wave4\":{\"cleared\":true,\"gameSeconds\":49.317},\"boss\":{\"minDistance\":23,\"maxZ\":-18}}"
+      "detail": "{\"wave1\":{\"cleared\":true,\"gameSeconds\":31.033},\"wave4\":{\"cleared\":true,\"gameSeconds\":47.483},\"boss\":{\"minDistance\":23,\"maxZ\":-18}}"
     },
     {
       "id": "T22a",
@@ -192,25 +192,25 @@
       "id": "T23b",
       "name": "Touch: joystick moves the ship; ship stays fully on screen at the edge",
       "status": "PASS",
-      "detail": "[{\"vp\":\"844x390\",\"ok\":true,\"s1\":{\"x\":0,\"y\":0,\"steer\":[0,0],\"energy\":100,\"special\":1,\"shots\":0,\"onScreen\":true},\"s2\":{\"x\":10.47,\"y\":5.17,\"steer\":[0,0],\"energy\":100,\"special\":2,\"shots\":0,\"onScreen\":true},\"edge\":{\"x\":10.44,\"y\":5.2,\"steer\":[0,0],\"energy\":100,\"special\":3,\"shots\":0,\"onScreen\":true}},{\"vp\":\"390x844\",\"ok\":true,\"s1\":{\"x\":0,\"y\":0,\"steer\":[0,0],\"energy\":100,\"special\":1,\"shots\":0,\"onScreen\":true},\"s2\":{\"x\":2.67,\"y\":5.32,\"steer\":[0,0],\"energy\":100,\"special\":2,\"shots\":0,\"onScreen\":true},\"edge\":{\"x\":2.42,\"y\":6.5,\"steer\":[0,0],\"energy\":100,\"special\":3,\"shots\":0,\"onScreen\":true}}]"
+      "detail": "[{\"vp\":\"844x390\",\"ok\":true,\"s1\":{\"x\":0,\"y\":0,\"steer\":[0,0],\"energy\":100,\"special\":1,\"shots\":0,\"onScreen\":true},\"s2\":{\"x\":10.48,\"y\":5.18,\"steer\":[0,0],\"energy\":100,\"special\":2,\"shots\":0,\"onScreen\":true},\"edge\":{\"x\":10.45,\"y\":5.21,\"steer\":[0,0],\"energy\":100,\"special\":3,\"shots\":0,\"onScreen\":true}},{\"vp\":\"390x844\",\"ok\":true,\"s1\":{\"x\":0,\"y\":0,\"steer\":[0,0],\"energy\":100,\"special\":1,\"shots\":0,\"onScreen\":true},\"s2\":{\"x\":2.56,\"y\":5.86,\"steer\":[0,0],\"energy\":100,\"special\":2,\"shots\":0,\"onScreen\":true},\"edge\":{\"x\":2.43,\"y\":6.5,\"steer\":[0,0],\"energy\":100,\"special\":3,\"shots\":0,\"onScreen\":true}}]"
     },
     {
       "id": "T23c",
       "name": "Touch: FIRE held with a second finger fires while steering",
       "status": "PASS",
-      "detail": "[{\"vp\":\"844x390\",\"ok\":true,\"shotsFired\":9,\"fireHeldWhileSteering\":true,\"shots0\":0},{\"vp\":\"390x844\",\"ok\":true,\"shotsFired\":8,\"fireHeldWhileSteering\":true,\"shots0\":0}]"
+      "detail": "[{\"vp\":\"844x390\",\"ok\":true,\"shotsFired\":8,\"fireHeldWhileSteering\":true,\"shots0\":0},{\"vp\":\"390x844\",\"ok\":true,\"shotsFired\":8,\"fireHeldWhileSteering\":true,\"shots0\":0}]"
     },
     {
       "id": "T23d",
       "name": "Touch: EMP damages nearby enemies; BOLT fires a heavy bolt for 30 energy",
       "status": "PASS",
-      "detail": "[{\"vp\":\"844x390\",\"ok\":true,\"hp0\":70,\"emp\":{\"hp\":49,\"special\":0},\"bolt\":{\"spent\":29,\"heavy\":1},\"pre\":{\"paused\":false,\"energy\":100,\"lastBolt\":null,\"t\":9.583333333333334,\"live\":true}},{\"vp\":\"390x844\",\"ok\":true,\"hp0\":70,\"emp\":{\"hp\":49,\"special\":0},\"bolt\":{\"spent\":29,\"heavy\":1},\"pre\":{\"paused\":false,\"energy\":100,\"lastBolt\":null,\"t\":8.916666666666666,\"live\":true}}]"
+      "detail": "[{\"vp\":\"844x390\",\"ok\":true,\"hp0\":70,\"emp\":{\"hp\":49,\"special\":0},\"bolt\":{\"spent\":30,\"heavy\":1,\"regenSeconds\":0.133},\"pre\":{\"paused\":false,\"energy\":100,\"lastBolt\":null,\"t\":9.316666666666666,\"live\":true}},{\"vp\":\"390x844\",\"ok\":true,\"hp0\":70,\"emp\":{\"hp\":49,\"special\":0},\"bolt\":{\"spent\":30,\"heavy\":1,\"regenSeconds\":0.083},\"pre\":{\"paused\":false,\"energy\":100,\"lastBolt\":null,\"t\":9.383333333333333,\"live\":true}}]"
     },
     {
       "id": "T23e",
       "name": "Touch: drag-to-steer mode works; settings saved in cd_v3 with progress intact",
       "status": "PASS",
-      "detail": "[{\"vp\":\"844x390\",\"ok\":true,\"stickHidden\":true,\"d0\":10.43,\"d1\":7.28,\"saved\":{\"settings\":{\"touchUI\":\"auto\",\"controls\":\"drag\",\"sens\":1},\"totalKills\":77,\"hiScore\":4321}},{\"vp\":\"390x844\",\"ok\":true,\"stickHidden\":true,\"d0\":2.41,\"d1\":0.96,\"saved\":{\"settings\":{\"touchUI\":\"auto\",\"controls\":\"drag\",\"sens\":1},\"totalKills\":77,\"hiScore\":4321}}]"
+      "detail": "[{\"vp\":\"844x390\",\"ok\":true,\"stickHidden\":true,\"d0\":10.42,\"d1\":7.27,\"saved\":{\"settings\":{\"touchUI\":\"auto\",\"controls\":\"drag\",\"sens\":1},\"totalKills\":77,\"hiScore\":4321}},{\"vp\":\"390x844\",\"ok\":true,\"stickHidden\":true,\"d0\":2.41,\"d1\":0.96,\"saved\":{\"settings\":{\"touchUI\":\"auto\",\"controls\":\"drag\",\"sens\":1},\"totalKills\":77,\"hiScore\":4321}}]"
     },
     {
       "id": "T24a",
@@ -234,25 +234,25 @@
       "id": "T24d",
       "name": "Menu: daily challenge starts, completes and locks for the day",
       "status": "PASS",
-      "detail": "[{\"vp\":\"1366x768\",\"ok\":true,\"d1\":{\"running\":true,\"daily\":true,\"sel\":0},\"d2\":{\"screens\":\"splash\",\"stat\":\"COMPLETED\",\"btn\":\"✓ COMPLETED\",\"res\":\"Today: 0 · wave 1 · Resets in 5h 29m\",\"ship\":\"PHANTOM-X\"},\"d3\":{\"running\":false,\"toast\":\"DAILY ALREADY COMPLETED TODAY\"}},{\"vp\":\"844x390\",\"ok\":true,\"d1\":{\"running\":true,\"daily\":true,\"sel\":0},\"d2\":{\"screens\":\"splash\",\"stat\":\"COMPLETED\",\"btn\":\"✓ COMPLETED\",\"res\":\"Today: 0 · wave 1 · Resets in 5h 28m\",\"ship\":\"PHANTOM-X\"},\"d3\":{\"running\":false,\"toast\":\"DAILY ALREADY COMPLETED TODAY\"}},{\"vp\":\"390x844\",\"ok\":true,\"d1\":{\"running\":true,\"daily\":true,\"sel\":0},\"d2\":{\"screens\":\"splash\",\"stat\":\"COMPLETED\",\"btn\":\"✓ COMPLETED\",\"res\":\"Today: 0 · wave 1 · Resets in 5h 28m\",\"ship\":\"PHANTOM-X\"},\"d3\":{\"running\":false,\"toast\":\"DAILY ALREADY COMPLETED TODAY\"}}]"
+      "detail": "[{\"vp\":\"1366x768\",\"ok\":true,\"d1\":{\"running\":true,\"daily\":true,\"sel\":0},\"d2\":{\"screens\":\"splash\",\"stat\":\"COMPLETED\",\"btn\":\"✓ COMPLETED\",\"res\":\"Today: 0 · wave 1 · Resets in 3h 39m\",\"ship\":\"PHANTOM-X\"},\"d3\":{\"running\":false,\"toast\":\"DAILY ALREADY COMPLETED TODAY\"}},{\"vp\":\"844x390\",\"ok\":true,\"d1\":{\"running\":true,\"daily\":true,\"sel\":0},\"d2\":{\"screens\":\"splash\",\"stat\":\"COMPLETED\",\"btn\":\"✓ COMPLETED\",\"res\":\"Today: 0 · wave 1 · Resets in 3h 39m\",\"ship\":\"PHANTOM-X\"},\"d3\":{\"running\":false,\"toast\":\"DAILY ALREADY COMPLETED TODAY\"}},{\"vp\":\"390x844\",\"ok\":true,\"d1\":{\"running\":true,\"daily\":true,\"sel\":0},\"d2\":{\"screens\":\"splash\",\"stat\":\"COMPLETED\",\"btn\":\"✓ COMPLETED\",\"res\":\"Today: 0 · wave 1 · Resets in 3h 38m\",\"ship\":\"PHANTOM-X\"},\"d3\":{\"running\":false,\"toast\":\"DAILY ALREADY COMPLETED TODAY\"}}]"
     },
     {
       "id": "T24e",
       "name": "Menu: 3D showcase draws, shares its renderer with the Hangar, idles off-menu",
       "status": "PASS",
-      "detail": "[{\"vp\":\"1366x768\",\"ok\":true,\"inMenu\":true,\"bytes\":280469,\"inHangar\":true,\"back\":true,\"idle\":0},{\"vp\":\"844x390\",\"ok\":true,\"inMenu\":true,\"bytes\":83168,\"inHangar\":true,\"back\":true,\"idle\":0},{\"vp\":\"390x844\",\"ok\":true,\"inMenu\":true,\"bytes\":83181,\"inHangar\":true,\"back\":true,\"idle\":0}]"
+      "detail": "[{\"vp\":\"1366x768\",\"ok\":true,\"inMenu\":true,\"bytes\":280098,\"inHangar\":true,\"back\":true,\"idle\":0},{\"vp\":\"844x390\",\"ok\":true,\"inMenu\":true,\"bytes\":82898,\"inHangar\":true,\"back\":true,\"idle\":0},{\"vp\":\"390x844\",\"ok\":true,\"inMenu\":true,\"bytes\":82553,\"inHangar\":true,\"back\":true,\"idle\":0}]"
     },
     {
       "id": "T25a",
       "name": "Restore F1: Mid-wave combat",
       "status": "PASS",
-      "detail": "wave 3, 7 enemies, 7+9 bullets, 2 PU; hashes A=B 10/10, A=C 10/10, phone clamp 8.0→3.8 (11 s)"
+      "detail": "wave 3, 7 enemies, 7+9 bullets, 2 PU; hashes A=B 10/10, A=C 10/10, phone clamp 8.0→3.8 (12 s)"
     },
     {
       "id": "T25b",
       "name": "Restore F2: Boss warning pending",
       "status": "PASS",
-      "detail": "wave 5, 0 enemies, 0+0 bullets, 1 PU; hashes A=B 10/10, A=C diff from #0 (clamp moves 82) (8 s)"
+      "detail": "wave 5, 0 enemies, 0+0 bullets, 1 PU; hashes A=B 10/10, A=C diff from #0 (clamp moves 82) (9 s)"
     },
     {
       "id": "T25c",
@@ -270,13 +270,13 @@
       "id": "T25e",
       "name": "Restore F5: Paused, guide open from pause",
       "status": "PASS",
-      "detail": "wave 2, 8 enemies, 17+7 bullets, 4 PU; hashes A=B 10/10, A=C diff from #1 (clamp moves 36) (9 s)"
+      "detail": "wave 2, 8 enemies, 17+7 bullets, 4 PU; hashes A=B 10/10, A=C diff from #1 (clamp moves 36) (7 s)"
     },
     {
       "id": "T25f",
       "name": "Restore F6: Daily run in combat",
       "status": "PASS",
-      "detail": "wave 1, 7 enemies, 11+9 bullets, 1 PU; hashes A=B 10/10, A=C diff from #0 (clamp moves 105) (8 s)"
+      "detail": "wave 1, 7 enemies, 11+9 bullets, 1 PU; hashes A=B 10/10, A=C diff from #0 (clamp moves 105) (9 s)"
     },
     {
       "id": "T25g",
@@ -288,7 +288,7 @@
       "id": "T26a",
       "name": "Offline: starts and plays offline after one online visit",
       "status": "PASS",
-      "detail": "{\"version\":\"4c2c94206dfb\",\"controlledBy\":\"4c2c94206dfb\",\"bootOffline\":true,\"playOffline\":true}"
+      "detail": "{\"version\":\"bbfab5bf2b38\",\"controlledBy\":\"bbfab5bf2b38\",\"bootOffline\":true,\"playOffline\":true}"
     },
     {
       "id": "T26b",
@@ -300,13 +300,13 @@
       "id": "T26c",
       "name": "Offline: update waits during a mission, applies at the next start",
       "status": "PASS",
-      "detail": "{\"during\":{\"marker\":\"mission-page\",\"running\":true,\"tick\":15,\"waiting\":true},\"ctlDuring\":\"4c2c94206dfb\",\"ctlNewStart\":\"4c2c94206dfbb\",\"missionPageAfter\":{\"marker\":\"mission-page\",\"running\":true,\"tick\":95},\"cachesAfter\":[\"cd-shell-4c2c94206dfbb\"]}"
+      "detail": "{\"during\":{\"marker\":\"mission-page\",\"running\":true,\"tick\":15,\"waiting\":true},\"ctlDuring\":\"bbfab5bf2b38\",\"ctlNewStart\":\"bbfab5bf2b38b\",\"missionPageAfter\":{\"marker\":\"mission-page\",\"running\":true,\"tick\":110},\"cachesAfter\":[\"cd-shell-bbfab5bf2b38b\"]}"
     },
     {
       "id": "T26d",
       "name": "Offline: a failed update leaves the working version in charge",
       "status": "PASS",
-      "detail": "{\"reg\":{\"waiting\":false,\"installing\":false},\"controller\":\"4c2c94206dfbb\",\"caches\":[\"cd-shell-4c2c94206dfbb\"],\"offlineStillWorks\":true}"
+      "detail": "{\"reg\":{\"waiting\":false,\"installing\":false},\"controller\":\"bbfab5bf2b38b\",\"caches\":[\"cd-shell-bbfab5bf2b38b\"],\"offlineStillWorks\":true}"
     },
     {
       "id": "T26e",
@@ -319,6 +319,30 @@
       "name": "Offline: no page errors",
       "status": "PASS",
       "detail": "0 errors"
+    },
+    {
+      "id": "T28a",
+      "name": "Edges: ship keeps its position along the edge while held (keyboard, joystick, drag; 3 viewports)",
+      "status": "PASS",
+      "detail": "28/28 ok"
+    },
+    {
+      "id": "T28b",
+      "name": "Corners: ship comes to rest in each corner",
+      "status": "PASS",
+      "detail": "28/28 ok"
+    },
+    {
+      "id": "T28c",
+      "name": "Edges and corners: whole ship on screen, clear of HUD and touch controls",
+      "status": "PASS",
+      "detail": "56/56 ok"
+    },
+    {
+      "id": "T28d",
+      "name": "Edges and corners: enemy contact still damages the ship",
+      "status": "PASS",
+      "detail": "56/56 ok"
     },
     {
       "id": "T27",

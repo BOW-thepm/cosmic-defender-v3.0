@@ -1,6 +1,6 @@
 {
   "mode": "legacy",
-  "date": "2026-12-10T18:25:36.672Z",
+  "date": "2026-12-10T20:47:25.721Z",
   "results": [
     {
       "id": "T01",
@@ -78,13 +78,13 @@
       "id": "T12",
       "name": "FIRST BLOOD awarded and persisted",
       "status": "PASS",
-      "detail": "{\"achs\":[\"wave5\",\"flawless\",\"combo5\",\"combo8\",\"firstblood\"],\"kills\":1,\"running\":true,\"paused\":false,\"lvlUp\":false,\"guide\":false,\"over\":false}"
+      "detail": "{\"achs\":[\"wave5\",\"flawless\",\"firstblood\"],\"kills\":1,\"running\":true,\"paused\":false,\"lvlUp\":false,\"guide\":false,\"over\":false}"
     },
     {
       "id": "T13a",
       "name": "Pause freezes simulation, resume continues",
       "status": "PASS",
-      "detail": "{\"panel\":true,\"p0\":-48.87151800118596,\"p1\":-48.87151800118596,\"p2\":-45.38775452873303}"
+      "detail": "{\"panel\":true,\"p0\":-48.832703858933975,\"p1\":-48.832703858933975,\"p2\":-45.39623172688792}"
     },
     {
       "id": "T13b",
@@ -108,7 +108,7 @@
       "id": "T15",
       "name": "Input: keyboard, mouse hold, touch tap, gamepad",
       "status": "PASS",
-      "detail": "kbd dx=9.37 mouseShots=4 touchShots=1 pad=n/a (legacy has no gamepad support)"
+      "detail": "kbd dx=9.78 mouseShots=4 touchShots=1 pad=n/a (legacy has no gamepad support)"
     },
     {
       "id": "T18",
@@ -126,13 +126,13 @@
       "id": "T17",
       "name": "Memory: no geometry growth during 20 s of fire",
       "status": "DEVIATION",
-      "detail": "{\"m5\":{\"geo\":1715,\"tex\":0,\"programs\":25,\"live\":30,\"heapMB\":11.3},\"m20\":{\"geo\":2466,\"tex\":0,\"programs\":39,\"live\":33,\"heapMB\":11.3},\"geoGrowth\":751,\"fpsSwiftShader\":37.7}"
+      "detail": "{\"m5\":{\"geo\":1698,\"tex\":0,\"programs\":26,\"live\":11,\"heapMB\":12.1},\"m20\":{\"geo\":2357,\"tex\":0,\"programs\":46,\"live\":37,\"heapMB\":12.1},\"geoGrowth\":659,\"fpsSwiftShader\":36.7}"
     },
     {
       "id": "T19",
       "name": "HUD does not rebuild DOM nodes every frame",
       "status": "DEVIATION",
-      "detail": "{\"added\":455,\"removed\":454,\"frames\":79}"
+      "detail": "{\"added\":399,\"removed\":398,\"frames\":69}"
     },
     {
       "id": "T21",
@@ -207,6 +207,12 @@
       "detail": "Phase 2.0 feature; the original game loads three.js from a CDN and has no offline cache"
     },
     {
+      "id": "T28",
+      "name": "Ship at edges and corners: no drift, on screen, clear of HUD, collisions work",
+      "status": "DEVIATION",
+      "detail": "Fixed after Phase 2.0; the original game lets the ship sink along a side edge"
+    },
+    {
       "id": "T27",
       "name": "Standalone: suite runs with relay, STUN, TURN and all outside hosts blocked",
       "status": "PASS",
@@ -228,7 +234,7 @@
       "id": "T20c",
       "name": "Responsive: HUD has no overlaps, readable text and contrast",
       "status": "DEVIATION",
-      "detail": "133 defects: desktop-1920x1080: hud.lowContrastText; desktop-1920x1080: hud.overlap:ammo×controlHint; desktop-1920x1080: hud.overlap:hudC×toast; desktop-1920x1080: hud.overlap:hudR×hudBtns; desktop-1920x1080: hud.overlap:hudR×killFeed; desktop-1920x1080: hud.overlap:hudR×medalPop; …"
+      "detail": "131 defects: desktop-1920x1080: hud.lowContrastText; desktop-1920x1080: hud.overlap:ammo×controlHint; desktop-1920x1080: hud.overlap:hudC×toast; desktop-1920x1080: hud.overlap:hudR×hudBtns; desktop-1920x1080: hud.overlap:hudR×killFeed; desktop-1920x1080: hud.overlap:hudR×medalPop; …"
     },
     {
       "id": "T20d",
@@ -240,7 +246,7 @@
       "id": "T20e",
       "name": "Responsive: ship stays on screen and clear of HUD/controls at every corner",
       "status": "DEVIATION",
-      "detail": "66 defects: desktop-1920x1080: ship.leavesViewAtCorner:topRight; desktop-1920x1080: ship.underHudAtCorner:topRight×hudR; desktop-1440x900: ship.leavesViewAtCorner:bottomRight; desktop-1440x900: ship.leavesViewAtCorner:topRight; desktop-1440x900: ship.underHudAtCorner:topLeft×hudL; desktop-1366x768: ship.leavesViewAtCorner:topRight; …"
+      "detail": "57 defects: desktop-1920x1080: ship.leavesViewAtCorner:topRight; desktop-1920x1080: ship.underHudAtCorner:topRight×hudR; desktop-1440x900: ship.leavesViewAtCorner:bottomRight; desktop-1440x900: ship.leavesViewAtCorner:topRight; desktop-1366x768: ship.leavesViewAtCorner:topLeft; desktop-1366x768: ship.leavesViewAtCorner:topRight; …"
     },
     {
       "id": "T20f",

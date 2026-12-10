@@ -69,7 +69,12 @@ export async function runTouchControls({ browser, url, threeJs, log = () => {} }
     const e0 = await p.evaluate(() => window.__CD__.G.energy);
     const pre = await p.evaluate(() => { const G = window.__CD__.G; return { paused: G.paused, energy: G.energy, lastBolt: G.lastBolt, t: window.__CD__.clock.time, live: G.running && !G.over }; });
     await p.tap('#tc-sec'); await p.waitForTimeout(120);
-    const bolt = await p.evaluate(e0 => ({ spent: Math.round(e0 - window.__CD__.G.energy), heavy: window.__CD__.G.bullets.filter(b => b.heavy).length }), e0);
+    // Energy regenerates at 10/s of game time; take back what came in since the bolt fired, so a
+    // slow frame between the tap and this reading cannot make the cost look smaller.
+    const bolt = await p.evaluate(e0 => {
+      const Q = window.__CD__, G = Q.G, since = G.lastBolt > 0 ? Q.clock.time - G.lastBolt : 0;
+      return { spent: Math.round(e0 - (G.energy - since * 10)), heavy: G.bullets.filter(b => b.heavy).length, regenSeconds: +since.toFixed(3) };
+    }, e0);
     results.d.push({ vp, ok: emp.hp < hp0 && emp.special < 10 && bolt.heavy >= 1 && bolt.spent >= 28 && bolt.spent <= 32, hp0, emp, bolt, pre });
 
     // Drag-to-steer through the settings panel (opened from the pause menu), then check storage.

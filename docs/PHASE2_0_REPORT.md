@@ -1,6 +1,6 @@
 # Phase 2.0 report: session core, restore and offline cache
 
-**Status: implemented on `feature/cosmic-defender-upgrade`, awaiting review. Phase 2.1 has not been started:**
+**Status: Phase 2.0 approved at review.** After the review, the ship edge-sink defect (present since Phase 1) was fixed as approved. That fix is described in §5.1 and is awaiting review. Phase 2.1 has not been started:
 - no Cloudflare (or other) infrastructure has been created;
 - no relay dependency has been added;
 - there is no device pairing.
@@ -79,14 +79,16 @@ All runs use Playwright with Chromium (SwiftShader) on the built game. Raw resul
 
 | Suite | Result |
 |---|---|
-| Unit tests (`npm test`) | **37 / 37 pass**. New: generator sequence and state copy, shuffle, fixed step at 60 Hz and 120 Hz, catch-up cap, named timers fire in order and after a copy. The GameClock tests were removed with GameClock. |
-| Full QA, new build (`npm run qa`) | **61 PASS, 0 FAIL**: T01–T19, T21–T24 unchanged and passing; T20a–f **0 defects at all 15 viewports**; new T25a–g, T26a–f, T27 |
-| Same suite on the original game (`npm run qa:legacy`) | 20 PASS, 22 expected DEVIATION, 0 FAIL. T25/T26 are new expected deviations: the original has neither feature. T27 passes on the original too. |
+| Unit tests (`npm test`) | **42 / 42 pass**. New in 2.0: generator sequence and state copy, shuffle, fixed step at 60 Hz and 120 Hz, catch-up cap, named timers fire in order and after a copy. New with the edge fix: 5 clamp tests (§5.1). The GameClock tests were removed with GameClock. |
+| Full QA, new build (`npm run qa`) | **65 PASS, 0 FAIL**: T01–T19, T21–T24 unchanged and passing; T20a–f **0 defects at all 15 viewports**; T25a–g (all six restoration scenarios), T26a–f, T27; new with the edge fix: T28a–d. |
+| Same suite on the original game (`npm run qa:legacy`) | 20 PASS, 23 expected DEVIATION, 0 FAIL. T25, T26 and T28 are expected deviations: the original has no snapshot/restore and no offline cache, and its ship sinks along a side edge. T27 passes on the original too. |
 | Standalone (T27) | The whole suite ran with every outside host unreachable: relay, STUN, TURN, CDNs. All traffic goes to a dead local proxy, and a probe request to an outside host failed. No startup delay or errors were caused. |
 
-Phase 1 numbers held steady:
-- T17: 5 shader programs and 1 geometry of growth over 20 s of fire.
-- T21: wave 1 cleared at 31.6 s of game time, wave 4 at 49.3 s; the boss held at z −18, minimum distance 23.
+Phase 1 numbers held steady (final run, after the edge fix):
+- T17: shader programs unchanged between 5 s and 20 s of fire, and 1 geometry of growth.
+- T21: wave 1 cleared at 31.0 s of game time, wave 4 at 47.5 s; the boss held at z −18, minimum distance 23. Clear times vary from run to run with the random seed: 31.0–36.3 s and 47.4–55.4 s over the runs made during Phase 2.0.
+
+Raw results for the edge fix: `docs/qa/phase2.0-edges.json` (fixed build) and `docs/qa/phase2.0-edges-prefix.json` (the same test on the pre-fix build).
 
 ### 2.1 The six restoration scenarios (T25, §10.1)
 Each fixture is built by real play on page A:
@@ -113,7 +115,7 @@ Every fixture also passed these checks:
 - A and B: the full hash is equal;
 - A and C: every fact the ship's position cannot change within a tick is equal.
 
-In F1 and F3 the ship stayed inside the phone's view, so C matched A exactly for all 600 ticks. In F2, F4, F5 and F6 the scripted steering took the ship below the phone's safe area. The Phase 1 clamp then moved it, so the run legitimately diverged from that tick. That is the documented limitation 6 (§4 below).
+In F1 and F3 the ship stayed inside the phone's view, so C matched A exactly for all 600 ticks. In F2, F4, F5 and F6 the scripted steering took the ship below the phone's safe area. The on-screen clamp then moved it, so the run legitimately diverged from that tick. That is the documented limitation 6 (§4 below).
 
 ### 2.2 Offline cache (T26)
 | Test | Result |
@@ -139,7 +141,7 @@ The only difference is where the random numbers come from. T21 still clears wave
 
 ## 4. Remaining limitations
 1. **Portrait clamp after a desktop → phone restore** (architecture §13, limitation 6).
-   - The ship keeps its world position. If the phone cannot show it there, the Phase 1 clamp moves it on the first tick. In F1, a ship steered to x = 9.7 on the desktop appears at x ≈ 4.3 on a 390×844 phone. From then on the two copies legitimately differ, because the ship is somewhere else.
+   - The ship keeps its world position. If the phone cannot show it there, the on-screen clamp moves it on the first tick, only along the axis that is out of view (§5.1). In F1, a ship steered to x = 8.0 on the desktop appears at x ≈ 3.8 on a 390×844 phone. From then on the two copies legitimately differ, because the ship is somewhere else.
    - T25 shows both cases. Where the ship stays inside the phone's view, the phone runs identically (F1, F3: 600 ticks). Where it does not, the runs diverge from the clamp onwards, and T25 checks that only the clamp differs.
 2. **Medals depend on the device's saved progress.** `checkAchs` compares against the medals already saved in `cd_v3` on that device. Two devices with different save files can therefore award a medal at different moments. Gameplay is unaffected. Hash comparisons leave out `runAchs`, and Phase 2.2 handoff will carry the medals earned in the run.
 3. **Determinism holds within one browser engine.** It relies on IEEE-754 doubles and `Math.sin` / `Math.sqrt`.
@@ -154,14 +156,63 @@ The only difference is where the random numbers come from. T21 still clears wave
    - smoothness on a 120 Hz screen.
 
 ## 5. Regressions
-**No regressions found.** The full Phase 0/1 suite passes unchanged in what it checks, on all 15 viewports. Two kinds of test changes were needed, neither weakening a check:
+**No regressions found.** The full Phase 0/1 suite passes unchanged in what it checks, on all 15 viewports. These test changes were needed, none of them weakening a check:
 - Tests that read or moved entities through `mesh.position` now use a helper `posOf()`, which reads `pos` on the new build and `mesh.position` on the original. This keeps the comparison suite runnable on both.
 - T20's menu measurement now waits for the menu's 0.48 s fade-in to finish, as the other T20 screens already did. One run on a heavily loaded machine measured mid-animation and reported a 6 px overflow at 667×375. The same build measured 0 px once the animation had finished.
+- With the edge fix, T23d (the touch BOLT button costs 30 energy) now subtracts the energy that regenerated between the shot and the reading, measured in game time. In one loaded run the shot cost the correct 30, but about 0.3 s of play passed before the test read the energy (regeneration is 10 per second), so it read 27 and failed. The check is unchanged and still requires 28–32. In the final run it read exactly 30.
+- T28 times its phases in game ticks rather than wall time, for the same reason (§5.1).
 
-**Found during this step, present since Phase 1 (not changed).** If the player holds the ship against the left or right edge, it slowly sinks: holding → for 8 s moves it from y = 0 to y ≈ −4.2.
-- Cause: the Phase 1 on-screen clamp moves the ship along a camera ray, and with the angled camera that ray is not level.
-- I measured the same numbers on the Phase 1 build (`72b5c0f`) and on 2.0, so this is not a regression.
-- I have not changed it, because it alters Phase 1 gameplay. The fix is small: when only the horizontal position needs clamping, solve for x at the ship's current height. I can include it whenever you approve it.
+### 5.1 Fixed after review: the ship sank along a side edge (present since Phase 1)
+**Defect.** If the player held the ship against the left or right edge, it slowly sank: holding → for 8 s moved it from y = 0 to y ≈ −4.2. It was found during Phase 2.0 and confirmed identical on the Phase 1 build (`72b5c0f`), so it was not a regression. The fix was approved at the Phase 2.0 review.
+
+**Cause.** The on-screen clamp (`clampToView`, `src/render/viewport.js`) found the nearest allowed screen point, then moved the ship along the camera ray through that point to the ship's depth. The camera sits above and behind the ship and is turned slightly toward it, so that ray is not level. Each tick the ship was pushed past the edge and pulled back a little lower. The camera follows the ship, so the error repeated every tick, and the ship crept down the edge. The same mechanism also moved the ship sideways along the top and bottom edges, but only very slightly (about 0.004 units).
+
+**Fix** (one function in `src/render/viewport.js`; no other gameplay code changed):
+- **Per-axis clamp.** A side edge now changes only the ship's x; the top and bottom edges change only its y. For the axis that is out of bounds, the clamp solves exactly for the world coordinate that puts the ship's edge on the safe-area boundary, keeping the other two coordinates. Along a world axis the projected screen position is a ratio of two linear terms, so this is one division, not a search.
+- **x first, then y.** Which HUD panels or touch controls limit the ship vertically depends on its horizontal position, so x is settled first.
+- **Exact contact.** The ship's on-screen size shrinks slightly as it moves inward. The old clamp measured that size before moving, so it stopped a few pixels short of the edge. The clamp now re-aims a clamped axis at its edge until it settles, in two or three passes, so the ship rests exactly on the safe boundary.
+- **Unchanged:** the world limits (x ±12, y −5 … 6.5), the safe-area rectangle, the measured HUD and touch-control zones with their 6 px gap, ship speeds, and the camera follow.
+
+**Tests added.**
+- *Unit tests* (`tests/unit/viewport.test.js`, 5 new):
+  - a side edge changes only x, and the ship's edge lands exactly on the boundary;
+  - the top and bottom edges change only y;
+  - in all four corners the whole ship ends inside the rectangle;
+  - a ship already inside is not moved;
+  - pushing right for 480 ticks with the camera following leaves y at exactly 0.
+- *T28* (`tests/e2e/edges.mjs`, now part of `npm run qa`). Three viewports: desktop 1280×800 with the keyboard, and phone landscape 844×390 and phone portrait 390×844, each with the keyboard, the virtual joystick (real multi-touch events) and drag-to-steer (repeated swipes). In every combination the ship starts at the centre and is driven into each of the **4 edges and 4 corners**: 7 combinations × 8 directions = 56 runs. Each run checks four things:
+  - **T28a, edges.** The axis along the edge stays where it was (0). It may move only to keep the ship clear of a HUD panel or touch control in line with it, and the test checks that the ship then rests exactly on that zone's limit. Over the second half of a 2.4 s hold the ship may not move more than 0.05 world units.
+  - **T28b, corners.** The ship comes to rest in the corner.
+  - **T28c, view and HUD.** The whole ship is on screen and clear of the HUD panels (score, health, wave, buttons, ammo row) and of the touch controls.
+  - **T28d, collisions.** An enemy placed on the ship at that edge or corner damages it and is removed.
+- *Load-independent timing.* Each phase of T28 is measured in game ticks, not wall time, because on a loaded machine the game deliberately slows down. On desktop the mouse rests at the screen centre, because the game steers toward the pointer by design. Drag runs count swipes, because drag moves the ship by finger distance. T28 passes alone, inside the full suite, and with two extra pages running missions with held fire in the same browser.
+
+**Before and after** (T28, same test, same machine):
+
+| | Pre-fix build | Fixed build |
+|---|---|---|
+| T28a edges: position kept along the edge | **FAIL, 20 / 28.** All 8 desktop and portrait side-edge runs failed, for every input. Desktop: the ship sank to y ≈ −2.75 within 4.6 s of play and was still sinking 0.8–0.9 units in the last 1.2 s. Portrait: it sank to y ≈ −0.9 with the keyboard or joystick and to −0.24 with drag. | **PASS, 28 / 28.** Desktop and portrait side edges hold y = 0 exactly (drift 0.000). |
+| T28b corners: ship at rest | PASS, 28 / 28 | PASS, 28 / 28 |
+| T28c on screen, clear of HUD and touch controls | PASS, 56 / 56 | PASS, 56 / 56 |
+| T28d collisions at the edge | PASS, 56 / 56 | PASS, 56 / 56 |
+
+Where the ship stops (world units, keyboard):
+
+| Viewport | Left / right edge | Top / bottom | Notes |
+|---|---|---|---|
+| Desktop 1280×800 | x −9.46 / 9.40 at y 0 | y 6.15 / −4.50 | Pre-fix: y ≈ −2.75 after 4.6 s and still sinking. |
+| Phone landscape 844×390 | x −11.86, y 2.27 / x 11.13, y 3.70 | y 5.01 / −4.91 | The ship rises to stay above the joystick (left) and the fire buttons (right). This is the Phase 1 zone rule, unchanged, and T28 checks that the ship rests exactly on the zone limit. With drag-to-steer there is no joystick, so on the left the ship goes to the world limit x −12 at y 0. |
+| Phone portrait 390×844 | x −3.73 / 3.71 at y 0 | world limits y 6.5 / −5 | Pre-fix: y ≈ −0.95 and sinking. |
+
+**Effect on the rest of the game.**
+- **Restore (T25).** All six fixtures still pass: A = B 10/10 everywhere, and the phone copy is identical for all 600 ticks in F1 and F3, as before. In F2, F4, F5 and F6 the phone copy diverges only through the clamp, and every non-position fact is still equal one tick after restore.
+- **Phone restore position.** F1's desktop ship at x = 8.0 still appears at x = 3.8 on the phone. Its height is now kept where it was, instead of being dragged down along the camera ray.
+- **Layout (T20e).** At all 15 viewports, in all four corners, the ship stays on screen and clear of the HUD and the controls.
+- **Touch (T23b).** The joystick edge check still passes.
+
+**Standing requirements, kept for all later work** (also recorded in `PHASE2_ARCHITECTURE.md` §13):
+- **Portrait restoration** may adapt the ship's position to the new viewport, but must not unintentionally alter the rest of the mission state. T25 checks this one tick after every restore into a phone, and later handoff tests must keep that check.
+- **Slow devices** must stay controlled and predictable: no uncontrolled catch-up. The step limits (at most 5 ticks and 0.25 s of real time per frame; the excess is dropped) are part of the contract. Handoff, reconnect and catch-up code must not bypass them, for example by replaying a backlog of ticks in one frame.
 
 ## 6. Files
 
@@ -183,6 +234,13 @@ Changed files:
 - `src/main.js`
 - `vite.config.js`, `vercel.json`
 - QA scripts: helper `posOf()`, so the same checks run on the original game and on the new build.
+
+Edge fix (§5.1):
+- changed `src/render/viewport.js` (per-axis clamp);
+- new `tests/e2e/edges.mjs` (T28), run by `tests/e2e/qa.mjs`;
+- 5 new unit tests in `tests/unit/viewport.test.js`;
+- `tests/e2e/responsive.mjs` exports its ship and HUD selectors for T28;
+- `docs/qa/phase2.0-edges.json` (fixed build) and `docs/qa/phase2.0-edges-prefix.json` (the same test on the pre-fix build).
 
 Removed:
 - `src/core/clock.js` and its unit test. GameClock is replaced by tick time and named timers.

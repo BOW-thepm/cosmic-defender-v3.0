@@ -71,31 +71,68 @@ export function verticalBounds(l, r, w = innerWidth, h = innerHeight, z = zones)
   return { top, bottom };
 }
 
-const _v = new THREE.Vector3(), _e = new THREE.Vector3(), _dir = new THREE.Vector3();
+const _v = new THREE.Vector3(), _e = new THREE.Vector3();
+const _M = new THREE.Matrix4(), _c0 = new THREE.Vector4(), _ca = new THREE.Vector4();
 export const SHIP_HALF_W = 2.1, SHIP_HALF_H = .8; // world-space half extents of the player ship
+const EPS = 1e-9;
+
+/**
+ * Move `pos` along one world axis (x or y, keeping the other two coordinates) so that
+ * it projects to normalised screen coordinate `target` on that axis. Solved exactly:
+ * along a world line, the projected coordinate is (a + t·b) / (c + t·d).
+ */
+function solveAxis(pos, cam, axis, target) {
+  _M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+  _c0.set(pos.x, pos.y, pos.z, 1).applyMatrix4(_M);
+  _ca.set(axis === 'x' ? 1 : 0, axis === 'y' ? 1 : 0, 0, 0).applyMatrix4(_M);
+  const den = _ca[axis] - target * _ca.w;
+  if (Math.abs(den) < EPS) return false;
+  pos[axis] += (target * _c0.w - _c0[axis]) / den;
+  return true;
+}
 
 /**
  * Move `pos` (in place) so the whole ship (half extents hw × hh) projects
  * inside the safe area. Returns true if it was moved.
+ *
+ * A side edge only changes the ship's x and the top/bottom edges only its y.
+ * (Phase 1 moved the ship along a camera ray to the clamped screen point; with the
+ * angled camera that ray is not level, so holding against a side edge made the ship
+ * sink, and holding against the top or bottom pushed it sideways.)
  */
 export function clampToView(pos, cam = G.camera, rect = safeRect(), hw = SHIP_HALF_W, hh = SHIP_HALF_H) {
   if (!cam) return false;
-  _v.copy(pos).project(cam);
-  const ex = Math.abs(_e.set(pos.x + hw, pos.y, pos.z).project(cam).x - _v.x);
-  const ey = Math.abs(_e.set(pos.x, pos.y + hh, pos.z).project(cam).y - _v.y);
-  const nx = Math.max(rect.xMin + ex, Math.min(rect.xMax - ex, _v.x));
-  let yMin = rect.yMin, yMax = rect.yMax;
   const w = innerWidth, h = innerHeight;
-  const vb = verticalBounds((nx - ex + 1) / 2 * w, (nx + ex + 1) / 2 * w, w, h);
-  // Use the measured zones unless they leave too little room for the ship.
-  if (vb && (vb.bottom - vb.top) / h * 2 > ey * 2.4) { yMax = 1 - vb.top / h * 2; yMin = 1 - vb.bottom / h * 2; }
-  const ny = Math.max(yMin + ey, Math.min(yMax - ey, _v.y));
-  if (nx === _v.x && ny === _v.y) return false;
-  // Cast a ray through the clamped screen point and intersect it with the ship's depth plane.
-  _dir.set(nx, ny, .5).unproject(cam).sub(cam.position).normalize();
-  if (Math.abs(_dir.z) < 1e-6) return false;
-  const t = (pos.z - cam.position.z) / _dir.z;
-  pos.x = cam.position.x + _dir.x * t;
-  pos.y = cam.position.y + _dir.y * t;
-  return true;
+  let moved = false, sideX = 0, sideY = 0;
+  // Bounds for the ship where it is now: its on-screen half size, and the vertical
+  // limits of the HUD zones it is in line with.
+  const measure = () => {
+    _v.copy(pos).project(cam);
+    const ex = Math.abs(_e.set(pos.x + hw, pos.y, pos.z).project(cam).x - _v.x);
+    const ey = Math.abs(_e.set(pos.x, pos.y + hh, pos.z).project(cam).y - _v.y);
+    let yMin = rect.yMin, yMax = rect.yMax;
+    const vb = verticalBounds((_v.x - ex + 1) / 2 * w, (_v.x + ex + 1) / 2 * w, w, h);
+    // Use the measured zones unless they leave too little room for the ship.
+    if (vb && (vb.bottom - vb.top) / h * 2 > ey * 2.4) { yMax = 1 - vb.top / h * 2; yMin = 1 - vb.bottom / h * 2; }
+    return { x: _v.x, y: _v.y, xMin: rect.xMin + ex, xMax: rect.xMax - ex, yMin: yMin + ey, yMax: yMax - ey };
+  };
+  // x first (which HUD zones apply depends on x), then y. Moving one axis shifts the
+  // other's screen position and the ship's on-screen size slightly (perspective), so a
+  // clamped axis is re-aimed at its edge until both settle, in two or three passes.
+  for (let pass = 0; pass < 6; pass++) {
+    let changed = false, m = measure();
+    if (!sideX && (m.x > m.xMax || m.x < m.xMin)) sideX = m.x > m.xMax ? 1 : -1;
+    if (sideX) {
+      const nx = sideX > 0 ? m.xMax : m.xMin;
+      if (Math.abs(nx - m.x) > EPS && solveAxis(pos, cam, 'x', nx)) { changed = true; m = measure(); }
+    }
+    if (!sideY && (m.y > m.yMax || m.y < m.yMin)) sideY = m.y > m.yMax ? 1 : -1;
+    if (sideY) {
+      const ny = sideY > 0 ? m.yMax : m.yMin;
+      if (Math.abs(ny - m.y) > EPS && solveAxis(pos, cam, 'y', ny)) changed = true;
+    }
+    if (!changed) break;
+    moved = true;
+  }
+  return moved;
 }
