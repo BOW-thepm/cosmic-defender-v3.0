@@ -135,21 +135,30 @@ function animate(){
     m.rotation.y=d.t*.55; m.position.y=Math.sin(d.t*.8)*.1;
     detailR.render(d.scene,d.cam);
   }
-  // Thumbnails rest in a fixed three-quarter view and are drawn once; only the
-  // selected ship's turns (and not with reduced motion). One render and copy per
-  // frame instead of seven keeps the hangar responsive on weaker devices.
-  const r=getThumbRenderer(), src=r.domElement, still=reducedMotion();
-  thumbs.forEach((th,i)=>{
-    if(!th||!th.ctx||!th.ctx.canvas.isConnected) return;
-    const live=i===ui.si&&!still;
-    if(!live&&th.drawn) return;
-    if(live){ th.t+=0.018; th.mesh.rotation.y=th.t*.7; th.mesh.position.y=Math.sin(th.t*.9)*.06; th.drawn=false; }
-    else { th.mesh.rotation.y=THUMB_REST; th.mesh.position.y=0; th.drawn=true; }
+  // Every thumbnail turns, but only two are redrawn per frame, in turn (each one
+  // updates every few frames: smooth at 54 px, a fraction of the cost of seven
+  // renders and copies per frame). With reduced motion they rest in a fixed
+  // three-quarter view and are drawn once.
+  const r=getThumbRenderer(), src=r.domElement, still=reducedMotion(), now=performance.now();
+  const live=thumbs.filter(th=>th&&th.ctx&&th.ctx.canvas.isConnected);
+  const draw=th=>{
     r.render(th.scene,th.cam);
     th.ctx.clearRect(0,0,th.ctx.canvas.width,th.ctx.canvas.height);
     th.ctx.drawImage(src,0,0,th.ctx.canvas.width,th.ctx.canvas.height);
-  });
+  };
+  if(still){
+    for(const th of live) if(!th.drawn){ th.mesh.rotation.y=THUMB_REST; th.mesh.position.y=0; draw(th); th.drawn=true; }
+    return;
+  }
+  for(let k=0;k<Math.min(THUMBS_PER_FRAME,live.length);k++){
+    const th=live[(thumbTurn++)%live.length];
+    const t=th.t+now/1000*1.1;
+    th.mesh.rotation.y=t*.7; th.mesh.position.y=Math.sin(t*.9)*.06;
+    draw(th); th.drawn=false;
+  }
 }
+let thumbTurn=0;
+const THUMBS_PER_FRAME=2;
 const THUMB_REST=-.62;
 
 function renderDetail(idx){

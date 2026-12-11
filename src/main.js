@@ -27,7 +27,6 @@ installQAHook();
 initOffline();
 initPhone();
 
-// Compile mission shaders while the player is still on the main menu, so the first
-// mission starts without a pause (a mission that starts sooner warms up itself).
-// (A plain timer: the animated menu leaves requestIdleCallback almost no idle time.)
-setTimeout(prewarm, 1200);
+// Compile every mission shader as part of start-up, before the menu takes input,
+// so the first mission starts without a pause and no shader compiles mid-fight.
+prewarm();
