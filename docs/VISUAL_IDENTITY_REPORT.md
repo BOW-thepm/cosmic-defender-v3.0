@@ -46,12 +46,21 @@ is added to the bundle. Fonts are loaded from Google Fonts (already allowed by t
 
 **Rewritten / modified**
 - `src/render/meshes/ships.js` — seven distinct player silhouettes (Viper, Titan, Phantom, Nova, Wraith, Zeus, Seraph).
-- `src/render/scene.js` — lighting rig (hemisphere, warm key, teal rim), nebula sky dome, planet with atmosphere, two star layers, streaming dust, shader grid, quality and governor wiring.
+- `src/render/scene.js` — lighting rig (hemisphere, warm key, teal rim), nebula sky dome, distant horizon bodies (ringed gas giant, small moon) with horizon haze, nebula wisps, three star layers, streaming dust, shader grid, quality and governor wiring.
 - `src/render/fx.js` — fireball, sparks, hull debris, shock ring, engine trail, shield shimmer; shader warm-up.
 - `src/render/entities.js`, `src/render/present.js` — new bolts, enemy and power-up looks; enemies face the player and bank; permanent engine-glow light; start-up shader warm-up.
 - `src/styles/main.css`, `src/styles/menu.css`, `src/styles/phone.css`, `index.html`, `controller.html` — tokens, type, logo (SVG insignia and two-tone wordmark), menu, hangar, HUD, overlays, transitions, game over, touch controls.
 - `src/ui/hud.js`, `overlays.js`, `screens.js`, `shipSelect.js`, `menuShowcase.js`, `src/game/waves.js` (wave banner DOM only) — palette colours, hangar lighting, thumbnail scheduling.
 - `src/main.js` — runs the shader warm-up at the end of start-up.
+
+## Deep-space environment
+
+The large foreground planet is gone from every camera (gameplay, menu, hangar background). In its place:
+- **Layered starfield**: far shell, a sparse bright layer and the mid layer, plus streaming dust; counts scale with the tier.
+- **Nebula depth**: the sky dome, plus faint additive wisps low on the horizon (4 on high, 3 on medium, 2 on low).
+- **Horizon bodies**: a ringed gas giant (2.6° radius, left of centre) and a small moon (0.85°, right), both ~300 units away and sitting just above the horizon line. Below the camera's eye line they fade into a horizon haze, so they never overlap the grid or the combat area.
+- They stay above the grid's far fade and clear of the HUD and screen centre at 1920×1080, 390×844 and 844×390 (`desktop-gameplay.jpg`, `phone-gameplay.jpg`, `phoneland-gameplay.jpg`).
+- Cost: 3 draw calls for the giant, ring and moon, up to 4 wisp sprites and ~2.8k triangles; no extra lights, and no new texture above 256 px.
 
 ## Performance
 
@@ -113,5 +122,6 @@ slow hangar under load (T20b); static thumbnails (T03b, restored).
 | `583843f` | Compact sizes keep T20 budgets with fallback fonts |
 | `9e7c91d` | No shader stalls at mission start; lighter hangar; dynamic resolution |
 | `9298fe0` | Thumbnails all turn (two redrawn per frame); start-up warm-up |
-| `800302a` | Planet as a small horizon arc |
+| `800302a` | Planet as a small horizon arc (superseded) |
+| `98058cd` | Foreground planet removed; distant deep-space horizon |
 | (this report) | Screenshots and report |
