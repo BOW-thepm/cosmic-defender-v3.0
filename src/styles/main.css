@@ -771,6 +771,11 @@ body::after{display:none;}                                  /* no scan-line over
   .vs-hdr-title{letter-spacing:.2em;}
   .vsd-shipname{letter-spacing:.1em;}
   .vsd-sub{letter-spacing:.1em;}
+  .vs-hdr-sub{font-size:.6rem;letter-spacing:.08em;}
+  .vsl-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .vsd-shipname{font-size:1.05rem;}
+  .vsd-quote{font-size:.76rem;}
+  .vsd-tag{font-size:.58rem;letter-spacing:.08em;}
 }
 @media (max-height:680px){ .vs-hdr-title{letter-spacing:.24em;} }
 @media (max-height:540px){
