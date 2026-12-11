@@ -66,10 +66,10 @@ The large foreground planet is gone from every camera (gameplay, menu, hangar ba
 
 | Measure | Before | After |
 |---|---|---|
-| Gameplay draw calls (T37, all views) | 30–120 | 36–91 |
-| Triangles in view | ~1k–3.6k | 3.3k–16.3k (budget 160k) |
+| Gameplay draw calls (T37, all views) | 30–120 | 43–105 (36–91 before the horizon bodies) |
+| Triangles in view | ~1k–3.6k | 5.9k–9.0k (budget 160k) |
 | Scene lights | ≤ 16 | ≤ 16 (fixed: light count never changes) |
-| Particles at peak (explosions) | ≤ 97 | ≤ 63 |
+| Particles at peak (explosions) | ≤ 97 | ≤ 71 |
 | Shader programs during play (T17) | stable | 20, stable over 20 s of fire |
 | Geometry growth over 20 s of fire (T17) | ≤ 5 | 3 |
 | JS + CSS, gzip | 195.7 KB | 210.1 KB (+14.4 KB) |
