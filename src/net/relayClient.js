@@ -4,6 +4,8 @@
 import { relayAuth, PROTOCOL } from './pairingProtocol.js';
 
 export const RELAY_URL = (import.meta.env && import.meta.env.VITE_RELAY_URL) || '';
+/** The WebSocket form of a relay URL: https → wss, http → ws (older browsers reject http(s) here). */
+export const wsUrl = url => url.replace(/^http(s?):/i, 'ws$1:');
 export const relayAvailable = () => !!RELAY_URL && typeof WebSocket !== 'undefined';
 
 const PING_MS = 30000;
@@ -21,7 +23,7 @@ export class RelaySocket {
   static open(path, { identity, scope, extra = {}, timeoutMs = 5000, url = RELAY_URL }) {
     return new Promise((resolve, reject) => {
       if (!url) { reject(new RelayError('unavailable')); return; }
-      const s = new RelaySocket(url.replace(/\/$/, '') + path);
+      const s = new RelaySocket(wsUrl(url).replace(/\/$/, '') + path);
       let settled = false;
       const done = (err, v) => { if (settled) return; settled = true; clearTimeout(t); err ? (s.close(), reject(err)) : resolve(v); };
       const t = setTimeout(() => done(new RelayError('timeout')), timeoutMs);

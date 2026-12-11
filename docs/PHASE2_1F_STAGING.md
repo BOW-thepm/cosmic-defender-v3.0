@@ -19,6 +19,14 @@ recorded in §5 once the phone tests have been run.
 Deploy the relay again (staging only): `cd relay && npx wrangler deploy --env staging`.
 Smoke test: `cd relay && RELAY_URL=<staging address> node --test test/staging.smoke.mjs`
 (add `NODE_USE_ENV_PROXY=1` on a machine whose HTTPS goes through a proxy).
+Preview pairing check (browser, real staging relay, game served under the preview origin):
+build with the same `VITE_RELAY_URL`, compare asset hashes with the Vercel build log, then
+`node tests/e2e/staging-preview.mjs <dist dir>`.
+
+Fix found while connecting the preview: the page CSP listed only `https://<relay>`, but the
+client connects with `wss://`, and a CSP `https:` source does not cover `wss:`. Pairing was
+blocked in the first preview build. The CSP now lists both forms, and the client converts the
+relay URL to `wss:` itself (older Safari rejects `https:` in `new WebSocket`).
 
 ## 2. Before testing
 

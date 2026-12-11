@@ -3,7 +3,16 @@
 // 'unsafe-inline' is for styles only (the markup uses style= attributes).
 export function cspPolicy(relayUrl = '') {
   let relay = '';
-  try { if (relayUrl) { const u = new URL(relayUrl); relay = ' ' + u.origin; } } catch { /* no relay */ }
+  try {
+    if (relayUrl) {
+      // The client connects with WebSockets. A CSP source only matches its own scheme
+      // (an https: source does not cover wss:), so list both forms of the relay origin.
+      const u = new URL(relayUrl);
+      const secure = u.protocol === 'https:' || u.protocol === 'wss:';
+      const host = u.host;
+      relay = secure ? ` https://${host} wss://${host}` : ` http://${host} ws://${host}`;
+    }
+  } catch { /* no relay */ }
   return [
     "default-src 'self'",
     "script-src 'self'",
