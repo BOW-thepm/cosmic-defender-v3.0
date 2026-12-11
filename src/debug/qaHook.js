@@ -21,7 +21,7 @@ import { clampStats } from '../game/player.js';
 import { snapshot, stateHash, canonical, uiPhase } from '../sim/snapshot.js';
 import { restore } from '../game/restore.js';
 import { viewStats } from '../render/present.js';
-import { measureSafeZones } from '../render/viewport.js';
+import { measureSafeZones, safeZones } from '../render/viewport.js';
 import { updateHUD } from '../ui/hud.js';
 import { particleStats } from '../render/fx.js';
 
@@ -37,7 +37,7 @@ export function installQAHook(extra = {}) {
     // Simulation time (the GameClock of Phase 1 is replaced by fixed ticks).
     clock: { get time() { return G.tick / 60; }, get ms() { return G.tick * 1000 / 60; } },
     // Phase 2.0 session core
-    snapshot, restore, stateHash, canonical, uiPhase, viewStats, measureSafeZones, updateHUD,
+    snapshot, restore, stateHash, canonical, uiPhase, viewStats, measureSafeZones, safeZones, updateHUD,
     posOf: o => o.pos, startDaily: life.startDaily, seedNextRun: v => { life.nextSeed.value = v >>> 0; },
     hold: on => { loopControl.hold = !!on; }, clampStats,
     pools: () => ({ entities: poolStats(), particles: particleStats() }),

@@ -195,8 +195,26 @@ async function measureViewport(browser, url, [name, width, height, phone], shotD
       };
       avoid.forEach(k => check(k, sel[k]));
       Object.entries(touch).forEach(([k, s]) => check('touch-' + k, s));
-      return { ship, onScreen: ship[0] >= 0 && ship[1] >= 0 && ship[2] <= innerWidth && ship[3] <= innerHeight, hits };
+      const out = { ship, onScreen: ship[0] >= 0 && ship[1] >= 0 && ship[2] <= innerWidth && ship[3] <= innerHeight, hits };
+      if (hits.length) {
+        // Diagnostics for an intermittent defect (seen once at short-1280x500): the clamp's own
+        // view (simulation camera), the measured no-fly zones, and the HUD boxes at this moment.
+        const Q = window.__QA__, z = Q.safeZones ? Q.safeZones() : null;
+        const sim = G.camera.clone(); sim.position.set(G.cam.x, G.cam.y, G.cam.z); sim.lookAt(p.x * .07, p.y * .04, 0); sim.updateMatrixWorld();
+        const sp = [[-half.w, 0], [half.w, 0], [0, -half.h], [0, half.h]].map(([dx, dy]) => { const v = new V(p.x + dx, p.y + dy, p.z).project(sim); return [(v.x * .5 + .5) * innerWidth, (-v.y * .5 + .5) * innerHeight]; });
+        out.diag = { tick: G.tick, pos: [p.x, p.y].map(v => +v.toFixed(3)), shipSimCam: [Math.min(...sp.map(q => q[0])), Math.min(...sp.map(q => q[1])), Math.max(...sp.map(q => q[0])), Math.max(...sp.map(q => q[1]))].map(Math.round),
+          camLag: +Math.hypot(G.camera.position.x - G.cam.x, G.camera.position.y - G.cam.y).toFixed(3),
+          zones: z ? { w: z.w, h: z.h, top: z.top.map(b => [b.left, b.top, b.right, b.bottom].map(Math.round)) } : null,
+          hud: Object.fromEntries(hits.map(k => { const e = document.querySelector(sel[k] || touch[k.replace('touch-', '')]); const b = e.getBoundingClientRect(); return [k, [b.left, b.top, b.right, b.bottom].map(Math.round)]; })) };
+      }
+      return out;
     }, { half: SHIP_HALF, sel: HUD_SELECTORS, avoid: SHIP_AVOID, touch: TOUCH_SELECTORS, tol: RULES.overlapTolerancePx });
+    if (corners[corner].hits.length) {
+      // Still there a second later, with the keys held? (transient vs. resting position)
+      await page.waitForTimeout(1000);
+      corners[corner].diag.secondLook = await page.evaluate(() => { const G = window.__QA__.G, p = window.__QA__.posOf(G.ship); return { tick: G.tick, pos: [p.x, p.y].map(v => +v.toFixed(3)) }; });
+      console.log(`  T20e diagnostics ${corner}: ${JSON.stringify(corners[corner].diag)}`);
+    }
     for (const k of keys) await page.keyboard.up(k);
   }
   m.ship = { atSpawn, afterDrift, corners };
