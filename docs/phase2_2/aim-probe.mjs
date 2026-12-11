@@ -1,6 +1,8 @@
 // Phase 2.2 assessment: reproducible aiming / hit-registration measurements.
 // Read-only: drives the running game through window.__CD__ and changes no source.
-import { chromium } from 'playwright';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+let chromium; try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require('/opt/node22/lib/node_modules/playwright')); }
 // Run against a dev server: npx vite --port 5199, then node docs/phase2_2/aim-probe.mjs
 const URL = process.env.U || 'http://localhost:5199/?quality=low';
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });

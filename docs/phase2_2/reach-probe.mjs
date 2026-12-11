@@ -1,7 +1,9 @@
 // Phase 2.2: reachable ship area per viewport, enemy spawn area on screen, and a scan for
 // any large/near scene object (verifies the old foreground planet is gone). Read-only.
 // Run against a dev server: npx vite --port 5199, then node docs/phase2_2/reach-probe.mjs
-import { chromium } from 'playwright';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+let chromium; try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require('/opt/node22/lib/node_modules/playwright')); }
 const Q = process.env.Q || 'high';
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
 const out = {};
