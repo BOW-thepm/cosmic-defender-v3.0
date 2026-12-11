@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { SHIPS } from '../data/ships.js';
 import { createPreviewMesh } from '../render/meshes/ships.js';
+import { LIVERY } from '../render/theme.js';
 import { getPreviewRenderer, previewPixelRatio } from '../render/previewRenderer.js';
 
 let scene = null, cam = null, key = null, rim = null, raf = 0, t = 0, last = 0, onTick = null;
@@ -28,17 +29,17 @@ function build() {
   scene = new THREE.Scene();
   cam = new THREE.PerspectiveCamera(34, 1, .1, 100);
   cam.position.set(0, 2.5, 6.6); cam.lookAt(0, -.2, 0);
-  scene.add(new THREE.AmbientLight(0x2a3a5a, 1.8));
-  key = new THREE.DirectionalLight(0xffffff, 1.5); key.position.set(3, 5, 4); scene.add(key);
-  rim = new THREE.PointLight(0x00f5ff, 3, 14); rim.position.set(-3, 1.2, -3); scene.add(rim);
+  scene.add(new THREE.HemisphereLight(0x6a8ab0, 0x0a0d12, 1.1));
+  key = new THREE.DirectionalLight(0xffe6c8, 1.9); key.position.set(3, 5, 4); scene.add(key);
+  rim = new THREE.PointLight(0x2fbfae, 3, 14); rim.position.set(-3, 1.2, -3); scene.add(rim);
   // Holographic launch pad under the ship: two rings and a soft glow, drawn additively.
   pad = new THREE.Group(); pad.position.y = -.62; pad.rotation.x = -Math.PI / 2;
   const add = (geo, opacity, map) => {
-    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x00f5ff, transparent: true, opacity, map: map || null,
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x2fbfae, transparent: true, opacity, map: map || null,
       blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
     pad.add(m); return m;
   };
-  add(new THREE.CircleGeometry(1.9, 48), .32, glowTexture());
+  add(new THREE.CircleGeometry(1.9, 48), .2, glowTexture());
   add(new THREE.RingGeometry(1.78, 1.84, 96), .7);
   add(new THREE.RingGeometry(1.28, 1.3, 96, 1, 0, Math.PI * 1.6), .45);
   add(new THREE.RingGeometry(.9, .92, 64, 1, Math.PI, Math.PI * 1.2), .35);
@@ -48,7 +49,6 @@ function build() {
 /** Showcase copy of a ship: the same model as the Hangar, with less self-glow so the lighting shapes it. */
 function showcaseMesh(idx) {
   const m = createPreviewMesh(idx);
-  m.traverse(o => { if (o.material && o.material.emissive && o.material.emissiveIntensity > .3) o.material.emissiveIntensity = .2; });
   return m;
 }
 
@@ -69,9 +69,9 @@ export function startShowcase(idx, tick) {
     if (cur >= 0 && meshes[cur]) scene.remove(meshes[cur]);
     if (!meshes[idx]) meshes[idx] = showcaseMesh(idx);
     scene.add(meshes[idx]); cur = idx;
-    const col = new THREE.Color(SHIPS[idx].col);
+    const col = new THREE.Color(LIVERY[SHIPS[idx].id].accent);
     rim.color.copy(col);
-    pad.children.forEach(c => c.material.color.copy(col).lerp(new THREE.Color(0xffffff), .15));
+    pad.children.forEach(c => c.material.color.set(0x2fbfae).lerp(col, .35));
   }
   if (!raf) { last = 0; raf = requestAnimationFrame(loop); }
 }
@@ -105,7 +105,7 @@ function loop(now) {
     m.rotation.x = .12;
     m.position.y = still ? 0 : Math.sin(t * 1.1) * .09;
     const pulse = still ? 1 : .8 + Math.sin(t * 4.2) * .2;
-    m.children.forEach(c => { if (c.isPointLight) c.intensity = .9 * pulse; });
+    const fl = m.userData.flare; if (fl) fl.material.size = fl.userData.baseSize * .82 * (.92 + .08 * pulse);
     if (pad) { pad.children[2].rotation.z = still ? 0 : t * .25; pad.children[3].rotation.z = still ? 0 : -t * .4; pad.children[0].material.opacity = .26 + .06 * pulse; }
   }
   getPreviewRenderer().render(scene, cam);

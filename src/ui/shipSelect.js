@@ -11,6 +11,7 @@ import { LS } from '../core/storage.js';
 import { SHIPS } from '../data/ships.js';
 import { createPreviewMesh, createThumbMesh } from '../render/meshes/ships.js';
 import { showToast } from './overlays.js';
+import { LIVERY } from '../render/theme.js';
 import { getPreviewRenderer } from '../render/previewRenderer.js';
 
 const THUMB_W = 54, THUMB_H = 44;
@@ -79,10 +80,10 @@ function thumbScene(idx){
   if(thumbs[idx]) return thumbs[idx];
   const s=SHIPS[idx], sc=new THREE.Scene();
   const cam=new THREE.PerspectiveCamera(50,THUMB_W/THUMB_H,.1,50);
-  cam.position.set(0,.8,3.2); cam.lookAt(0,0,0);
-  sc.add(new THREE.AmbientLight(0x223355,4));
-  const pl=new THREE.PointLight(new THREE.Color(s.col),5,10); pl.position.set(1,2,2); sc.add(pl);
-  sc.add(new THREE.PointLight(0xffffff,.8,8));
+  cam.position.set(0,1.1,3.1); cam.lookAt(0,0,0);
+  sc.add(new THREE.HemisphereLight(0x6a8ab0,0x0a0d12,1.2));
+  const pl=new THREE.DirectionalLight(0xffe6c8,1.8); pl.position.set(1,2,2); sc.add(pl);
+  sc.add(new THREE.PointLight(new THREE.Color(LIVERY[s.id].accent),2,8));
   const mesh=createThumbMesh(idx); sc.add(mesh);
   thumbs[idx]={scene:sc,cam,mesh,t:Math.random()*Math.PI*2,ctx:null};
   return thumbs[idx];
@@ -102,10 +103,10 @@ function detailScene(){
   if(detail) return detail;
   const sc=new THREE.Scene();
   const cam=new THREE.PerspectiveCamera(44,1,.1,100);
-  cam.position.set(0,1.5,5); cam.lookAt(0,0,0);
-  sc.add(new THREE.AmbientLight(0x223355,4));
-  const light=new THREE.PointLight(0xffffff,4.5,15); light.position.set(2,3,3); sc.add(light);
-  const pl2=new THREE.PointLight(0xffffff,1,10); pl2.position.set(-3,1,2); sc.add(pl2);
+  cam.position.set(0,1.25,3.9); cam.lookAt(0,-.05,0);
+  sc.add(new THREE.HemisphereLight(0x6a8ab0,0x0a0d12,1.1));
+  const key=new THREE.DirectionalLight(0xffe6c8,1.9); key.position.set(2,3,3); sc.add(key);
+  const light=new THREE.PointLight(0x2fbfae,3,12); light.position.set(-3,1,-2); sc.add(light);
   detail={scene:sc,cam,light,meshes:[],t:0,idx:-1};
   return detail;
 }
@@ -121,7 +122,7 @@ function showPreview(idx){
   if(d.idx>=0&&d.meshes[d.idx]) d.scene.remove(d.meshes[d.idx]);
   if(!d.meshes[idx]) d.meshes[idx]=createPreviewMesh(idx);
   d.scene.add(d.meshes[idx]);
-  d.light.color.set(SHIPS[idx].col);
+  d.light.color.set(LIVERY[SHIPS[idx].id].accent);
   d.idx=idx; d.t=0;
 }
 

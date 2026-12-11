@@ -11,9 +11,9 @@ import { G } from '../core/state.js';
 import { ET } from '../data/enemies.js';
 import { PUS } from '../data/powerups.js';
 import { SHIPS } from '../data/ships.js';
-import { makePlayerBullet, makeEnemyBullet, makeEnemy, makeBoss, makePowerup, release, syncEntityLights, clearEntityLights } from './entities.js';
+import { warmEntities, makePlayerBullet, makeEnemyBullet, makeEnemy, makeBoss, makePowerup, release, syncEntityLights, clearEntityLights } from './entities.js';
 import { createShipMesh } from './meshes/ships.js';
-import { trailPuff } from './fx.js';
+import { trailPuff, shieldFx, resetShieldFx, warmFx } from './fx.js';
 
 const views = new Map();   // id -> { mesh, kind, gen, flashUntil }
 const prev = new Map();    // id -> Vector3 position at the previous tick
@@ -23,7 +23,7 @@ let gen = 0;
 const live = [];
 const _v = new THREE.Vector3();
 const shipCache = new Map(); // one mesh per ship type, built once and reused across runs
-let shipMesh = null, shipIdx = -1;
+let shipMesh = null, shipIdx = -1, warmed = false;
 
 /** Remember every entity's position before a tick, so frames can interpolate towards the next one. */
 export function capturePrev() {
@@ -61,8 +61,15 @@ function syncList(list, kind, alpha, now) {
     v.gen = gen;
     place(v.mesh, e, alpha);
     if (kind === 'enemy') {
-      // Rotation is a pure function of age (it was integrated per frame before).
-      v.mesh.rotation.x = e.age * (e.boss ? 1 : 2); v.mesh.rotation.y = e.age * (e.boss ? 1.5 : 2.6);
+      // Craft face the player and bank into their sideways motion; pure functions of age and position.
+      const p = prev.get(e.id), vx = p ? e.pos.x - p.x : 0;
+      v.bank = (v.bank || 0) * .9 + THREE.MathUtils.clamp(-vx * 6, -.6, .6) * .1;
+      if (e.boss) {
+        v.mesh.rotation.set(.12 + Math.sin(e.age * .6) * .04, Math.PI + Math.sin(e.age * .35) * .18, v.bank * .5);
+        const ring = v.mesh.userData.ring; if (ring) ring.rotation.z = e.age * .8;
+      } else {
+        v.mesh.rotation.set(.18 + Math.sin(e.age * 1.3 + (e.ph || 0)) * .06, Math.PI, v.bank + Math.sin(e.age * 1.7 + (e.ph || 0)) * .12);
+      }
       if (v.flashUntil && now >= v.flashUntil) { v.flashUntil = 0; const m = v.mesh.children[0].material; m.emissiveIntensity = v.mesh.userData.baseEmissive; }
     } else if (kind === 'pu') {
       const age = 8 - e.life; v.mesh.rotation.y = age * 3.5; v.mesh.rotation.x = age * 1.9;
@@ -85,15 +92,23 @@ function syncShip(alpha, trail) {
     shipMesh = shipCache.get(G.sel);
     if (!shipMesh) { shipMesh = createShipMesh(G.sel); shipCache.set(G.sel, shipMesh); }
     shipIdx = G.sel; G.scene.add(shipMesh);
+    if (!warmed) {
+      // Compile every shader the mission can need now, so none compiles mid-fight.
+      warmed = true; warmEntities(ET, PUS); warmFx();
+      if (G.renderer && G.renderer.compile) G.renderer.compile(G.scene, G.camera);
+    }
   }
   if (hasShipPrev && alpha < 1) shipMesh.position.lerpVectors(shipPrev, G.ship.pos, alpha); else shipMesh.position.copy(G.ship.pos);
   const ms = G.tick * 1000 / 60;
   shipMesh.rotation.set(-.28 + Math.sin(ms * .0009) * .04, 0, G.ship.rz);
-  const glow = shipMesh.userData.glow; if (glow) glow.intensity = 2.2 + Math.sin(ms * .0045) * .5;
+  const pulse = Math.sin(ms * .0045);
+  const glow = shipMesh.userData.glow; if (glow) glow.intensity = 2.2 + pulse * .5;
+  const flare = shipMesh.userData.flare; if (flare) flare.material.size = flare.userData.baseSize * (1 + pulse * .08);
   if (trail && Math.random() < .5) {
-    const col = SHIPS[G.sel].col, p = shipMesh.position;
-    [-0.68, 0, .68].forEach(ox => trailPuff(p.x + ox, p.y, p.z + .97, col));
+    const col = shipMesh.userData.livery ? shipMesh.userData.livery.engine : SHIPS[G.sel].col, p = shipMesh.position;
+    for (const e of shipMesh.userData.engines || []) trailPuff(p.x + e.x, p.y + e.y, p.z + e.z + .1, col);
   }
+  shieldFx(shipMesh);
 }
 
 function syncCamera(alpha) {
@@ -126,6 +141,7 @@ export function clearPresentation() {
   for (const [id, v] of views) releaseView(id, v);
   prev.clear(); hasShipPrev = false; hasCamPrev = false;
   if (shipMesh) { G.scene.remove(shipMesh); shipMesh = null; shipIdx = -1; }
+  resetShieldFx();
   clearEntityLights();
 }
 
