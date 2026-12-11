@@ -155,10 +155,11 @@ export function poolStats() {
  * Create (and hide again) one object of every kind, so the renderer can compile
  * all their shaders before play instead of stalling on the first boss or bolt.
  */
-export function warmEntities(enemyTypes, powerups) {
+export function warmEntities(enemyTypes, powerups, compile) {
   const tmp = [];
   enemyTypes.forEach(t => { tmp.push(makeEnemy(t, 0, -999, 0)); tmp.push(makeEnemyBullet(new THREE.Vector3(0, -999, 0), t.col)); });
   tmp.push(makeBoss(0, -999, 0), makeEnemyBullet(new THREE.Vector3(0, -999, 0), '#ff0000'), makePlayerBullet(0, -999, 0));
   powerups.forEach(pt => tmp.push(makePowerup(pt, new THREE.Vector3(0, -999, 0))));
+  if (compile) compile();   // while visible: the renderer compiles visible objects only
   tmp.forEach(release);
 }

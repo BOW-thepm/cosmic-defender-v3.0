@@ -121,12 +121,9 @@ export function buildShip(idx) {
 
 /** In-game ship: the model plus its glow light (pulsed by render/present.js). */
 export function createShipMesh(idx) {
-  const g = buildShip(idx);
-  const sl = new THREE.PointLight(new THREE.Color(g.userData.livery.engine), 2.2, 8);
-  sl.position.set(0, .3, 1.3);
-  g.add(sl);
-  g.userData.glow = sl;
-  return g;
+  // The engine glow light lives in the scene permanently (see present.js), so
+  // adding a ship never changes the light count and never recompiles shaders.
+  return buildShip(idx);
 }
 
 /** Hangar viewer and menu showcase. */

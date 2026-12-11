@@ -11,7 +11,7 @@ import { LS } from '../core/storage.js';
 import { SHIPS } from '../data/ships.js';
 import { createPreviewMesh, createThumbMesh } from '../render/meshes/ships.js';
 import { showToast } from './overlays.js';
-import { LIVERY } from '../render/theme.js';
+import { LIVERY, reducedMotion } from '../render/theme.js';
 import { getPreviewRenderer } from '../render/previewRenderer.js';
 
 const THUMB_W = 54, THUMB_H = 44;
@@ -95,7 +95,7 @@ function attachThumb(idx, wrap){
   cv.width=Math.round(THUMB_W*dpr()); cv.height=Math.round(THUMB_H*dpr());
   cv.style.cssText='position:absolute;inset:0;width:100%;height:100%;';
   wrap.appendChild(cv);
-  th.ctx=cv.getContext('2d');
+  th.ctx=cv.getContext('2d'); th.drawn=false;
 }
 
 // ── Dossier viewer ──
@@ -135,16 +135,22 @@ function animate(){
     m.rotation.y=d.t*.55; m.position.y=Math.sin(d.t*.8)*.1;
     detailR.render(d.scene,d.cam);
   }
-  const r=getThumbRenderer(), src=r.domElement;
-  for(const th of thumbs){
-    if(!th||!th.ctx||!th.ctx.canvas.isConnected) continue;
-    th.t+=0.018;
-    th.mesh.rotation.y=th.t*.7; th.mesh.position.y=Math.sin(th.t*.9)*.06;
+  // Thumbnails rest in a fixed three-quarter view and are drawn once; only the
+  // selected ship's turns (and not with reduced motion). One render and copy per
+  // frame instead of seven keeps the hangar responsive on weaker devices.
+  const r=getThumbRenderer(), src=r.domElement, still=reducedMotion();
+  thumbs.forEach((th,i)=>{
+    if(!th||!th.ctx||!th.ctx.canvas.isConnected) return;
+    const live=i===ui.si&&!still;
+    if(!live&&th.drawn) return;
+    if(live){ th.t+=0.018; th.mesh.rotation.y=th.t*.7; th.mesh.position.y=Math.sin(th.t*.9)*.06; th.drawn=false; }
+    else { th.mesh.rotation.y=THUMB_REST; th.mesh.position.y=0; th.drawn=true; }
     r.render(th.scene,th.cam);
     th.ctx.clearRect(0,0,th.ctx.canvas.width,th.ctx.canvas.height);
     th.ctx.drawImage(src,0,0,th.ctx.canvas.width,th.ctx.canvas.height);
-  }
+  });
 }
+const THUMB_REST=-.62;
 
 function renderDetail(idx){
   const s=SHIPS[idx], locked=isLocked(s);

@@ -115,9 +115,12 @@ export function particleStats() {
 }
 
 /** Create one of each particle kind (then hide it) so their shaders can be compiled up front. */
-export function warmFx() {
-  for (const p of Object.values(pools)) p.release(p.acquire());
-  shieldMesh();
+export function warmFx(compile) {
+  const held = Object.values(pools).map(p => [p, p.acquire()]);
+  const sh = shieldMesh(); sh.visible = true;
+  if (compile) compile();   // while visible: the renderer compiles visible objects only
+  sh.visible = false;
+  held.forEach(([p, m]) => p.release(m));
 }
 
 // ── Shield shimmer ──

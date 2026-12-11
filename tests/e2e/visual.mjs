@@ -125,7 +125,9 @@ export async function runVisual({ browser, url, out = OUT, only = ONLY, fonts = 
     const errors = []; p.on('pageerror', e => errors.push(e.message));
     if (fonts !== 'real') await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ body: '', contentType: 'text/css' }));
     await p.addInitScript(s => { if (!localStorage.getItem('cd_v3')) localStorage.setItem('cd_v3', s); }, JSON.stringify(SEED));
-    await p.goto(url); await p.waitForTimeout(fonts === 'real' ? 2500 : 1500);
+    // Fixed tier (the one each device class normally gets), so the adaptive
+    // resolution of slow software rendering does not blur the captures.
+    await p.goto(url + (phone ? '?quality=medium' : '?quality=high')); await p.waitForTimeout(fonts === 'real' ? 2500 : 1500);
     const shot = async (tag, opts = {}) => {
       const file = path.join(out, `${name}-${tag}.png`);
       const buf = await p.screenshot({ path: file, ...opts });

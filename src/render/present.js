@@ -85,24 +85,47 @@ export function flashEntity(id) {
   m.emissiveIntensity = 1.6; v.flashUntil = performance.now() + 120;
 }
 
+// Engine glow: one light that stays in the scene for good (dark when there is no
+// ship), so the scene's light count, and therefore every shader, never changes.
+const shipLight = new THREE.PointLight(0x9fe6ff, 0, 8);
+function ensureShipLight() { if (!shipLight.parent && G.scene) G.scene.add(shipLight); }
+
+/**
+ * Compile every shader a mission can need: entities, particles, the shield shell
+ * and the ship light. Runs once, at idle time on the main menu (see main.js), or
+ * at the latest when the first ship appears, so nothing compiles mid-fight.
+ */
+export function prewarm() {
+  if (warmed || !G.scene || !G.renderer) return;
+  warmed = true;
+  ensureShipLight();
+  // The selected ship too (cached for the mission), parked out of sight while compiling.
+  let ship = shipCache.get(G.sel);
+  if (!ship) { ship = createShipMesh(G.sel); shipCache.set(G.sel, ship); }
+  const parked = !ship.parent;
+  if (parked) { ship.position.set(0, -999, 0); G.scene.add(ship); }
+  const compile = () => { if (G.renderer.compile) G.renderer.compile(G.scene, G.camera); };
+  warmEntities(ET, PUS, () => warmFx(compile));
+  if (parked) G.scene.remove(ship);
+}
+
 function syncShip(alpha, trail) {
-  if (!G.ship) { if (shipMesh) { G.scene.remove(shipMesh); shipMesh = null; shipIdx = -1; } return; }
+  ensureShipLight();
+  if (!G.ship) { shipLight.intensity = 0; if (shipMesh) { G.scene.remove(shipMesh); shipMesh = null; shipIdx = -1; } return; }
   if (!shipMesh || shipIdx !== G.sel) {
     if (shipMesh) G.scene.remove(shipMesh);
     shipMesh = shipCache.get(G.sel);
     if (!shipMesh) { shipMesh = createShipMesh(G.sel); shipCache.set(G.sel, shipMesh); }
     shipIdx = G.sel; G.scene.add(shipMesh);
-    if (!warmed) {
-      // Compile every shader the mission can need now, so none compiles mid-fight.
-      warmed = true; warmEntities(ET, PUS); warmFx();
-      if (G.renderer && G.renderer.compile) G.renderer.compile(G.scene, G.camera);
-    }
+    prewarm();
+    if (shipMesh.userData.livery) shipLight.color.set(shipMesh.userData.livery.engine);
   }
   if (hasShipPrev && alpha < 1) shipMesh.position.lerpVectors(shipPrev, G.ship.pos, alpha); else shipMesh.position.copy(G.ship.pos);
   const ms = G.tick * 1000 / 60;
   shipMesh.rotation.set(-.28 + Math.sin(ms * .0009) * .04, 0, G.ship.rz);
   const pulse = Math.sin(ms * .0045);
-  const glow = shipMesh.userData.glow; if (glow) glow.intensity = 2.2 + pulse * .5;
+  shipLight.position.set(shipMesh.position.x, shipMesh.position.y + .3, shipMesh.position.z + 1.3);
+  shipLight.intensity = 2.2 + pulse * .5;
   const flare = shipMesh.userData.flare; if (flare) flare.material.size = flare.userData.baseSize * (1 + pulse * .08);
   if (trail && Math.random() < .5) {
     const col = shipMesh.userData.livery ? shipMesh.userData.livery.engine : SHIPS[G.sel].col, p = shipMesh.position;
@@ -141,6 +164,7 @@ export function clearPresentation() {
   for (const [id, v] of views) releaseView(id, v);
   prev.clear(); hasShipPrev = false; hasCamPrev = false;
   if (shipMesh) { G.scene.remove(shipMesh); shipMesh = null; shipIdx = -1; }
+  shipLight.intensity = 0;
   resetShieldFx();
   clearEntityLights();
 }

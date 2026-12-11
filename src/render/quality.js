@@ -28,6 +28,14 @@ export function detectTier(env = globalThis) {
   return 'high';
 }
 
+/** True when the URL forces a tier (?quality=): resolution then stays fixed. */
+export function qualityForced(env = globalThis) {
+  try { return !!TIERS[new URLSearchParams(env.location && env.location.search).get('quality')]; } catch { return false; }
+}
+
+/** Lowest render scale the governor may choose: below 1 only as a last resort for slow devices. */
+export const MIN_DPR = .6;
+
 export function quality() {
   if (!current) current = { ...TIERS[detectTier()], dpr: 0 };
   return current;
@@ -43,7 +51,7 @@ export function pixelRatio(devicePixelRatio = (globalThis.devicePixelRatio || 1)
 
 /**
  * Adaptive resolution: feed it each frame's duration (ms). After ~3 s of slow
- * frames (> 24 ms on average) the pixel ratio drops by .25 (not below 1); after
+ * frames (> 24 ms on average) the pixel ratio drops by .25 (not below `min`); after
  * ~8 s of fast frames (< 12 ms) it climbs back towards the tier's maximum.
  * Returns the new pixel ratio when it changes, otherwise 0.
  */

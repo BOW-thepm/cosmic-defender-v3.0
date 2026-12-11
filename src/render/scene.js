@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { G } from '../core/state.js';
 import { fitCamera, measureSafeZones } from './viewport.js';
-import { quality, pixelRatio, createGovernor } from './quality.js';
+import { quality, pixelRatio, createGovernor, qualityForced, MIN_DPR } from './quality.js';
 import { glowTexture, reducedMotion } from './theme.js';
 
 let frameHook = null;
@@ -21,7 +21,8 @@ export function initThree(onFrame) {
   const cv = document.getElementById('gc');
   G.renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: q.name !== 'low', powerPreference: 'high-performance' });
   G.renderer.setSize(innerWidth, innerHeight); G.renderer.setPixelRatio(pixelRatio());
-  governor = createGovernor({ max: Math.min(devicePixelRatio || 1, q.maxDpr) });
+  // Dynamic resolution for slow devices; a forced tier (?quality=) keeps it fixed.
+  governor = qualityForced() ? null : createGovernor({ max: Math.min(devicePixelRatio || 1, q.maxDpr), min: MIN_DPR });
   G.scene = new THREE.Scene(); G.scene.fog = new THREE.FogExp2(0x060c18, .0088);
   G.scene.background = new THREE.Color(0x03070f);
   G.camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, .1, 700);
