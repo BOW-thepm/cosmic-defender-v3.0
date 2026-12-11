@@ -8,6 +8,7 @@
 // forwards opaque messages. It never sees the pairing code, never sees gameplay, and
 // cannot forge input: the devices verify everything that matters end to end.
 import { DurableObject } from 'cloudflare:workers';
+import { originAllowed } from './origin.js';
 import { b64url, fromB64url, randomBytes } from '../../src/net/crypto.js';
 import { PROTOCOL, OFFER_TTL_MS, MAX_REDEEMS, MAX_FAILURES, checkRelayAuth, checkRecord } from '../../src/net/pairingProtocol.js';
 
@@ -28,15 +29,6 @@ const RATE_PER_S = 40;
 const ID_RE = /^[A-Za-z0-9_-]{22,43}$/;
 
 // ── Worker entry ──
-function originAllowed(origin, env) {
-  if (!origin) return false;
-  return String(env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean).some(p => {
-    if (p === origin) return true;
-    if (!p.includes('*')) return false;
-    const re = new RegExp('^' + p.split('*').map(x => x.replace(/[.+?^${}()|[\]\\/]/g, '\\$&')).join('[a-z0-9-]*') + '$');
-    return re.test(origin);
-  });
-}
 
 export const clientIp = (req, env) => {
   const dev = env.DEV_TRUST_TEST_IP === '1';
@@ -59,7 +51,7 @@ export default {
     const m = url.pathname.match(/^\/v1\/(offer|pair)\/([^/]+)$/);
     if (!m || !ID_RE.test(m[2])) return new Response('not found', { status: 404 });
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('websocket required', { status: 426 });
-    if (!originAllowed(req.headers.get('Origin'), env)) return new Response('origin not allowed', { status: 403 });
+    if (!originAllowed(req.headers.get('Origin'), env.ALLOWED_ORIGINS)) return new Response('origin not allowed', { status: 403 });
     const ip = clientIp(req, env);
     const kind = m[1];
     if (!(await hit(env, `ip:${ip}:${kind}`, kind === 'offer' ? LIMITS.offerSocketsPerIp : LIMITS.pairSocketsPerIp))) {

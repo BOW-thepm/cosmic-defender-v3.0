@@ -9,7 +9,8 @@ compatibility_date = "2025-09-01"
 send_metrics = false
 
 [vars]
-# Comma-separated origins allowed to open WebSockets; * matches within one host label.
+# Comma-separated origins allowed to open WebSockets; * matches one hyphen-free token
+# (a Vercel per-deployment hash), never across a hyphen. See src/origin.js.
 ALLOWED_ORIGINS = "http://127.0.0.1:4173,http://localhost:4173,http://127.0.0.1:4191,http://127.0.0.1:5173,http://localhost:5173"
 # JSON array of RTCIceServer. Empty locally (host candidates only); STUN in staging/production.
 ICE_SERVERS = "[]"
@@ -32,11 +33,13 @@ class_name = "RateDO"
 tag = "v1"
 new_sqlite_classes = ["OfferDO", "PairingDO", "RateDO"]
 
-# Not deployed yet. Filled in only after you authorise infrastructure (P1, P3, P5).
+# Staging (Phase 2.1f): workers.dev on the free plan. Deploy: npx wrangler deploy --env staging
 [env.staging]
 name = "cosmic-relay-staging"
 [env.staging.vars]
-ALLOWED_ORIGINS = "https://cosmic-defender-v3-0-*-bow-projects.vercel.app"
+# Per-deployment previews of this Vercel team, and the stable preview address of the
+# feature/cosmic-defender-upgrade branch. Not the production domain.
+ALLOWED_ORIGINS = "https://cosmic-defender-v3-0-*-bow-projects.vercel.app,https://cosmic-defender-v3-0-git-feature-cosmic-def-e5b7a4-bow-projects.vercel.app"
 ICE_SERVERS = "[{\"urls\":\"stun:stun.cloudflare.com:3478\"}]"
 DEV_TRUST_TEST_IP = "0"
 [[env.staging.durable_objects.bindings]]
@@ -49,6 +52,7 @@ class_name = "PairingDO"
 name = "RATES"
 class_name = "RateDO"
 
+# Production: NOT deployed; needs separate approval.
 [env.production]
 name = "cosmic-relay"
 [env.production.vars]
