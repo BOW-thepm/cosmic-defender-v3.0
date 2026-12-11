@@ -1,0 +1,149 @@
+[
+ {
+  "id": "viper",
+  "name": "VIPER MK-IV",
+  "size": [
+   3.31,
+   0.75,
+   2.59
+  ],
+  "tris": 492,
+  "drawObjs": 4,
+  "meshes": 3,
+  "engines": 2,
+  "hp": 100,
+  "shield": 80,
+  "fireMs": 160,
+  "mv": 1.5,
+  "wpn": "TWIN PULSE",
+  "rof": 5.6,
+  "unlock": 0,
+  "ag": 85
+ },
+ {
+  "id": "titan",
+  "name": "TITAN CLASS",
+  "size": [
+   3.36,
+   0.77,
+   2.68
+  ],
+  "tris": 680,
+  "drawObjs": 4,
+  "meshes": 3,
+  "engines": 4,
+  "hp": 160,
+  "shield": 140,
+  "fireMs": 265,
+  "mv": 0.9,
+  "wpn": "QUAD CANNON",
+  "rof": 3.2,
+  "unlock": 0,
+  "ag": 30
+ },
+ {
+  "id": "phantom",
+  "name": "PHANTOM-X",
+  "size": [
+   3.41,
+   0.45,
+   2.42
+  ],
+  "tris": 396,
+  "drawObjs": 4,
+  "meshes": 3,
+  "engines": 2,
+  "hp": 70,
+  "shield": 55,
+  "fireMs": 115,
+  "mv": 2,
+  "wpn": "BURST LASER",
+  "rof": 8.1,
+  "unlock": 0,
+  "ag": 99
+ },
+ {
+  "id": "nova",
+  "name": "NOVA PRIME",
+  "size": [
+   3.15,
+   0.59,
+   2.58
+  ],
+  "tris": 568,
+  "drawObjs": 4,
+  "meshes": 3,
+  "engines": 2,
+  "hp": 120,
+  "shield": 110,
+  "fireMs": 200,
+  "mv": 1.3,
+  "wpn": "DUAL CANNON",
+  "rof": 6.4,
+  "unlock": 5,
+  "ag": 60
+ },
+ {
+  "id": "wraith",
+  "name": "WRAITH",
+  "size": [
+   3.36,
+   0.7,
+   2.88
+  ],
+  "tris": 428,
+  "drawObjs": 4,
+  "meshes": 3,
+  "engines": 3,
+  "hp": 85,
+  "shield": 70,
+  "fireMs": 145,
+  "mv": 1.7,
+  "wpn": "PLASMA DART",
+  "rof": 7.2,
+  "unlock": 500,
+  "ag": 92
+ },
+ {
+  "id": "zeus",
+  "name": "ZEUS COMMAND",
+  "size": [
+   3.25,
+   0.89,
+   2.99
+  ],
+  "tris": 500,
+  "drawObjs": 4,
+  "meshes": 3,
+  "engines": 3,
+  "hp": 200,
+  "shield": 180,
+  "fireMs": 220,
+  "mv": 1.1,
+  "wpn": "ION STORM",
+  "rof": 4.5,
+  "unlock": 10,
+  "ag": 45
+ },
+ {
+  "id": "seraph",
+  "name": "SERAPH-9",
+  "size": [
+   2.57,
+   1.19,
+   2.68
+  ],
+  "tris": 904,
+  "drawObjs": 4,
+  "meshes": 3,
+  "engines": 1,
+  "hp": 130,
+  "shield": 120,
+  "fireMs": 175,
+  "mv": 1.6,
+  "wpn": "VOID BEAM",
+  "rof": 5,
+  "unlock": 1000,
+  "ag": 75
+ }
+]
