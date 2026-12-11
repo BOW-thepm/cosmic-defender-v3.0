@@ -1,0 +1,695 @@
+{
+ "desktop": {
+  "crosshair": {
+   "px": [
+    960,
+    540
+   ],
+   "viewport": [
+    1920,
+    1080
+   ]
+  },
+  "reticle": [
+   {
+    "ship": [
+     0,
+     0
+    ],
+    "shipPx": [
+     960,
+     676
+    ],
+    "boltAt_z_minus20": [
+     960,
+     372
+    ],
+    "boltAt_z_minus50": [
+     960,
+     311
+    ],
+    "crosshairToBoltPathPx": 0
+   },
+   {
+    "ship": [
+     6,
+     0
+    ],
+    "shipPx": [
+     1366,
+     685
+    ],
+    "boltAt_z_minus20": [
+     1108,
+     374
+    ],
+    "boltAt_z_minus50": [
+     1057,
+     312
+    ],
+    "crosshairToBoltPathPx": 220
+   },
+   {
+    "ship": [
+     -8,
+     2
+    ],
+    "shipPx": [
+     370,
+     557
+    ],
+    "boltAt_z_minus20": [
+     757,
+     327
+    ],
+    "boltAt_z_minus50": [
+     829,
+     284
+    ],
+    "crosshairToBoltPathPx": 287
+   },
+   {
+    "ship": [
+     0,
+     4
+    ],
+    "shipPx": [
+     960,
+     394
+    ],
+    "boltAt_z_minus20": [
+     960,
+     276
+    ],
+    "boltAt_z_minus50": [
+     960,
+     255
+    ],
+    "crosshairToBoltPathPx": 167
+   },
+   {
+    "ship": [
+     10,
+     -3
+    ],
+    "shipPx": [
+     1597,
+     877
+    ],
+    "boltAt_z_minus20": [
+     1202,
+     444
+    ],
+    "boltAt_z_minus50": [
+     1120,
+     353
+    ],
+    "crosshairToBoltPathPx": 244
+   }
+  ],
+  "depthAmbiguity": [
+   {
+    "enemy": [
+     0,
+     3,
+     -40
+    ],
+    "enemyPx": [
+     960,
+     278
+    ],
+    "boltPointSameScreenPx": [
+     960,
+     291
+    ],
+    "boltDepthThere": -75,
+    "screenGapPx": 13,
+    "true3DMissDistance": 3,
+    "hitRadius": 1.4
+   },
+   {
+    "enemy": [
+     0,
+     -2.5,
+     -30
+    ],
+    "enemyPx": [
+     960,
+     388
+    ],
+    "boltPointSameScreenPx": [
+     960,
+     388
+    ],
+    "boltDepthThere": -16.2,
+    "screenGapPx": 0,
+    "true3DMissDistance": 2.5,
+    "hitRadius": 1.4
+   },
+   {
+    "enemy": [
+     0,
+     5,
+     -50
+    ],
+    "enemyPx": [
+     960,
+     244
+    ],
+    "boltPointSameScreenPx": [
+     960,
+     291
+    ],
+    "boltDepthThere": -75,
+    "screenGapPx": 47,
+    "true3DMissDistance": 5,
+    "hitRadius": 1.4
+   },
+   {
+    "enemy": [
+     0,
+     1.5,
+     -20
+    ],
+    "enemyPx": [
+     960,
+     337
+    ],
+    "boltPointSameScreenPx": [
+     960,
+     337
+    ],
+    "boltDepthThere": -32.8,
+    "screenGapPx": 0,
+    "true3DMissDistance": 1.5,
+    "hitRadius": 1.4
+   }
+  ],
+  "enemyDrawnHalfExtents": {
+   "enemy:#ff4400": {
+    "halfX": 0.46,
+    "halfY": 0.13,
+    "halfZ": 0.4
+   },
+   "enemy:#ff00aa": {
+    "halfX": 0.93,
+    "halfY": 0.19,
+    "halfZ": 0.74
+   },
+   "enemy:#ffaa00": {
+    "halfX": 1.31,
+    "halfY": 0.38,
+    "halfZ": 1.03
+   },
+   "boss": {
+    "halfX": 2.75,
+    "halfY": 0.65,
+    "halfZ": 2.75
+   }
+  },
+  "hitRadius": {
+   "enemy": 1.4,
+   "boss": 2.3,
+   "heavyBoltMultiplier": 1.3,
+   "playerShipVsEnemyBolt": 1.2
+  },
+  "hitDiameterPx": {
+   "z_minus50": 35,
+   "z_minus30": 51,
+   "z_minus10": 90
+  },
+  "hitRates": {
+   "-50": {
+    "n": 60,
+    "lateral": 7,
+    "exact": 26,
+    "lead": 53,
+    "clamped": 18,
+    "reachN": 42,
+    "reachExact": 21,
+    "reachLead": 42
+   },
+   "-30": {
+    "n": 60,
+    "lateral": 12,
+    "exact": 41,
+    "lead": 53,
+    "clamped": 16,
+    "reachN": 44,
+    "reachExact": 34,
+    "reachLead": 44
+   },
+   "-15": {
+    "n": 60,
+    "lateral": 14,
+    "exact": 54,
+    "lead": 55,
+    "clamped": 15,
+    "reachN": 45,
+    "reachExact": 45,
+    "reachLead": 45
+   }
+  },
+  "spawnOutsideShipRange": "0 of 60"
+ },
+ "portrait": {
+  "crosshair": {
+   "px": [
+    0,
+    0
+   ],
+   "viewport": [
+    390,
+    844
+   ]
+  },
+  "reticle": [
+   {
+    "ship": [
+     0,
+     0
+    ],
+    "shipPx": [
+     195,
+     484
+    ],
+    "boltAt_z_minus20": [
+     195,
+     345
+    ],
+    "boltAt_z_minus50": [
+     195,
+     317
+    ],
+    "crosshairToBoltPathPx": 364
+   },
+   {
+    "ship": [
+     3.84,
+     0
+    ],
+    "shipPx": [
+     313,
+     486
+    ],
+    "boltAt_z_minus20": [
+     239,
+     345
+    ],
+    "boltAt_z_minus50": [
+     224,
+     317
+    ],
+    "crosshairToBoltPathPx": 377
+   },
+   {
+    "ship": [
+     -3.6,
+     2
+    ],
+    "shipPx": [
+     77,
+     425
+    ],
+    "boltAt_z_minus20": [
+     153,
+     323
+    ],
+    "boltAt_z_minus50": [
+     168,
+     304
+    ],
+    "crosshairToBoltPathPx": 344
+   },
+   {
+    "ship": [
+     0,
+     4
+    ],
+    "shipPx": [
+     195,
+     355
+    ],
+    "boltAt_z_minus20": [
+     195,
+     301
+    ],
+    "boltAt_z_minus50": [
+     195,
+     291
+    ],
+    "crosshairToBoltPathPx": 348
+   },
+   {
+    "ship": [
+     4.62,
+     -3
+    ],
+    "shipPx": [
+     325,
+     565
+    ],
+    "boltAt_z_minus20": [
+     246,
+     376
+    ],
+    "boltAt_z_minus50": [
+     229,
+     335
+    ],
+    "crosshairToBoltPathPx": 391
+   }
+  ],
+  "depthAmbiguity": [
+   {
+    "enemy": [
+     0,
+     3,
+     -40
+    ],
+    "enemyPx": [
+     195,
+     301
+    ],
+    "boltPointSameScreenPx": [
+     195,
+     307
+    ],
+    "boltDepthThere": -75,
+    "screenGapPx": 6,
+    "true3DMissDistance": 3,
+    "hitRadius": 1.4
+   },
+   {
+    "enemy": [
+     0,
+     -2.5,
+     -30
+    ],
+    "enemyPx": [
+     195,
+     352
+    ],
+    "boltPointSameScreenPx": [
+     195,
+     352
+    ],
+    "boltDepthThere": -16.2,
+    "screenGapPx": 0,
+    "true3DMissDistance": 2.5,
+    "hitRadius": 1.4
+   },
+   {
+    "enemy": [
+     0,
+     5,
+     -50
+    ],
+    "enemyPx": [
+     195,
+     286
+    ],
+    "boltPointSameScreenPx": [
+     195,
+     307
+    ],
+    "boltDepthThere": -75,
+    "screenGapPx": 22,
+    "true3DMissDistance": 5,
+    "hitRadius": 1.4
+   },
+   {
+    "enemy": [
+     0,
+     1.5,
+     -20
+    ],
+    "enemyPx": [
+     195,
+     329
+    ],
+    "boltPointSameScreenPx": [
+     195,
+     329
+    ],
+    "boltDepthThere": -32.8,
+    "screenGapPx": 0,
+    "true3DMissDistance": 1.5,
+    "hitRadius": 1.4
+   }
+  ],
+  "enemyDrawnHalfExtents": {
+   "enemy:#ff4400": {
+    "halfX": 0.46,
+    "halfY": 0.13,
+    "halfZ": 0.4
+   },
+   "enemy:#ff00aa": {
+    "halfX": 0.93,
+    "halfY": 0.19,
+    "halfZ": 0.74
+   },
+   "enemy:#ffaa00": {
+    "halfX": 1.31,
+    "halfY": 0.38,
+    "halfZ": 1.03
+   },
+   "boss": {
+    "halfX": 2.75,
+    "halfY": 0.65,
+    "halfZ": 2.75
+   }
+  },
+  "hitRadius": {
+   "enemy": 1.4,
+   "boss": 2.3,
+   "heavyBoltMultiplier": 1.3,
+   "playerShipVsEnemyBolt": 1.2
+  },
+  "hitDiameterPx": {
+   "z_minus50": 16,
+   "z_minus30": 23,
+   "z_minus10": 41
+  }
+ },
+ "landscape": {
+  "crosshair": {
+   "px": [
+    0,
+    0
+   ],
+   "viewport": [
+    844,
+    390
+   ]
+  },
+  "reticle": [
+   {
+    "ship": [
+     0,
+     0
+    ],
+    "shipPx": [
+     422,
+     244
+    ],
+    "boltAt_z_minus20": [
+     422,
+     134
+    ],
+    "boltAt_z_minus50": [
+     422,
+     112
+    ],
+    "crosshairToBoltPathPx": 435
+   },
+   {
+    "ship": [
+     6,
+     0
+    ],
+    "shipPx": [
+     569,
+     247
+    ],
+    "boltAt_z_minus20": [
+     476,
+     135
+    ],
+    "boltAt_z_minus50": [
+     457,
+     113
+    ],
+    "crosshairToBoltPathPx": 463
+   },
+   {
+    "ship": [
+     -8,
+     2
+    ],
+    "shipPx": [
+     209,
+     201
+    ],
+    "boltAt_z_minus20": [
+     349,
+     118
+    ],
+    "boltAt_z_minus50": [
+     375,
+     103
+    ],
+    "crosshairToBoltPathPx": 299
+   },
+   {
+    "ship": [
+     0,
+     4
+    ],
+    "shipPx": [
+     422,
+     142
+    ],
+    "boltAt_z_minus20": [
+     422,
+     100
+    ],
+    "boltAt_z_minus50": [
+     422,
+     92
+    ],
+    "crosshairToBoltPathPx": 431
+   },
+   {
+    "ship": [
+     10,
+     0.24
+    ],
+    "shipPx": [
+     677,
+     248
+    ],
+    "boltAt_z_minus20": [
+     512,
+     134
+    ],
+    "boltAt_z_minus50": [
+     481,
+     112
+    ],
+    "crosshairToBoltPathPx": 482
+   }
+  ],
+  "depthAmbiguity": [
+   {
+    "enemy": [
+     0,
+     3,
+     -40
+    ],
+    "enemyPx": [
+     422,
+     100
+    ],
+    "boltPointSameScreenPx": [
+     422,
+     105
+    ],
+    "boltDepthThere": -75,
+    "screenGapPx": 5,
+    "true3DMissDistance": 3,
+    "hitRadius": 1.4
+   },
+   {
+    "enemy": [
+     0,
+     -2.5,
+     -30
+    ],
+    "enemyPx": [
+     422,
+     140
+    ],
+    "boltPointSameScreenPx": [
+     422,
+     140
+    ],
+    "boltDepthThere": -16.2,
+    "screenGapPx": 0,
+    "true3DMissDistance": 2.5,
+    "hitRadius": 1.4
+   },
+   {
+    "enemy": [
+     0,
+     5,
+     -50
+    ],
+    "enemyPx": [
+     422,
+     88
+    ],
+    "boltPointSameScreenPx": [
+     422,
+     105
+    ],
+    "boltDepthThere": -75,
+    "screenGapPx": 17,
+    "true3DMissDistance": 5,
+    "hitRadius": 1.4
+   },
+   {
+    "enemy": [
+     0,
+     1.5,
+     -20
+    ],
+    "enemyPx": [
+     422,
+     122
+    ],
+    "boltPointSameScreenPx": [
+     422,
+     122
+    ],
+    "boltDepthThere": -32.8,
+    "screenGapPx": 0,
+    "true3DMissDistance": 1.5,
+    "hitRadius": 1.4
+   }
+  ],
+  "enemyDrawnHalfExtents": {
+   "enemy:#ff4400": {
+    "halfX": 0.46,
+    "halfY": 0.13,
+    "halfZ": 0.4
+   },
+   "enemy:#ff00aa": {
+    "halfX": 0.93,
+    "halfY": 0.19,
+    "halfZ": 0.74
+   },
+   "enemy:#ffaa00": {
+    "halfX": 1.31,
+    "halfY": 0.38,
+    "halfZ": 1.03
+   },
+   "boss": {
+    "halfX": 2.75,
+    "halfY": 0.65,
+    "halfZ": 2.75
+   }
+  },
+  "hitRadius": {
+   "enemy": 1.4,
+   "boss": 2.3,
+   "heavyBoltMultiplier": 1.3,
+   "playerShipVsEnemyBolt": 1.2
+  },
+  "hitDiameterPx": {
+   "z_minus50": 13,
+   "z_minus30": 18,
+   "z_minus10": 33
+  }
+ }
+}

@@ -1,0 +1,584 @@
+{
+ "desktop": {
+  "reach": {
+   "up": [
+    0,
+    6.32
+   ],
+   "down": [
+    0,
+    -4.85
+   ],
+   "left": [
+    -10.61,
+    0
+   ],
+   "right": [
+    10.55,
+    0
+   ],
+   "upRight": [
+    8.26,
+    5.72
+   ],
+   "downLeft": [
+    -12,
+    -5
+   ],
+   "spawnY": [
+    -3,
+    6.5
+   ],
+   "spawnX": [
+    -11.5,
+    11.5
+   ],
+   "hardBounds": {
+    "x": [
+     -12,
+     12
+    ],
+    "y": [
+     -5,
+     6.5
+    ]
+   }
+  },
+  "largeObjectsMenu": [
+   {
+    "name": "Mesh",
+    "geo": "SphereGeometry",
+    "radius": 420,
+    "dist": 14.9,
+    "angularRadiusDeg": 180,
+    "side": 1,
+    "pool": ""
+   },
+   {
+    "name": "Sprite",
+    "geo": "BufferGeometry",
+    "radius": 165.4,
+    "dist": 360,
+    "angularRadiusDeg": 27.4,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Sprite",
+    "geo": "BufferGeometry",
+    "radius": 136.4,
+    "dist": 360,
+    "angularRadiusDeg": 22.3,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Sprite",
+    "geo": "BufferGeometry",
+    "radius": 108.2,
+    "dist": 360,
+    "angularRadiusDeg": 17.5,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Sprite",
+    "geo": "BufferGeometry",
+    "radius": 126.9,
+    "dist": 360,
+    "angularRadiusDeg": 20.6,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Mesh",
+    "geo": "RingGeometry",
+    "radius": 27,
+    "dist": 290,
+    "angularRadiusDeg": 5.3,
+    "side": 2,
+    "pool": ""
+   },
+   {
+    "name": "Mesh",
+    "geo": "PlaneGeometry",
+    "radius": 169.7,
+    "dist": 17.5,
+    "angularRadiusDeg": 180,
+    "side": 0,
+    "pool": ""
+   }
+  ],
+  "largeObjectsGame": [
+   {
+    "name": "Mesh",
+    "geo": "SphereGeometry",
+    "radius": 420,
+    "dist": 15.1,
+    "angularRadiusDeg": 180,
+    "side": 1,
+    "pool": ""
+   },
+   {
+    "name": "Sprite",
+    "geo": "BufferGeometry",
+    "radius": 165.4,
+    "dist": 358.8,
+    "angularRadiusDeg": 27.5,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Sprite",
+    "geo": "BufferGeometry",
+    "radius": 136.4,
+    "dist": 360.9,
+    "angularRadiusDeg": 22.2,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Sprite",
+    "geo": "BufferGeometry",
+    "radius": 108.2,
+    "dist": 359.7,
+    "angularRadiusDeg": 17.5,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Sprite",
+    "geo": "BufferGeometry",
+    "radius": 126.9,
+    "dist": 361.6,
+    "angularRadiusDeg": 20.6,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Mesh",
+    "geo": "RingGeometry",
+    "radius": 27,
+    "dist": 289.3,
+    "angularRadiusDeg": 5.4,
+    "side": 2,
+    "pool": ""
+   },
+   {
+    "name": "Mesh",
+    "geo": "PlaneGeometry",
+    "radius": 169.7,
+    "dist": 17.7,
+    "angularRadiusDeg": 180,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Mesh",
+    "geo": "BufferGeometry",
+    "radius": 2,
+    "dist": 16.9,
+    "angularRadiusDeg": 6.7,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Mesh",
+    "geo": "BufferGeometry",
+    "radius": 1.7,
+    "dist": 16.5,
+    "angularRadiusDeg": 5.8,
+    "side": 0,
+    "pool": ""
+   }
+  ]
+ },
+ "portrait": {
+  "reach": {
+   "up": [
+    0,
+    6.5
+   ],
+   "down": [
+    0,
+    -5
+   ],
+   "left": [
+    -3.75,
+    0
+   ],
+   "right": [
+    3.72,
+    0
+   ],
+   "upRight": [
+    2.43,
+    6.5
+   ],
+   "downLeft": [
+    -4.68,
+    -5
+   ],
+   "spawnY": [
+    -3,
+    6.5
+   ],
+   "spawnX": [
+    -11.5,
+    11.5
+   ],
+   "hardBounds": {
+    "x": [
+     -12,
+     12
+    ],
+    "y": [
+     -5,
+     6.5
+    ]
+   }
+  },
+  "largeObjectsMenu": [
+   {
+    "name": "Mesh",
+    "geo": "SphereGeometry",
+    "radius": 420,
+    "dist": 14.9,
+    "angularRadiusDeg": 180,
+    "side": 1,
+    "pool": ""
+   },
+   {
+    "name": "Sprite",
+    "geo": "BufferGeometry",
+    "radius": 165.4,
+    "dist": 360,
+    "angularRadiusDeg": 27.4,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Sprite",
+    "geo": "BufferGeometry",
+    "radius": 136.4,
+    "dist": 360,
+    "angularRadiusDeg": 22.3,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Sprite",
+    "geo": "BufferGeometry",
+    "radius": 108.2,
+    "dist": 360,
+    "angularRadiusDeg": 17.5,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Sprite",
+    "geo": "BufferGeometry",
+    "radius": 126.9,
+    "dist": 360,
+    "angularRadiusDeg": 20.6,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Mesh",
+    "geo": "RingGeometry",
+    "radius": 27,
+    "dist": 290,
+    "angularRadiusDeg": 5.3,
+    "side": 2,
+    "pool": ""
+   },
+   {
+    "name": "Mesh",
+    "geo": "PlaneGeometry",
+    "radius": 169.7,
+    "dist": 17.5,
+    "angularRadiusDeg": 180,
+    "side": 0,
+    "pool": ""
+   }
+  ],
+  "largeObjectsGame": [
+   {
+    "name": "Mesh",
+    "geo": "SphereGeometry",
+    "radius": 420,
+    "dist": 14.9,
+    "angularRadiusDeg": 180,
+    "side": 1,
+    "pool": ""
+   },
+   {
+    "name": "Sprite",
+    "geo": "BufferGeometry",
+    "radius": 165.4,
+    "dist": 359.5,
+    "angularRadiusDeg": 27.4,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Sprite",
+    "geo": "BufferGeometry",
+    "radius": 136.4,
+    "dist": 360.4,
+    "angularRadiusDeg": 22.2,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Sprite",
+    "geo": "BufferGeometry",
+    "radius": 108.2,
+    "dist": 359.9,
+    "angularRadiusDeg": 17.5,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Sprite",
+    "geo": "BufferGeometry",
+    "radius": 126.9,
+    "dist": 360.6,
+    "angularRadiusDeg": 20.6,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Mesh",
+    "geo": "RingGeometry",
+    "radius": 27,
+    "dist": 289.7,
+    "angularRadiusDeg": 5.3,
+    "side": 2,
+    "pool": ""
+   },
+   {
+    "name": "Mesh",
+    "geo": "PlaneGeometry",
+    "radius": 169.7,
+    "dist": 17.6,
+    "angularRadiusDeg": 180,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Mesh",
+    "geo": "BufferGeometry",
+    "radius": 2,
+    "dist": 14.1,
+    "angularRadiusDeg": 8,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Mesh",
+    "geo": "BufferGeometry",
+    "radius": 1.7,
+    "dist": 13.7,
+    "angularRadiusDeg": 7,
+    "side": 0,
+    "pool": ""
+   }
+  ]
+ },
+ "landscape": {
+  "reach": {
+   "up": [
+    0,
+    4.75
+   ],
+   "down": [
+    0,
+    -4.48
+   ],
+   "left": [
+    -11.88,
+    2.27
+   ],
+   "right": [
+    11.16,
+    3.7
+   ],
+   "upRight": [
+    10.58,
+    4.94
+   ],
+   "downLeft": [
+    -11.88,
+    2.26
+   ],
+   "spawnY": [
+    -3,
+    6.5
+   ],
+   "spawnX": [
+    -11.5,
+    11.5
+   ],
+   "hardBounds": {
+    "x": [
+     -12,
+     12
+    ],
+    "y": [
+     -5,
+     6.5
+    ]
+   }
+  },
+  "largeObjectsMenu": [
+   {
+    "name": "Mesh",
+    "geo": "SphereGeometry",
+    "radius": 420,
+    "dist": 14.9,
+    "angularRadiusDeg": 180,
+    "side": 1,
+    "pool": ""
+   },
+   {
+    "name": "Sprite",
+    "geo": "BufferGeometry",
+    "radius": 165.4,
+    "dist": 360,
+    "angularRadiusDeg": 27.4,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Sprite",
+    "geo": "BufferGeometry",
+    "radius": 136.4,
+    "dist": 360,
+    "angularRadiusDeg": 22.3,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Sprite",
+    "geo": "BufferGeometry",
+    "radius": 108.2,
+    "dist": 360,
+    "angularRadiusDeg": 17.5,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Sprite",
+    "geo": "BufferGeometry",
+    "radius": 126.9,
+    "dist": 360,
+    "angularRadiusDeg": 20.6,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Mesh",
+    "geo": "RingGeometry",
+    "radius": 27,
+    "dist": 290,
+    "angularRadiusDeg": 5.3,
+    "side": 2,
+    "pool": ""
+   },
+   {
+    "name": "Mesh",
+    "geo": "PlaneGeometry",
+    "radius": 169.7,
+    "dist": 17.5,
+    "angularRadiusDeg": 180,
+    "side": 0,
+    "pool": ""
+   }
+  ],
+  "largeObjectsGame": [
+   {
+    "name": "Mesh",
+    "geo": "SphereGeometry",
+    "radius": 420,
+    "dist": 15.2,
+    "angularRadiusDeg": 180,
+    "side": 1,
+    "pool": ""
+   },
+   {
+    "name": "Sprite",
+    "geo": "BufferGeometry",
+    "radius": 165.4,
+    "dist": 358.8,
+    "angularRadiusDeg": 27.5,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Sprite",
+    "geo": "BufferGeometry",
+    "radius": 136.4,
+    "dist": 360.9,
+    "angularRadiusDeg": 22.2,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Sprite",
+    "geo": "BufferGeometry",
+    "radius": 108.2,
+    "dist": 359.6,
+    "angularRadiusDeg": 17.5,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Sprite",
+    "geo": "BufferGeometry",
+    "radius": 126.9,
+    "dist": 361.5,
+    "angularRadiusDeg": 20.6,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Mesh",
+    "geo": "RingGeometry",
+    "radius": 27,
+    "dist": 289.3,
+    "angularRadiusDeg": 5.4,
+    "side": 2,
+    "pool": ""
+   },
+   {
+    "name": "Mesh",
+    "geo": "PlaneGeometry",
+    "radius": 169.7,
+    "dist": 18,
+    "angularRadiusDeg": 180,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Mesh",
+    "geo": "BufferGeometry",
+    "radius": 2,
+    "dist": 13.9,
+    "angularRadiusDeg": 8.1,
+    "side": 0,
+    "pool": ""
+   },
+   {
+    "name": "Mesh",
+    "geo": "BufferGeometry",
+    "radius": 1.7,
+    "dist": 13.4,
+    "angularRadiusDeg": 7.2,
+    "side": 0,
+    "pool": ""
+   }
+  ]
+ }
+}
