@@ -8,6 +8,7 @@ import { ENEMY_SCALE } from '../data/sortie.js';
 import { playSFX } from '../audio/audio.js';
 import { makePlayerBullet, makeEnemyBullet, makeEnemy, release, syncEntityLights, clearEntityLights } from '../render/entities.js';
 import { explode, muzzleFlash } from '../render/fx.js';
+import { reducedMotion } from '../render/theme.js';
 import { cockpitPose, applyPose, cockpitFov } from '../render/sortieCamera.js';
 import { shipYaw, modelYaw, wrapAngle } from '../sim/sortie/frame.js';
 import { drain } from '../sim/sortie/events.js';
@@ -119,7 +120,7 @@ export function pilotPose(alpha) {
     : { x: p.x, z: p.z, h: S.flight.heading };
 }
 
-/** Place the cockpit camera (no roll: the bolt line stays on the screen's centre line; shake is a small offset). */
+/** Place the cockpit camera: a gentle bank into turns and a small shake on hits, neither with reduced motion. */
 export function placeCamera(pose, dt = 0) {
   const cam = G.camera;
   const fov = cockpitFov(innerWidth / innerHeight);
@@ -129,10 +130,13 @@ export function placeCamera(pose, dt = 0) {
   applyPose(cam, cockpitPose(pose, pose.h));
   // Banking: a gentle roll into the turn (cosmetic). The reticle is projected through the
   // rolled camera, so it stays exactly on the bolt line.
-  const turn = G.sortie ? G.sortie.turnIn : 0;
-  roll += (-turn * .05 - roll) * Math.min(1, dt * 6);
+  // Reduced motion (system setting): no roll and no shake; the view stays level and steady.
+  const calm = reducedMotion();
+  const turn = G.sortie && !calm ? G.sortie.turnIn : 0;
+  roll = calm ? 0 : roll + (-turn * .05 - roll) * Math.min(1, dt * 6);
   if (roll) cam.rotateZ(roll);
-  if (shake > .001) {
+  if (calm) shake = 0;
+  else if (shake > .001) {
     cam.position.x += (Math.random() - .5) * shake * .25; cam.position.y += (Math.random() - .5) * shake * .18;
     shake *= Math.pow(.02, dt);
   }

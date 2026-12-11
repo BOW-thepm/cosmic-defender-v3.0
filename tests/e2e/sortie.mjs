@@ -1,4 +1,4 @@
-// Phase 2.2b Sortie prototype tests (S1–S9). Everything runs locally: a preview-style
+// Phase 2.2b Sortie prototype tests (S1–S9; S10 reduced motion added in 2.3a). Everything runs locally: a preview-style
 // build (VITE_SORTIE=1, local relay URL), a production build (no flag), the relay under
 // `wrangler dev --local` for the phone controller, and Chromium for desktop and phones.
 //   node tests/e2e/sortie.mjs          (env SORTIE_ONLY=S2,S8 to run some groups)
@@ -434,6 +434,42 @@ async function S9() {
   await ctx.close();
 }
 
+// ── S10 Reduced motion (Phase 2.3a): no cockpit roll or camera shake when the system asks for less motion ──
+// Each page turns hard (D held) while an enemy is moved onto the ship every frame (rams and
+// damage, which shake the camera). The camera is sampled after every rendered frame: its roll
+// (the right vector's tilt) and its height change (the eye height is fixed, so any change is shake).
+async function S10() {
+  const rows = {};
+  for (const [name, rm] of [['normal', 'no-preference'], ['reduced', 'reduce']]) {
+    const { ctx, page } = await open(PRE + '/?sortie=1&seed=12', { viewport: { width: 1280, height: 720 }, reducedMotion: rm });
+    await sortieReady(page);
+    await page.keyboard.press('Enter');
+    await until(async () => (await st(page)).phase === 'fly', 3000);
+    await until(() => page.evaluate(() => window.__CD__.G.enemies.length > 0), 15000);
+    await page.keyboard.down('d');
+    rows[name] = await page.evaluate(() => new Promise(done => {
+      const G = window.__CD__.G, cam = G.camera, right = cam.position.clone(), t0 = performance.now();
+      let y0 = null, maxDy = 0, maxRoll = 0, frames = 0;
+      const frame = () => {
+        G.hp = G.maxHp;
+        const e = G.enemies[0]; if (e && G.ship) { e.pos.x = G.ship.pos.x; e.pos.z = G.ship.pos.z; }
+        right.set(1, 0, 0).applyQuaternion(cam.quaternion);
+        maxRoll = Math.max(maxRoll, Math.abs(Math.asin(Math.max(-1, Math.min(1, right.y)))));
+        if (y0 === null) y0 = cam.position.y; maxDy = Math.max(maxDy, Math.abs(cam.position.y - y0));
+        frames++;
+        if (performance.now() - t0 < 3000) requestAnimationFrame(frame);
+        else done({ maxRoll: +maxRoll.toFixed(4), maxDy: +maxDy.toFixed(4), frames, dmg: +G.sortie.dmgTaken.toFixed(1), turnIn: +G.sortie.turnIn.toFixed(2) });
+      };
+      requestAnimationFrame(frame);
+    }));
+    await page.keyboard.up('d');
+    await ctx.close();
+  }
+  const n = rows.normal, r = rows.reduced;
+  record('S10', 'Reduced motion: no cockpit roll or camera shake (without the setting both are present)',
+    r.maxRoll < 1e-4 && r.maxDy < 1e-4 && r.dmg > 0 && n.maxRoll > .01 && n.maxDy > .005 && n.dmg > 0, JSON.stringify(rows));
+}
+
 // ── Run ──
 try {
   console.log('Building preview (VITE_SORTIE=1) and production bundles…');
@@ -441,7 +477,7 @@ try {
   build('dist-sortie-prod', { VITE_RELAY_URL: `ws://127.0.0.1:${RELAY_PORT}` });
   await serve('dist-sortie', PRE_PORT); await serve('dist-sortie-prod', PROD_PORT);
   browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
-  for (const [id, fn] of [['S1', S1], ['S2', S2], ['S3', S3], ['S4', S4], ['S5', S5], ['S6', S6], ['S7', S7], ['S8', S8], ['S9', S9]]) {
+  for (const [id, fn] of [['S1', S1], ['S2', S2], ['S3', S3], ['S4', S4], ['S5', S5], ['S6', S6], ['S7', S7], ['S8', S8], ['S9', S9], ['S10', S10]]) {
     if (!want(id)) continue;
     try { await fn(); } catch (e) { record(id, 'group threw', false, String(e && e.stack || e).split('\n').slice(0, 3).join(' | ')); }
   }
