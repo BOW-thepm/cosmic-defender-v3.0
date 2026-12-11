@@ -139,3 +139,8 @@ rejoin at once when visible; rejoin after a link timeout if no new link starts w
 relay connection attempt at a time; after direct has failed once in a session, wait 2.5 s (not
 8 s) for direct before using the relay; relay absence fix; connection-test labelling and notes.
 Tests: T36a–d (phone.mjs), T34f, relay replaced-socket test.
+
+Relay fix deployed to **staging only**: version `ed1aa3d0-36f7-47b6-8113-faeb22ba53bc`. Staging
+smoke test now also checks that a phone rejoining replaces the old socket, that the old socket's
+late close does not report the phone as gone, and that the new connection still signals. The
+first-link 8 s direct-path wait is unchanged by decision; no network-path preference is stored.

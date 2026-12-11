@@ -63,11 +63,24 @@ test('staging: pairing, remembered join, signalling, frames, STUN config, revoca
   d.send({ t: 'ice' });
   const ice = (await d.next('ice', 8000)).iceServers;
   assert.deepEqual(ice, [{ urls: 'stun:stun.cloudflare.com:3478' }]);
+  // Phone reconnects (as after backgrounding): the new socket replaces the old one, and the
+  // old socket closing late must not tell the desktop the phone is gone.
+  const r0 = Date.now();
+  const p2 = await join(r.pairingId, r.phone, 'phone'); await p2.next('ready', 8000);
+  assert.equal((await p.closedWith(8000)).code, 4000, 'old phone socket replaced');
+  const peer2 = await d.next('peer', 8000);
+  assert.ok(peer2.present && peer2.joinNonce === p2.joinNonce, 'desktop told about the new phone connection');
+  p.end();                                             // the old socket's last gasp, after the new join
+  await new Promise(res => setTimeout(res, 1500));
+  assert.ok(!d.msgs.some(m => m.t === 'peer' && m.present === false), 'old socket reported the phone as gone');
+  d.send({ t: 'signal', body: { kind: 'offer', x: 2 } });
+  assert.deepEqual((await p2.next('signal', 8000)).body, { kind: 'offer', x: 2 }, 'replacement connection still signals');
+  const rejoinMs = Date.now() - r0 - 1500;
   const v0 = Date.now();
   d.send({ t: 'revoke' });
-  await Promise.all([p.next('revoked', 8000), d.next('revoked', 8000)]);
+  await Promise.all([p2.next('revoked', 8000), d.next('revoked', 8000)]);
   const revokeMs = Date.now() - v0;
   const again = await join(r.pairingId, r.phone, 'phone');
   assert.equal((await again.next('error', 8000)).code, 'revoked');
-  console.log('timings', JSON.stringify({ pairMs, signalMs, frameMs, revokeMs }));
+  console.log('timings', JSON.stringify({ pairMs, signalMs, frameMs, rejoinMs, revokeMs }));
 });
