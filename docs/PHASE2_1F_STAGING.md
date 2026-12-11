@@ -1,0 +1,99 @@
+# Phase 2.1f: staging relay and real-device testing
+
+**Status:** staging relay deployed on Cloudflare's **free plan**; the Vercel preview of
+`feature/cosmic-defender-upgrade` is connected to it. No production relay exists. Production on
+Vercel, `main`, and Vercel's deployment protection are unchanged. Real-device results are
+recorded in §5 once the phone tests have been run.
+
+## 1. What is deployed
+
+| Item | Value |
+|---|---|
+| Relay (staging) | `https://cosmic-relay-staging.oyeyemi8899.workers.dev` (Worker `cosmic-relay-staging`, workers.dev, free plan) |
+| Durable Objects | OfferDO, PairingDO, RateDO, SQLite-backed (free plan type) |
+| Relay settings | STUN `stun.cloudflare.com:3478`; no TURN (P2); `DEV_TRUST_TEST_IP = "0"` |
+| Allowed origins | `https://cosmic-defender-v3-0-*-bow-projects.vercel.app` (`*` = one deployment-hash token) and the branch preview `https://cosmic-defender-v3-0-git-feature-cosmic-def-e5b7a4-bow-projects.vercel.app` |
+| Game build variable | `VITE_RELAY_URL` = the relay address, Vercel project env, **Preview, branch `feature/cosmic-defender-upgrade` only** |
+| Credentials | Cloudflare API token stored as a network secret in the cloud environment used for this repository; never in the repository, logs or chat |
+
+Deploy the relay again (staging only): `cd relay && npx wrangler deploy --env staging`.
+Smoke test: `cd relay && RELAY_URL=<staging address> node --test test/staging.smoke.mjs`
+(add `NODE_USE_ENV_PROXY=1` on a machine whose HTTPS goes through a proxy).
+
+## 2. Before testing
+
+- **Computer:** a desktop browser (Chrome, Edge, Firefox or Safari), signed in to Vercel, because
+  previews require Vercel login.
+- **Phone:** Android (Chrome) or iPhone (Safari), **signed in to Vercel in the same browser** you
+  will use for the controller page (open `vercel.com` and log in once). Otherwise the QR code opens
+  a Vercel login page instead of the controller.
+- Both on the **same Wi-Fi** for the first tests; mobile data later.
+- Open the game at the branch preview:
+  `https://cosmic-defender-v3-0-git-feature-cosmic-def-e5b7a4-bow-projects.vercel.app`
+
+## 3. Phone test script
+
+Each step says what to do and what you should see. Use **CONNECTION TEST** (phone: ☰ → CONNECTION
+TEST) to measure; press **WI-FI** or **MOBILE DATA** to label the network before each block, and
+**START TEST** once at the beginning.
+
+### A. QR pairing (Wi-Fi)
+1. Computer: Settings → PHONE CONTROLLER → MANAGE → LINK PHONE. A QR code and a countdown appear.
+2. Phone: scan it with the camera app and open the link.
+   *Expect:* the controller page opens, the address bar shows no code, and both screens show the
+   **same 6-digit number** and each other's device name and key fingerprint.
+3. Press IT MATCHES on the phone, then LINK PHONE on the computer.
+   *Expect:* phone bar "Connected · direct", a round trip in ms; computer: HUD chip connected.
+
+### B. Play and measure latency (Wi-Fi)
+4. Start a mission on the computer. Steer, FIRE, EMP, BOLT and ⏸ from the phone for **2 minutes**.
+   *Expect:* the ship responds; pause/resume works from the phone.
+5. ☰ → CONNECTION TEST: note the line `direct · wifi: … round trip median … input→screen ≈ …`.
+
+### C. Remembered pairing
+6. Close the controller tab on the phone, reopen the preview's `/controller.html`
+   (or the browser history entry).
+   *Expect:* it reconnects on its own (no QR) within a few seconds.
+
+### D. Phone page closed and browser backgrounded (mid-mission)
+7. During a mission, close the controller tab.
+   *Expect:* the computer pauses within about 1.5 s and offers CONTINUE WITHOUT PHONE.
+8. Reopen it, then switch to another app for 10 s and come back.
+   *Expect:* the computer pauses when the phone page is hidden or the link drops; on return the
+   phone reconnects; the game stays paused until you resume (FIRE held while reconnecting is ignored).
+
+### E. Network switching
+9. During a mission on Wi-Fi, turn Wi-Fi **off** on the phone (mobile data on).
+   *Expect:* the computer pauses; the phone shows Reconnecting… then Connected on mobile data.
+   Note the recovery time shown in CONNECTION TEST ("Recoveries").
+10. Label MOBILE DATA, play 2 minutes, then turn Wi-Fi back **on** and repeat the note.
+
+### F. Mobile data latency
+11. With the phone on mobile data (computer on its normal connection), play 2 minutes.
+    The route will usually show `srflx` (through NAT). If it shows "via relay", note that too.
+
+### G. Relay fallback
+12. CONNECTION TEST → FORCE RELAY PATH (the page reloads). *Expect:* "Connected · via relay".
+13. Play 1–2 minutes on Wi-Fi, then on mobile data. Then USE DIRECT PATH to return.
+
+### H. Revocation
+14. Computer: Settings → PHONE CONTROLLER → MANAGE → UNPAIR the phone, and confirm.
+    *Expect:* within about a second the phone says UNPAIRED and stops controlling; scanning an old
+    QR or reopening the page does not reconnect (a new QR is needed).
+
+### I. Results
+15. Phone: ☰ → CONNECTION TEST → **COPY RESULTS**, and paste the text into the chat. It contains
+    round-trip statistics, routes, recoveries and page/network events; no keys or pairing ids.
+    Also note anything that looked wrong, with the step number, phone model and browser.
+
+## 4. Free-plan usage
+
+The relay counts every incoming WebSocket message. Direct play uses about 250 messages an hour;
+relay fallback 26,000–68,000 an hour (52,000 typical), and the connection test adds about 7,200
+an hour on the relay path while it runs. The free plan allows 100,000 a day for the whole account,
+so keep relay-path tests (step G) to a few minutes. If the daily limit is reached the relay stops
+answering until the next day; the game itself is unaffected.
+
+## 5. Results
+
+*(To be filled in from the phone results.)*
