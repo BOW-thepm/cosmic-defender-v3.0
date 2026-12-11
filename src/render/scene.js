@@ -109,9 +109,10 @@ function planetTexture() {
 
 function buildPlanet() {
   const g = new THREE.Group();
-  g.position.set(-250, -290, -210);
-  g.add(new THREE.Mesh(new THREE.SphereGeometry(125, 64, 40), new THREE.MeshLambertMaterial({ map: planetTexture(), color: 0x7d8a96, fog: false })));
-  const atmo = new THREE.Mesh(new THREE.SphereGeometry(128.5, 64, 40), new THREE.ShaderMaterial({
+  // Low in the far lower-left: a horizon arc at the edge of play, never behind the action.
+  g.position.set(-162, -172, -100);
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(50, 64, 40), new THREE.MeshLambertMaterial({ map: planetTexture(), color: 0x7d8a96, fog: false })));
+  const atmo = new THREE.Mesh(new THREE.SphereGeometry(51.4, 64, 40), new THREE.ShaderMaterial({
     uniforms: { uCol: { value: new THREE.Color(0x5fb8d8) }, uSun: { value: new THREE.Vector3(.5, .75, .45).normalize() } },
     vertexShader: `varying vec3 vN; varying vec3 vV; varying vec3 vW;
       void main(){ vec4 mv = modelViewMatrix * vec4(position,1.); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz);
