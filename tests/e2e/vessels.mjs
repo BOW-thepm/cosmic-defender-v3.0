@@ -10,9 +10,9 @@
 // V1  envelope: posed like Classic (pitch -.32…-.24, bank ±.36) every vertex stays inside
 //     the measured pre-2.3a limits (|x| ≤ 1.71, |y| ≤ 1.24, z -1.56…1.44)
 // V2  Classic fit: the real model, driven into each clamped corner on the 15 responsive
-//     viewports, reaches no further than today's ships do there (projected box within the
-//     union of the pre-2.3a boxes + 2 px, and no HUD panel or touch control that none of
-//     them touched). The clamp uses a fixed 2.1 × .8 box (render/viewport.js), and the
+//     viewports, reaches no further towards the screen edges than today's ships do there
+//     (the two outward sides of the projected box within the union of the pre-2.3a boxes
+//     + 2 px) and touches no HUD panel or touch control that none of them touched. The clamp uses a fixed 2.1 × .8 box (render/viewport.js), and the
 //     pre-2.3a models already reach past it at some corners: the baseline records that.
 // V3  shield: every model-space vertex lies inside the shield shell (2.15 × .95 × 1.75)
 // V4  contract: 4 draw objects (hull first), the same engine counts, ≤ 1,200 triangles
@@ -305,17 +305,21 @@ if (BASELINE) {
       a.box = [Math.min(a.box[0], f.box[0]), Math.min(a.box[1], f.box[1]), Math.max(a.box[2], f.box[2]), Math.max(a.box[3], f.box[3])];
       f.hits.forEach(h => a.hits.add(h));
     }
-    const bad = [];
+    const bad = []; let inward = 0;
     for (const f of data.fit) {
       const a = allow[`${f.vp}/${f.corner}`];
       if (f.missing || !a) { bad.push(`${f.vp} ship${f.ship} ${f.corner} not measured`); continue; }
-      const over = [a.box[0] - f.box[0], a.box[1] - f.box[1], f.box[2] - a.box[2], f.box[3] - a.box[3]].map(v => Math.max(0, v));
+      // Only the two sides facing the corner's screen edges can push the ship off screen; growth
+      // towards the middle of the screen is open play area (HUD and touch contact is checked below).
+      const out = { topLeft: [0, 1], topRight: [2, 1], bottomLeft: [0, 3], bottomRight: [2, 3] }[f.corner];
+      const over = [a.box[0] - f.box[0], a.box[1] - f.box[1], f.box[2] - a.box[2], f.box[3] - a.box[3]].map((v, i) => out.includes(i) ? Math.max(0, v) : 0);
+      inward = Math.max(inward, ...[a.box[0] - f.box[0], a.box[1] - f.box[1], f.box[2] - a.box[2], f.box[3] - a.box[3]].filter((v, i) => !out.includes(i)));
       const newHits = f.hits.filter(h => !a.hits.has(h));
       if (Math.max(...over) > PX_TOL || newHits.length) bad.push(`${f.vp} ship${f.ship} ${f.corner} +${Math.max(...over)}px ${newHits.join(',')}`);
     }
     const same = data.fit.filter(f => !f.onScreen || f.hits.length).length, before = B.fit.filter(f => !f.onScreen || f.hits.length).length;
-    record('V2', `Classic corners: no ship reaches further than today's ships (${data.fit.length} checks: 15 viewports × 7 ships × 4 corners)`, !bad.length && data.fit.length === B.fit.length,
-      bad.length ? bad.slice(0, 8).join('; ') : `corners past the screen edge or on a HUD panel/touch control: ${same} now, ${before} before 2.3a (pre-existing; the clamp box is 2.1 × .8)`);
+    record('V2', `Classic corners: no ship reaches further towards the edges or onto more HUD than today's ships (${data.fit.length} checks: 15 viewports × 7 ships × 4 corners)`, !bad.length && data.fit.length === B.fit.length,
+      bad.length ? bad.slice(0, 8).join('; ') : `corners past the screen edge or on a HUD panel/touch control: ${same} now, ${before} before 2.3a (pre-existing; the clamp box is 2.1 × .8); largest growth towards the screen centre ${inward}px`);
   }
   if (want('V3')) {
     const bad = ids.filter(id => S[id].shield > SHIELD.max);
