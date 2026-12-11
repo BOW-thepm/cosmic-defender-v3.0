@@ -16,6 +16,9 @@ import { stopShowcase } from '../ui/menuShowcase.js';
 
 export function restore(snap) {
   const s = typeof snap === 'string' ? JSON.parse(snap) : snap;
+  // Phase 2.2a: Sortie missions are not playable yet. Refuse before touching the current
+  // mission, so the Classic loop can never run Sortie state.
+  if (s && s.v === 2 && s.mode === 'sortie') throw new Error('restore: Sortie missions are not enabled in this build');
   // Drop everything from the previous mission (entities, timers, meshes, particles).
   G.enemies = []; G.bullets = []; G.powerups = []; G.timers = []; G.ship = null;
   clearParticles(); clearPresentation();

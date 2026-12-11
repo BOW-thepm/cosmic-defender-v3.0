@@ -11,6 +11,15 @@ import { ACHS } from '../data/achievements.js';
 import { SHIPS } from '../data/ships.js';
 
 export const SNAPSHOT_VERSION = 1;
+/**
+ * Phase 2.2: a Sortie mission (G.sortie set) is written as version 2: the v1 fields plus
+ * `mode: 'sortie'`, the `sortie` block and velocity vectors on entities. A Classic mission
+ * is still written exactly as version 1, so Classic snapshots and state hashes are unchanged.
+ */
+export const SORTIE_SNAPSHOT_VERSION = 2;
+
+/** Plain deep copy of JSON-safe data (the Sortie block holds only numbers, strings, booleans, arrays and objects). */
+const plainCopy = v => JSON.parse(JSON.stringify(v));
 
 /** Scalar SessionState fields, copied verbatim. */
 export const SCALAR_FIELDS = [
@@ -74,13 +83,15 @@ export function snapshot() {
   s.enemies = G.enemies.map(plainEntity);
   s.bullets = G.bullets.map(plainEntity);
   s.powerups = G.powerups.map(plainEntity);
+  if (G.sortie) { s.v = SORTIE_SNAPSHOT_VERSION; s.mode = 'sortie'; s.sortie = plainCopy(G.sortie); }
   return s;
 }
 
 /** Validate a snapshot's shape; throws with a reason. */
 export function validateSnapshot(s) {
   if (!s || typeof s !== 'object') throw new Error('snapshot: not an object');
-  if (s.v !== SNAPSHOT_VERSION) throw new Error('snapshot: unsupported version ' + s.v);
+  if (s.v !== SNAPSHOT_VERSION && s.v !== SORTIE_SNAPSHOT_VERSION) throw new Error('snapshot: unsupported version ' + s.v);
+  if (s.v === SORTIE_SNAPSHOT_VERSION && (s.mode !== 'sortie' || !s.sortie || typeof s.sortie !== 'object')) throw new Error('snapshot: version 2 needs a sortie block');
   for (const k of SCALAR_FIELDS) if (!(k in s)) throw new Error('snapshot: missing ' + k);
   if (!SHIPS[s.sel]) throw new Error('snapshot: unknown ship ' + s.sel);
   for (const k of ['enemies', 'bullets', 'powerups', 'timers', 'lvlChoices', 'runAchs']) if (!Array.isArray(s[k])) throw new Error('snapshot: bad ' + k);
@@ -97,9 +108,11 @@ export function applySnapshot(s) {
   G.lvlChoices = s.lvlChoices.slice();
   G.runAchs = s.runAchs.map(id => ACHS.find(a => a.id === id)).filter(Boolean);
   G.ship = s.ship ? { pos: toVec(s.ship.pos), rz: s.ship.rz } : null;
-  G.enemies = s.enemies.map(o => liveEntity(o, ['pos']));
+  const sortie = s.v === SORTIE_SNAPSHOT_VERSION;
+  G.enemies = s.enemies.map(o => liveEntity(o, sortie ? ['pos', 'vel'] : ['pos']));
   G.bullets = s.bullets.map(o => liveEntity(o, ['pos', 'vel']));
   G.powerups = s.powerups.map(o => liveEntity(o, ['pos']));
+  G.sortie = sortie ? plainCopy(s.sortie) : null;
   G.settingsOpen = false;
 }
 

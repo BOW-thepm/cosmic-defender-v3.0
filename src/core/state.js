@@ -25,6 +25,8 @@ export const G = {
   /* level-up */ lvlChoices: [], lvlBonus: 0, bossWarn: false,
   /* bg */ nebulas: [], bgStars: null,
   isDaily: false, bossSpawning: false, settingsOpen: false,
+  /* Phase 2.2: the Sortie block (src/sim/sortie/state.js). Always null in Classic; not a SCALAR_FIELD. */
+  sortie: null,
 };
 
 // Menu-side selection (the original `_si`).
