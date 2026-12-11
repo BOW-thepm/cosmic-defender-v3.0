@@ -57,24 +57,35 @@ const BUILDERS = {
     [-.45, -.15, .15, .45].forEach(x => k.engine(x, -.02, 1.2, .12, L.trim, L.engine));
   },
   // Stealth racer: faceted flying wing, raised spine, canted twin tails, slot engines.
+  // 2.3a: two-tone faceted wing panels, engines recessed in slots, amber trailing-edge lights.
   phantom(k, L) {
     k.hull(plateGeo(mirror([[0, -1.45], [.35, -.7], [1.68, .78], [1.18, .92], [.5, .55], [0, .78]]), .09, .02), L.hull, [0, 0, 0]);
     k.hull(plateGeo(mirror([[0, -1.2], [.3, -.3], [.28, .62], [0, .72]]), .18, .02), L.hull2, [0, .1, 0]);
+    k.pair('hull', () => plateGeo([[.42, -.4], [1.3, .62], [1.05, .72], [.45, .2]], .02), L.hull2, [0, .055, 0]);
     k.pair('hull', () => plateGeo([[0, 0], [.06, 0], [.06, .5], [0, .5]], .32), L.hull2, [.36, .22, .36], [0, 0, -.5]);
     k.pair('glow', () => boxGeo(.9, .02, .035), L.accent, [.9, .055, .12], [0, -.84, 0]);
     k.pair('glow', () => boxGeo(.4, .02, .035), L.accent, [1.3, .055, .84], [0, .2, 0]);
+    k.pair('glow', () => boxGeo(.07, .03, .04), L.accent, [1.6, .03, .8]);
+    k.pair('glow', () => boxGeo(.07, .03, .04), L.accent, [.84, .03, .74], [0, .5, 0]);
+    k.pair('hull', () => boxGeo(.05, .16, .3), L.trim, [.29, .05, .63]);
+    k.hull(boxGeo(.06, .16, .3), L.trim, [0, .05, .63]);
+    k.hull(plateGeo(mirror([[0, .48], [.33, .48], [.33, .66], [0, .8]]), .03), L.trim, [0, .14, 0]);
     k.glass(sphere(.15), [0, .2, -.55], [0, 0, 0], [1.1, .6, 3]);
     k.engine(.16, .04, .72, .1, L.trim, L.engine).engine(-.16, .04, .72, .1, L.trim, L.engine);
   },
   // Dual-core fighter: twin reactor nacelles joined by a short wing, central cockpit pod.
+  // 2.3a: reactor rings round each nacelle, a collar round the cockpit pod.
   nova(k, L) {
     k.hull(bodyGeo(.07, .27, 1.7, 8), L.hull, [0, .05, -.35], [0, 0, 0], [1, .85, 1]);
     k.pair('hull', () => bodyGeo(.2, .26, 2.1, 10), L.hull2, [.78, 0, .1]);
     k.pair('hull', () => bodyGeo(.27, .27, .16, 10), L.trim, [.78, 0, -.95]);
     k.pair('glow', () => bodyGeo(.275, .275, .1, 10), L.accent, [.78, 0, .05]);
+    k.pair('hull', () => new THREE.TorusGeometry(.29, .035, 4, 12), L.trim, [.78, 0, -.5]);
+    k.pair('hull', () => new THREE.TorusGeometry(.3, .035, 4, 12), L.trim, [.78, 0, .55]);
     k.hull(plateGeo(mirror([[0, -.15], [.8, -.25], [.9, .45], [0, .55]]), .08, .02), L.hull, [0, -.02, 0]);
     k.pair('hull', () => plateGeo([[0, .0], [.55, .45], [.58, .62], [0, .6]], .05), L.hull, [.98, 0, .1]);
     k.pair('glow', () => boxGeo(.05, .05, .1), '#ff5a4a', [1.55, 0, .7]);
+    k.hull(new THREE.TorusGeometry(.2, .045, 4, 12), L.trim, [0, .05, -.22], [0, 0, 0], [1, .85, 1]);
     k.glass(sphere(.16), [0, .2, -.6], [0, 0, 0], [1, .7, 2.2]);
     k.engine(.78, 0, 1.18, .2, L.trim, L.engine).engine(-.78, 0, 1.18, .2, L.trim, L.engine);
   },
@@ -114,6 +125,7 @@ const BUILDERS = {
     [-.3, 0, .3].forEach(x => k.engine(x, 0, 1.28, .16, L.trim, L.engine));
   },
   // Celestial scout: slender fuselage, four swept fins in an X, halo ring around the engine.
+  // 2.3a: sensor booms run forward from the wing roots; a root fairing shows from above.
   seraph(k, L) {
     k.hull(bodyGeo(.04, .24, 2.5, 8), L.hull, [0, 0, -.1], [0, 0, 0], [1, .9, 1]);
     const fin = () => plateGeo([[.12, .05], [1.3, .7], [1.38, .92], [.16, .9]], .05, .012);
@@ -121,6 +133,9 @@ const BUILDERS = {
       k._add('hull', fin(), L.hull2, [0, 0, 0], [0, 0, a]);
       k._add('hull', plateGeo([[-.12, .05], [-.16, .9], [-1.38, .92], [-1.3, .7]], .05, .012), L.hull2, [0, 0, 0], [0, 0, -a]);
     }
+    k.hull(plateGeo(mirror([[0, -.15], [.27, .25], [.33, .85], [0, .9]]), .1, .02), L.hull2, [0, 0, 0]);
+    k.pair('hull', () => barrelGeo(.028, .9, 5), L.trim, [.22, -.03, -.5]);
+    k.pair('glow', () => boxGeo(.035, .035, .06), L.accent, [.22, -.03, -.97]);
     const ring = new THREE.TorusGeometry(.5, .045, 6, 28);
     k.hull(ring, L.trim, [0, 0, .78]);
     k.glow(new THREE.TorusGeometry(.5, .018, 4, 28), L.accent, [0, 0, .74]);
