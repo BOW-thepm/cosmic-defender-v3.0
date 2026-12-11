@@ -18,6 +18,8 @@ const sphere = (r, w = 10, h = 6) => new THREE.SphereGeometry(r, w, h);
 
 const BUILDERS = {
   // Interceptor: slim needle fuselage, swept delta wings with canted tips, twin engines.
+  // 2.3a: a dorsal spine sweeps up into a raked tail fin, a chin sensor sits under the
+  // nose and two gun barrels run forward from the wing roots (side profile vs. Wraith).
   viper(k, L) {
     k.hull(bodyGeo(.05, .3, 2.5, 6), L.hull, [0, 0, -.1], [0, 0, 0], [1, .78, 1]);
     k.hull(plateGeo(mirror([[0, -.55], [.28, -.35], [1.5, .62], [1.58, .9], [.3, .95], [0, .9]]), .07, .015), L.hull2, [0, -.04, 0]);
@@ -27,7 +29,11 @@ const BUILDERS = {
     k.pair('glow', () => boxGeo(.05, .05, .12), '#ff5a4a', [1.6, .02, .88]);
     k.pair('hull', () => bodyGeo(.13, .17, .95, 8), L.hull2, [.32, -.02, .62]);
     k.hull(plateGeo([[0, .2], [.03, .2], [.03, .95], [0, .95]], .01), L.trim, [0, 0, 0]);
-    k.hull(boxGeo(.04, .42, .55), L.hull, [0, .24, .66], [-.25, 0, 0]);
+    k.hull(wedgeGeo([[-.4, .08], [.42, .19], [.62, .74], [.88, .78], [1.02, .2], [1.06, .04], [-.4, .04]], .05), L.hull, [0, 0, 0]);
+    k.glow(boxGeo(.06, .03, .12), L.accent, [0, .76, .8]);
+    k.hull(bodyGeo(.025, .065, .34, 6), L.trim, [0, -.1, -.78]);
+    k.glow(sphere(.035, 6, 4), L.accent, [0, -.1, -.96]);
+    k.pair('hull', () => barrelGeo(.028, .34), L.trim, [.17, -.05, -.62]);
     k.glass(sphere(.17), [0, .16, -.45], [0, 0, 0], [1, .72, 2.4]);
     k.engine(.32, -.02, 1.08, .15, L.trim, L.engine).engine(-.32, -.02, 1.08, .15, L.trim, L.engine);
   },
@@ -73,12 +79,17 @@ const BUILDERS = {
     k.engine(.78, 0, 1.18, .2, L.trim, L.engine).engine(-.78, 0, 1.18, .2, L.trim, L.engine);
   },
   // Shadow striker: long dark needle, forward-swept wings, V-tail, one main engine.
+  // 2.3a: a deeper fuselage with a drooped nose, a ventral blade fin and violet flank vents.
   wraith(k, L) {
     k.hull(bodyGeo(.04, .25, 2.7, 6), L.hull, [0, 0, -.05], [0, 0, 0], [1, .7, 1]);
+    k.hull(wedgeGeo([[-1.4, -.06], [-1.1, -.24], [-.4, -.3], [.55, -.24], [.68, -.04], [-1.3, .01]], .14), L.hull2, [0, 0, 0]);
     k.hull(plateGeo(mirror([[0, .05], [.35, .15], [1.55, -.45], [1.66, -.28], [.5, .85], [0, .8]]), .07, .015), L.hull2, [0, -.03, 0]);
     k.pair('hull', () => plateGeo([[0, 0], [.05, 0], [.05, .55], [0, .55]], .48), L.hull2, [.2, .25, .62], [0, 0, -.62]);
+    k.hull(wedgeGeo([[.2, -.15], [.66, -.64], [.95, -.64], [1.04, -.15]], .04), L.hull, [0, 0, 0]);
     k.pair('glow', () => boxGeo(1.1, .025, .04), L.accent, [1.0, .02, -.17], [0, -.45, 0]);
     k.pair('glow', () => boxGeo(.05, .04, .08), L.accent, [1.64, 0, -.36]);
+    k.pair('glow', () => boxGeo(.02, .04, .2), L.accent, [.16, -.07, .02]);
+    k.pair('glow', () => boxGeo(.02, .04, .2), L.accent, [.18, -.07, .3]);
     k.glass(sphere(.13), [0, .13, -.6], [0, 0, 0], [1, .7, 3]);
     k.engine(0, 0, 1.28, .2, L.trim, L.engine);
     k.engine(.32, -.04, 1.02, .09, L.trim, L.engine).engine(-.32, -.04, 1.02, .09, L.trim, L.engine);
