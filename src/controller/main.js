@@ -13,6 +13,7 @@ import { decodeStatus, ST } from '../net/linkFrames.js';
 import { relayAvailable, RelayError } from '../net/relayClient.js';
 import { fromB64url } from '../net/crypto.js';
 import { normaliseTypedCode, platformFromUA, describeDevice } from '../net/pairingProtocol.js';
+import { diag, onRtt, onLinkDown, onLinkUp, logEvent, autoNetwork, summary, report, setNetwork, reset as resetDiag, setOpen as setTesting } from './diag.js';
 
 const $ = id => document.getElementById(id);
 const LATCH_MS = 100;           // taps are held this long so the desktop never misses one
@@ -88,6 +89,20 @@ function setBar(state, extra = '') {
   document.body.dataset.conn = state;
 }
 
+let lastRtt = null;
+const pathText = () => link ? ' · ' + (link.path === 'relay' ? 'via relay' : 'direct') : '';
+// Round trip next to the state, outside the live region (it changes every 2 s).
+const showRtt = () => { $('c-rtt').textContent = link && lastRtt != null ? Math.round(lastRtt) + ' ms' : ''; };
+
+// Round trips: every 2 s on the direct path (free); twice a second on any path while a
+// connection test runs. On the relay path pings are sent only during a test (they count as relay messages).
+let pingTick = 0;
+setInterval(() => {
+  if (!link || link.closed) return;
+  pingTick++;
+  if (diag.open || (link.path === 'direct' && pingTick % 4 === 0)) link.ping();
+}, 500);
+
 function showStatus(st) {
   lastStatus = st;
   $('c-hp').style.width = st.hp + '%';
@@ -105,6 +120,7 @@ async function keepAwake(on) {
   } catch { /* not allowed */ }
 }
 document.addEventListener('visibilitychange', () => {
+  logEvent(document.hidden ? 'page-hidden' : 'page-visible');
   if (!document.hidden) { if (link && !link.closed) keepAwake(true); if (session) session.kick(); }
 });
 
@@ -205,14 +221,16 @@ function useP(p) {
   session = new PairSession({
     role: 'phone', identity: key, pairing: p,
     onEvent: (type, d) => {
-      if (type === 'state') { setBar(d, d === 'connected' && link ? ' · ' + (link.path === 'relay' ? 'via relay' : 'direct') : ''); if (d !== 'connected') keepAwake(false); }
+      if (type === 'state') { if (d !== 'connected') logEvent('state', d); setBar(d, d === 'connected' && link ? pathText() : ''); if (d !== 'connected') keepAwake(false); }
       else if (type === 'link') {
-        link = d; seq = 0; lastSent = { x: 0, y: 0, b: 0, at: 0, stickAt: 0 };
-        setBar('connected', ' · ' + (d.path === 'relay' ? 'via relay' : 'direct'));
+        link = d; seq = 0; lastSent = { x: 0, y: 0, b: 0, at: 0, stickAt: 0 }; lastRtt = null; showRtt();
+        setBar('connected', pathText());
         keepAwake(true);
         identity.touchPairing(p.pairingId);
-      } else if (type === 'path') setBar('connected', ' · via relay');
-      else if (type === 'down') { if (link === d.link) link = null; }
+        onLinkUp(d.path);
+      } else if (type === 'path') { lastRtt = null; setBar('connected', pathText()); onLinkUp('relay (switched)'); }
+      else if (type === 'rtt') { onRtt(d); lastRtt = d.ms; showRtt(); }
+      else if (type === 'down') { if (link === d.link) link = null; lastRtt = null; showRtt(); onLinkDown(d.why); }
       else if (type === 'status') { const st = decodeStatus(d); if (st) showStatus(st); }
       else if (type === 'control') {
         if (d.t === 'lease') { lease = !!d.holder; document.body.classList.toggle('c-nolease', !lease); if (lastStatus) showStatus(lastStatus); }
@@ -245,8 +263,40 @@ $('c-menu-b').addEventListener('click', async () => {
   panel('PAIRED COMPUTER', deviceBlock(d, 'COMPUTER'),
     h('p', { cls: 'c-small' }, 'Paired ' + new Date(pairing.created).toLocaleDateString() + (pairing.lastUsed ? ' · last used ' + new Date(pairing.lastUsed).toLocaleDateString() : '')),
     h('p', { cls: 'c-small' }, 'This phone: key ' + key.fingerprint),
-    h('div', { cls: 'c-acts' }, btn('✓ CLOSE', hidePanel), btn('RECONNECT', () => { hidePanel(); session && session.kick(); }, 'btn bm'), btn('UNPAIR', unpair, 'btn br')));
+    h('div', { cls: 'c-acts' }, btn('✓ CLOSE', hidePanel), btn('RECONNECT', () => { hidePanel(); session && session.kick(); }, 'btn bm'), btn('UNPAIR', unpair, 'btn br')),
+    h('div', { cls: 'c-acts' }, btn('CONNECTION TEST', viewTest, 'btn bm')));
 });
+
+// ── Connection test (staging, Phase 2.1f) ──
+let testTimer = null;
+function viewTest() {
+  const out = h('div', { cls: 'c-test', 'data-test': 'test-out' });
+  const forced = sessionStorage.getItem('cd_netpath') === 'relay';
+  const draw = async () => {
+    if (!document.body.classList.contains('c-panel-on')) { clearInterval(testTimer); testTimer = null; return; }
+    const route = link ? await link.route() : 'not connected';
+    const rows = summary().map(g => `${g.group}: n ${g.n}, round trip median ${g.rttMedian} ms, p95 ${g.rttP95} ms, max ${g.rttMax} ms; computer frame ${g.frameMedian ?? '–'} ms; input→screen ≈ ${g.inputToScreenEst ?? '–'} ms`);
+    const rec = diag.recoveries.slice(-6).map(r => `${r.cause} → back in ${(r.ms / 1000).toFixed(1)} s (${r.path}, ${r.net})`);
+    out.replaceChildren(
+      h('p', {}, `Test ${diag.open ? 'RUNNING' : 'stopped'} · network: ${diag.network} (${autoNetwork()})`),
+      h('p', {}, `Path: ${route}${forced ? ' · relay forced' : ''}`),
+      h('pre', {}, rows.join('\n') || 'No round trips yet.'),
+      h('p', { cls: 'c-small' }, rec.length ? 'Recoveries:\n' + rec.join('\n') : 'No drops yet.'));
+  };
+  const copy = async () => {
+    const text = JSON.stringify(report({ path: link ? await link.route() : 'none', relayForced: forced }), null, 1);
+    try { await navigator.clipboard.writeText(text); copied.textContent = 'Copied. Paste it into the chat.'; }
+    catch { const ta = h('textarea', { cls: 'c-copy', readonly: '' }); ta.value = text; copied.replaceChildren('Copy this text:', ta); ta.select(); }
+  };
+  const copied = h('p', { cls: 'c-small', role: 'status' });
+  panel('CONNECTION TEST', out,
+    h('div', { cls: 'c-acts' }, btn('WI-FI', () => { setNetwork('wifi'); draw(); }, 'btn bm'), btn('MOBILE DATA', () => { setNetwork('mobile'); draw(); }, 'btn bm')),
+    h('div', { cls: 'c-acts' }, btn(diag.open ? 'STOP TEST' : 'START TEST', () => { setTesting(!diag.open); logEvent(diag.open ? 'test-start' : 'test-stop'); viewTest(); }, 'btn bgr'),
+      btn(forced ? 'USE DIRECT PATH' : 'FORCE RELAY PATH', () => { if (forced) sessionStorage.removeItem('cd_netpath'); else sessionStorage.setItem('cd_netpath', 'relay'); logEvent('path-choice', forced ? 'direct' : 'relay'); location.reload(); }, 'btn bm')),
+    h('div', { cls: 'c-acts' }, btn('COPY RESULTS', copy, 'btn bm'), btn('RESET', () => { resetDiag(); draw(); }, 'btn br'), btn('✓ CLOSE', hidePanel)),
+    copied);
+  clearInterval(testTimer); testTimer = setInterval(draw, 1000); draw();
+}
 
 // ── Boot ──
 async function boot() {
@@ -265,10 +315,12 @@ async function boot() {
   }
   const list = await identity.pairings();
   const mine = list.filter(p => p.role === 'phone').sort((a, b) => String(b.lastUsed || b.created).localeCompare(String(a.lastUsed || a.created)));
-  if (mine.length) return useP(mine[0]);
+  if (mine.length) { useP(mine[0]); if (diag.open) viewTest(); return; }
   viewEnterCode();
 }
-addEventListener('online', () => { if (session) session.kick(); });
+addEventListener('online', () => { logEvent('online', autoNetwork()); if (session) session.kick(); });
+addEventListener('offline', () => logEvent('offline'));
+if (navigator.connection) navigator.connection.addEventListener('change', () => logEvent('network-change', autoNetwork()));
 // Closing or leaving the page ends the link at once (the computer pauses without waiting for a timeout).
 addEventListener('pagehide', () => { if (link && !link.closed) link.close('bye'); });
 // Installs the offline cache, so the page opens (and says "No connection") without a network.

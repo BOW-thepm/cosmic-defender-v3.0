@@ -81,6 +81,7 @@ const events = [];
 function onSession(s, type, d) {
   if (type !== 'input' && type !== 'status') { events.push([Math.round(performance.now()), s.pairingId.slice(0, 6), type, type === 'down' ? d.why : typeof d === 'string' ? d : '']); if (events.length > 200) events.shift(); }
   if (type === 'link') {
+    d.pongExtra = frameDelay;   // the phone's connection test adds this to its round trip
     identity.touchPairing(s.pairingId);
     if (!holder) grant(s, d);
     else d.sendControl({ t: 'lease', holder: false });
@@ -105,6 +106,11 @@ function onSession(s, type, d) {
 }
 
 let pending = null;
+/** Median time from receiving input to the next frame over the last 120 inputs (ms). */
+function frameDelay() {
+  const a = log.applied.slice(-120).map(r => r[2] - r[1]).sort((x, y) => x - y);
+  return a.length ? Math.round(a[a.length >> 1] * 10) / 10 : null;
+}
 /** Time the received input enters the game: the first animation frame after it arrived. */
 function frameMark() {
   if (pending) { log.applied.push([pending[0], pending[1], performance.timeOrigin + performance.now()]); if (log.applied.length > 4000) log.applied.splice(0, 1000); pending = null; }

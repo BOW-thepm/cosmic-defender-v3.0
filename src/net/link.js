@@ -20,7 +20,10 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 const now = () => performance.now();
 
 /** Test hook: `?netpath=relay` forces the relay fallback (both devices). */
-const forceRelay = () => { try { return new URLSearchParams(location.search).get('netpath') === 'relay'; } catch { return false; } };
+const forceRelay = () => {
+  try { return new URLSearchParams(location.search).get('netpath') === 'relay' || sessionStorage.getItem('cd_netpath') === 'relay'; }
+  catch { return false; }
+};
 
 function gather(pc) {
   if (pc.iceGatheringState === 'complete') return Promise.resolve();
@@ -33,6 +36,7 @@ function gather(pc) {
 export class Link {
   constructor({ role, identity, peerPub, pairingId, sock, iceServers = [], onEvent }) {
     Object.assign(this, { role, identity, peerPub, pairingId, sock, iceServers, onEvent });
+    this.pings = 0;
     this.path = 'connecting';     // connecting → direct | relay → closed
     this.closed = false;
     this.lastHeard = now();
@@ -178,7 +182,26 @@ export class Link {
     if (!m || typeof m.t !== 'string' || m.t === 'hb') return;
     if (m.t === 'bye') { this.close('peer-bye'); return; }
     if (m.t === 'hello' && (m.v !== PROTOCOL || m.linkId !== this.linkId)) { this.close('version'); return; }
+    // Round-trip measurement: answered at once on the same path; never reaches the game.
+    if (m.t === 'ping') { if (Number.isFinite(m.ts)) this.sendControl({ t: 'pong', n: m.n | 0, ts: m.ts, f: this.pongExtra ? this.pongExtra() : null }); return; }
+    if (m.t === 'pong') { const ms = performance.now() - m.ts; if (ms >= 0 && ms < 60000) this.emit('rtt', { ms, path: this.path, f: Number.isFinite(m.f) ? m.f : null }); return; }
     this.emit('control', m);
+  }
+
+  /** Sends one round-trip probe on the current path (answered by the peer's link). */
+  ping() { if (!this.closed && (this.path === 'direct' || this.path === 'relay')) this.sendControl({ t: 'ping', n: ++this.pings, ts: performance.now() }); }
+
+  /** The selected ICE route: host (same network), srflx/prflx (through NAT), relay (TURN). */
+  async route() {
+    if (this.path !== 'direct' || !this.pc) return this.path;
+    try {
+      const st = await this.pc.getStats(); let pair = null; const by = new Map();
+      st.forEach(r => { by.set(r.id, r); if (r.type === 'transport' && r.selectedCandidatePairId) pair = r.selectedCandidatePairId; });
+      if (!pair) st.forEach(r => { if (r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded') pair = r.id; });
+      const cp = by.get(pair); if (!cp) return 'direct';
+      const l = by.get(cp.localCandidateId), r = by.get(cp.remoteCandidateId);
+      return `direct (${l ? l.candidateType : '?'} → ${r ? r.candidateType : '?'}, ${l ? l.protocol : '?'})`;
+    } catch { return 'direct'; }
   }
 
   async sendFrame(type, payload) {

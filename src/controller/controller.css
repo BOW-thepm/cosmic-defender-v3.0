@@ -11,8 +11,10 @@ body.ctl .tc-stick{opacity:.55;}
 body[data-conn=connected] .c-dot{background:var(--gr);box-shadow:0 0 8px var(--gr);}
 body[data-conn=reconnecting] .c-dot,body[data-conn=linking] .c-dot,body[data-conn=connecting] .c-dot,body[data-conn=waiting] .c-dot{background:var(--g);}
 body[data-conn=revoked] .c-dot{background:var(--r);}
-.c-state{color:#d6e6f0;white-space:nowrap;}
-.c-peer{color:#8fa6b6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1;}
+.c-state{color:#d6e6f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto;}
+.c-rtt{color:#8fa6b6;white-space:nowrap;flex:none;font-variant-numeric:tabular-nums;}
+.c-rtt:empty{display:none;}
+.c-peer{color:#8fa6b6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1 1 0;}
 .c-read{display:flex;align-items:center;gap:.6rem;}
 .c-meter{display:flex;align-items:center;gap:.3rem;color:#8fa6b6;font-size:.5rem;}
 .c-meter b{display:block;width:56px;height:6px;background:rgba(255,255,255,.08);}
@@ -47,3 +49,8 @@ body.c-panel-on .c-panel{display:flex;}
 .c-dev-f b{font-family:monospace;color:var(--c);letter-spacing:.06em;}
 .c-acts{display:flex;flex-wrap:wrap;gap:.6rem;justify-content:center;}
 .c-acts .btn,.c-box > div > .btn,.c-box .btn{min-height:44px;}
+
+/* Connection test (staging) */
+.c-test pre { white-space: pre-wrap; font-size: 12px; line-height: 1.4; margin: 6px 0; text-align: left; }
+.c-test p { margin: 4px 0; font-size: 13px; text-align: left; white-space: pre-wrap; }
+.c-copy { width: 100%; height: 120px; font-size: 11px; }

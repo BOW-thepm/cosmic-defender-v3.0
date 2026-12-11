@@ -575,6 +575,11 @@ async function T34() {
   const idleDirect = await rateWindow(A.d, A.p, 10000, ms => sleep(ms));
   metrics.relayMessages_direct_idle = idleDirect;
   record('T34b', 'Direct path sends nothing through the relay during play', idleDirect.perHour === 0, `${idleDirect.perHour} relay messages/hour`);
+  // Round trip shown in the phone's status bar on the direct path (pings every 2 s).
+  const barOk = await until(() => A.p.page.evaluate(() => /direct/.test(document.querySelector('#c-state').textContent)
+    && /^\d+ ms$/.test(document.querySelector('#c-rtt').textContent)
+    && document.querySelector('#c-menu-b').getBoundingClientRect().right <= innerWidth), 6000, 250);
+  const barText = await A.p.page.evaluate(() => document.querySelector('#c-state').textContent + ' · ' + document.querySelector('#c-rtt').textContent);
   await A.d.ctx.close(); await A.p.ctx.close();
 
   // Forced relay fallback (same as when no direct or TURN path exists).
@@ -608,6 +613,14 @@ async function T34() {
   metrics.relayMessages_fallback = { idle, steeringConstantly: steer, typicalPlay: play };
   const naive = (60 + 10) * 3600;
   record('T34d', 'Fallback relay usage is coalesced (well under 60 Hz)', steer.perHour < naive / 2 && idle.phonePerS <= 4.6, `idle ${idle.perHour}/h, typical ${play.perHour}/h, worst ${steer.perHour}/h (60 Hz would be ${naive}/h)`);
+  // Connection test (staging tool): round trips over the relay path, copied as JSON.
+  await B.p.page.click('#c-menu-b');
+  await B.p.page.click('#c-body button:text-is("CONNECTION TEST")');
+  await B.p.page.click('#c-body button:text-is("WI-FI")');
+  await B.p.page.click('#c-body button:text-is("START TEST")');
+  const testOk = await until(() => B.p.page.$eval('[data-test=test-out]', e => /relay · wifi: n [3-9]\d*|relay · wifi: n \d{2,}/.test(e.textContent)), 8000, 250);
+  const testText = await B.p.page.$eval('[data-test=test-out] pre', e => e.textContent);
+  record('T34e', 'Round trip shown on the phone (direct), menu button still on screen; connection test measures the relay path', !!barOk && !!testOk, `bar "${barText.trim()}" · test "${testText.split('\n')[0]}"`);
   await B.d.ctx.close(); await B.p.ctx.close();
 }
 
@@ -706,7 +719,7 @@ async function main() {
     for (const [id, fn] of Object.entries(groups)) {
       if (!want(id)) continue;
       const t0 = Date.now();
-      try { await fn(); } catch (e) { record(id, 'group crashed', false, String(e && e.stack || e).split('\n').slice(0, 3).join(' | ')); }
+      try { await fn(); } catch (e) { record(id, 'group crashed', false, String(e && e.stack || e).split('\n').slice(0, +(process.env.PHONE_ERRLINES || 3)).join(' | ')); }
       console.log(`  (${id}: ${((Date.now() - t0) / 1000).toFixed(1)} s)`);
     }
   } finally {
