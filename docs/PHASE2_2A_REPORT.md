@@ -139,3 +139,56 @@ Both keep the ship in the lower part of the screen and the reticle below the top
 2. **Lead matters even on the plane:** aiming at a moving target's current position hits 48% (145/300); with lead, 100%. The optional lead indicator planned for 2.2c is justified.
 3. **Bolts do not inherit ship velocity.** This keeps the reticle exact while drifting. If playtests show the bolts feel "left behind" at top speed, the alternative is to inherit velocity and move the reticle with it; both are one-line changes in `frame.js`.
 4. **Starting values are unplaytested:** camera rig distances, turn rates and the arena radius need tuning on the pending iPhone retest device before Sortie is shown to anyone.
+
+## 4. Regression results
+
+All suites ran on `c17b69d` (the groundwork commit), sequentially, with nothing else running.
+
+| Suite | Result | Notes |
+|---|---|---|
+| Unit (`npm test`) | **106/106** | 69 existing + 37 new Sortie tests |
+| **T38 Classic determinism** (`classicHash.mjs`) | **12/12 identical** to the pre-2.2a baseline | 2 viewports × 2 ships × 3 seeds, 6 minutes each, boss waves and one game over included |
+| `qa.mjs build` | **65/65** | |
+| `phone.mjs` | **45/46**: T35b below threshold in the full run; **passes 5/5** when run on its own | See below |
+| `restore.mjs` | **7/7** | |
+| `offline.mjs` | **6/6** | |
+| `edges.mjs` | **4/4** (56/56 positions) | |
+| `visual.mjs --fonts=real` (T37) | **5/5** | Lights ≤ 16, draw calls 45–85, triangles 6.0k–9.1k, particles ≤ 50, neon ≤ 0.07%, contrast OK |
+| Restore guard in the real page (`docs/phase2_2/restore-guard-probe.mjs`) | Pass | A Sortie snapshot is refused with "Sortie missions are not enabled in this build"; the running Classic mission's hash is unchanged; `G.sortie` stays null; a Classic restore works; no page errors |
+
+### T35b: pre-existing timing sensitivity, not a 2.2a regression
+
+**What it checks:** T35b counts mission ticks during a fixed 2.5 s window right after a mission starts with the relay down, and requires more than 100. On this machine's software renderer (SwiftShader, no GPU), that sits right at the threshold. It failed in the full run (87, then 92 when rerun on its own).
+
+**How it was checked:** the commit before 2.2a (`3521ffb`) was built in a separate worktree, and T35 was run alternately against both builds, five rounds each:
+
+| Build | Ticks in the 2.5 s window | Passes |
+|---|---|---|
+| Before 2.2a (`3521ffb`) | 100, 107 (full suite); 102, 97, 106, 100, 100 (T35 only) | 3 of 7 |
+| After 2.2a (`c17b69d`) | 87, 92 (full suite); 103, 105, 110, 105, 106 (T35 only) | 5 of 7 |
+
+The failures come from the machine's speed during the long full run, not from the code: the shipped 2.2a change (one null check in snapshot code, one in restore) never runs during play. The threshold was set when software rendering here ran at about 110 ticks. A frame-rate-relative threshold for T35b could be considered separately; it was not changed here.
+
+## 5. Confirmations
+
+- **Classic unchanged:**
+  - Rules, update order, random draws, records and snapshot format are unchanged.
+  - T38 hashes are identical.
+  - No Classic gameplay file changed (`player.js`, `weapons.js`, `enemies.js`, `waves.js`, `loop.js`, `lifecycle.js`, scoring, data files: untouched).
+- **Not visible to players:** no menu entry, no UI; Sortie code is not in the bundle.
+- **Phone controller:** protocol 2, pairing, relay, controller page and Cloudflare configuration unchanged (no files touched; the protocol bytes are asserted in tests).
+- **Offline:** offline suite 6/6; service worker unchanged.
+- **Branch:** work only on `feature/cosmic-defender-upgrade`; `main` untouched at `f5b30f2`; nothing deployed; no new services.
+
+## 6. Proposed next step (not started)
+
+**2.2b, flight prototype**, behind a QA-only entry point at first (for example `?sortie=1` in development builds), with no menu entry until you have seen it working:
+- the Sortie step in the fixed-step loop;
+- ship presentation with yaw from `shipYaw`;
+- the chase camera from `chasePose`;
+- ring spawning from the spawn stream;
+- the on-screen reticle (clamped in the fixed view, see §3.1);
+- threat markers;
+- all input devices.
+
+Awaiting your review.
