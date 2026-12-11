@@ -14,6 +14,17 @@ import { glowTexture, reducedMotion } from './theme.js';
 let frameHook = null;
 const uniforms = { uT: { value: 0 }, uMove: { value: 1 } };
 let governor = null, lastFrame = 0;
+let classicGrid = null, classicDust = null;
+
+/**
+ * Phase 2.2b: the hidden Sortie prototype flies freely in every direction, so it hides
+ * Classic's forward-streaming dust and scrolling grid and brings its own fixed-world
+ * environment. Classic never calls this.
+ */
+export function setClassicEnvironment(on) {
+  if (classicGrid) classicGrid.visible = on;
+  if (classicDust) classicDust.visible = on;
+}
 
 export function initThree(onFrame) {
   frameHook = onFrame;
@@ -259,7 +270,7 @@ function buildDust(q) {
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   }));
   dust.frustumCulled = false;
-  G.scene.add(dust);
+  G.scene.add(dust); classicDust = dust;
 }
 
 // ── Tactical grid: thin lines that fade with distance and scroll with the flight ──
@@ -281,7 +292,7 @@ function buildArena() {
       }`,
     transparent: true, depthWrite: false, extensions: { derivatives: true },
   }));
-  grid.rotation.x = -Math.PI / 2; grid.position.y = -5.5; G.scene.add(grid);
+  grid.rotation.x = -Math.PI / 2; grid.position.y = -5.5; G.scene.add(grid); classicGrid = grid;
 }
 
 function bgLoop(now = 0) {

@@ -32,6 +32,16 @@ export const stepper = new FixedStepper();
 export const loopControl = { hold: false };
 const tickIn = emptyInput();
 
+/**
+ * Phase 2.2b: a second game mode (the hidden Sortie prototype) plugs in here. The hooks are
+ * only set by the Sortie entry (src/sortie/boot.js) and only used while G.sortie is set, so
+ * Classic runs exactly the code it ran before (tests/e2e/classicHash.mjs checks this).
+ *   step(inp)                  replaces step()'s body;
+ *   capture()                  replaces capturePrev() before each tick;
+ *   render(alpha, ran, dt)     replaces the HUD/present part of the frame.
+ */
+export const modeHooks = { step: null, capture: null, render: null };
+
 export function resetFrameTiming() { stepper.resetFrame(); }
 
 /** Frame hook for the render loop; returns true when it rendered the frame. */
@@ -47,13 +57,15 @@ function gameLoop() {
   const now = performance.now();
   const n = loopControl.hold ? (stepper.resetFrame(), 0) : stepper.advance(now);
   let ran = 0;
+  const mode = G.sortie && modeHooks.render ? modeHooks : null;
   for (let i = 0; i < n && isLive(); i++) {
-    capturePrev();
+    if (mode) mode.capture(); else capturePrev();
     step(sampleInput(input, 0, i === 0, tickIn));
     ran++;
   }
   const frameDt = lastFrame ? Math.min((now - lastFrame) / 1000, .1) : 0; lastFrame = now;
   updateParticles(frameDt);
+  if (mode) { mode.render(loopControl.hold ? 1 : stepper.alpha(), ran, frameDt); G.renderer.render(G.scene, G.camera); return; }
   updateHUD(); rapidFireIndicator(); renderCombo();
   // The HUD changes width as the score grows: re-measure the ship's no-fly zones now and then.
   if (now - lastZoneMeasure > 1000) { lastZoneMeasure = now; measureSafeZones(); }
@@ -68,6 +80,7 @@ function gameLoop() {
  * Within each list, entities update from last to first, as in the original.
  */
 export function step(inp = emptyInput()) {
+  if (G.sortie && modeHooks.step) return modeHooks.step(inp);
   const dt = STEP;
   G.tick++;
   runTimers();

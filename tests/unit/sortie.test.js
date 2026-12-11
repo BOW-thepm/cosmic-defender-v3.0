@@ -1,6 +1,7 @@
-// Phase 2.2a: Sortie groundwork. Orientation, camera, firing and collision must
-// agree with each other; the flight model, collision and snapshots must be
-// deterministic; and none of it may be reachable from the shipped game yet.
+// Phase 2.2a/2.2b: Sortie. Orientation, camera (chase, fixed and the 2.2b cockpit),
+// firing and collision must agree with each other; the flight model, the mission tick,
+// collision and snapshots must be deterministic; and Sortie must stay reachable only
+// through the guarded dynamic import (never from a production build).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
@@ -18,14 +19,14 @@ import { RemoteSource } from '../../src/input/sources/remote.js';
 import { encodeInput, decodeInput, PACKET_SIZE, TYPE_INPUT, BTN } from '../../src/input/remoteProtocol.js';
 import { fovFor } from '../../src/render/viewport.js';
 import { snapshot, applySnapshot, validateSnapshot, stateHash, SCALAR_FIELDS } from '../../src/sim/snapshot.js';
-import { PLANE_Y, ARENA, BOLT, HIT_RADIUS, BOSS_CIRCLES, BOSS_OUTLINE, RETICLE_RANGE } from '../../src/data/sortie.js';
+import { PLANE_Y, ARENA, BOLT, HIT_RADIUS, BOSS_CIRCLES, BOSS_OUTLINE, RETICLE_RANGE, FLIGHT, enemyRadius } from '../../src/data/sortie.js';
 import { forward, right, shipYaw, modelYaw, localToWorld, muzzles, boltVelocity, reticlePoint, wrapAngle } from '../../src/sim/sortie/frame.js';
 import { createFlight, flightParams, controlsFromInput, stepFlight } from '../../src/sim/sortie/flight.js';
 import { segmentCircle, sweptTargetHit } from '../../src/sim/sortie/collide.js';
 import { intercept } from '../../src/sim/sortie/intercept.js';
 import { fireBolts, advanceBolts, hitShape } from '../../src/sim/sortie/bolts.js';
 import { createSortieState, spawnRand, isSortieSnapshot } from '../../src/sim/sortie/state.js';
-import { chasePose, fixedPose, applyPose } from '../../src/render/sortieCamera.js';
+import { chasePose, fixedPose, applyPose, cockpitPose, cockpitFov } from '../../src/render/sortieCamera.js';
 
 const DT = 1 / 60;
 const near = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
@@ -83,9 +84,11 @@ test('frame: muzzles, bolt path and reticle are one straight line from the nose'
 
 // ── 2. Camera ↔ orientation ↔ firing: on screen ──
 
-for (const [rigName, poseOf] of [['chase', (p, h) => chasePose(p, h)], ['fixed', p => fixedPose(p)]]) {
+for (const [rigName, poseOf] of [['chase', (p, h) => chasePose(p, h)], ['fixed', p => fixedPose(p)], ['cockpit', (p, h) => cockpitPose(p, h)]]) {
+  // 2.2b: the cockpit uses its own field of view (render/sortieCamera.js cockpitFov).
+  const camFor = aspect => new THREE.PerspectiveCamera(rigName === 'cockpit' ? cockpitFov(aspect) : fovFor(aspect), aspect, .1, 700);
   for (const [view, aspect] of Object.entries(ASPECTS)) {
-    test(`camera (${rigName}, ${view}): the nose, bolt path and reticle line up on screen`, () => {
+    if (rigName !== 'cockpit') test(`camera (${rigName}, ${view}): the nose, bolt path and reticle line up on screen`, () => {
       const cam = camFor(aspect), o = new THREE.Object3D();
       for (const h of headings) {
         const pos = { x: -4, y: 0, z: 9 };
@@ -130,7 +133,7 @@ for (const [rigName, poseOf] of [['chase', (p, h) => chasePose(p, h)], ['fixed',
         assert.ok(hit && near(hit.x, p.x, 1e-6) && near(hit.z, p.z, 1e-6), 'screen point maps back to the same plane point');
         checked++;
       }
-      assert.ok(checked > 150, 'enough on-screen samples: ' + checked);
+      assert.ok(checked > (rigName === 'cockpit' ? 60 : 150), 'enough on-screen samples: ' + checked); // a low cockpit eye sees less of the plane
     });
 
     test(`camera (${rigName}, ${view}): lined up on screen ⇔ hit in the simulation`, () => {
@@ -190,7 +193,7 @@ function segTouchesPoly(A, B, poly) {
 test('flight: top speed matches Classic (mv × 9), turn rate from agility, momentum and braking', () => {
   const ship = SHIPS[0], p = flightParams(ship);
   assert.equal(p.maxSpeed, ship.mv * 9);
-  assert.ok(near(p.turnRate, 1.6 + 2.4 * ship.ag / 100));
+  assert.ok(near(p.turnRate, FLIGHT.TURN_BASE + FLIGHT.TURN_PER_AG * ship.ag));
   assert.ok(flightParams(SHIPS[1]).turnRate < flightParams(SHIPS[2]).turnRate, 'Titan turns slower than Phantom');
   assert.ok(near(flightParams(ship, 1.2).maxSpeed, ship.mv * 9 * 1.2), 'Afterburner bonus applies');
 
@@ -286,7 +289,8 @@ test('collide: the boss circles cover its hull outline and turn with the boss', 
     assert.ok(t >= 0, 'wing tip hit at h=' + h.toFixed(2));
   }
   assert.equal(hitShape({ boss: true }), BOSS_CIRCLES);
-  assert.equal(hitShape({ ti: 2 }), HIT_RADIUS[2]);
+  assert.equal(hitShape({ ti: 2 }), enemyRadius(2));
+  assert.ok(enemyRadius(2) > HIT_RADIUS[2], '2.2b: cockpit craft are drawn larger, and hit as drawn');
   assert.equal(HIT_RADIUS.length, ET.length, 'a hit radius for every enemy type');
 });
 
@@ -413,20 +417,174 @@ test('snapshot: a Sortie mission round-trips as version 2 with velocities, and v
   G.sortie = null;
 });
 
-// ── 10. Invisible in this build ──
+// ── 10. Hidden: reachable only through the guarded dynamic import (2.2b) ──
 
-test('2.2a stays invisible: nothing the game loads imports the Sortie modules', () => {
+test('2.2b stays hidden: Classic imports no Sortie module; the only way in is the __SORTIE__-guarded dynamic import', async () => {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
   const entries = ['src/main.js', 'src/controller/main.js'].map(p => join(root, p));
-  const seen = new Set(), stack = [...entries];
+  const seen = new Set(), stack = [...entries], dynamic = [];
   while (stack.length) {
     const f = stack.pop(); if (seen.has(f) || !existsSync(f)) continue; seen.add(f);
     const src = readFileSync(f, 'utf8');
-    for (const m of src.matchAll(/(?:import|export)\s[^'"]*?from\s*['"](\.[^'"]+)['"]|import\(\s*['"](\.[^'"]+)['"]\s*\)|import\s*['"](\.[^'"]+)['"]/g)) {
-      const rel = m[1] || m[2] || m[3]; stack.push(resolve(dirname(f), rel));
+    // Static imports only: they are what every page loads.
+    for (const m of src.matchAll(/(?:import|export)\s[^'"]*?from\s*['"](\.[^'"]+)['"]|import\s*['"](\.[^'"]+)['"]/g)) {
+      stack.push(resolve(dirname(f), m[1] || m[2]));
     }
+    for (const m of src.matchAll(/import\(\s*['"](\.[^'"]+)['"]\s*\)/g)) dynamic.push({ from: f, to: resolve(dirname(f), m[1]) });
   }
   const sortie = [...seen].filter(f => /sortie/i.test(f));
   assert.ok(seen.size > 40, 'import graph walked: ' + seen.size + ' files');
-  assert.deepEqual(sortie, [], 'Sortie modules reachable from the game: ' + sortie.join(', '));
+  assert.deepEqual(sortie, [], 'Sortie modules statically reachable from the game: ' + sortie.join(', '));
+  // Exactly one dynamic route into Sortie: main.js → sortie/boot.js, behind the build flag and ?sortie=1.
+  const routes = dynamic.filter(d => /sortie/i.test(d.to));
+  assert.equal(routes.length, 1);
+  assert.equal(routes[0].from, join(root, 'src/main.js'));
+  assert.equal(routes[0].to, join(root, 'src/sortie/boot.js'));
+  const main = readFileSync(join(root, 'src/main.js'), 'utf8');
+  assert.match(main, /if \(typeof __SORTIE__ !== 'undefined' && __SORTIE__ && new URLSearchParams\(location\.search\)\.get\('sortie'\) === '1'\) \{\s*import\('\.\/sortie\/boot\.js'\)/);
+  // The flag is false for a production build (no VITE_SORTIE, not a Vercel preview), true on the dev server.
+  const saved = { a: process.env.VITE_SORTIE, b: process.env.VERCEL_ENV };
+  delete process.env.VITE_SORTIE; delete process.env.VERCEL_ENV;
+  try {
+    const cfg = (await import(join(root, 'vite.config.js'))).default;
+    const flag = mode => cfg({ mode, command: mode === 'production' ? 'build' : 'serve' }).define.__SORTIE__;
+    assert.equal(flag('production'), 'false');
+    assert.equal(flag('development'), 'true');
+    process.env.VERCEL_ENV = 'preview'; assert.equal(flag('production'), 'true', 'Vercel preview builds include it');
+    process.env.VERCEL_ENV = 'production'; assert.equal(flag('production'), 'false', 'Vercel production builds do not');
+  } finally {
+    if (saved.a === undefined) delete process.env.VITE_SORTIE; else process.env.VITE_SORTIE = saved.a;
+    if (saved.b === undefined) delete process.env.VERCEL_ENV; else process.env.VERCEL_ENV = saved.b;
+  }
+});
+
+// ── 11. Phase 2.2b: cockpit, controls and the Sortie mission tick ──
+
+import { sortieControls } from '../../src/sim/sortie/flight.js';
+import { startSortie, sortieStep, bearingTo } from '../../src/sim/sortie/mission.js';
+import { drain, clearEvents } from '../../src/sim/sortie/events.js';
+import { RULES, waveSize, ENEMY_SCALE } from '../../src/data/sortie.js';
+
+for (const [view, aspect] of Object.entries(ASPECTS)) {
+  test(`cockpit (${view}): the bolt line is the screen's vertical centre line and the reticle sits on it`, () => {
+    const cam = new THREE.PerspectiveCamera(cockpitFov(aspect), aspect, .1, 700);
+    for (const h of headings) {
+      const pos = { x: 7, y: 0, z: -3 };
+      applyPose(cam, cockpitPose(pos, h));
+      const f = forward(h);
+      for (const m of [muzzles(pos, h)[0]]) {
+        for (const d of [3, 12, 24, 40, 60]) {
+          const q = ndc(cam, { x: m.x + f.x * d, z: m.z + f.z * d });
+          assert.ok(near(q.x, 0, 1e-9) && q.z < 1, `bolt line at ${d}u projects to x=0 (x=${q.x})`);
+        }
+      }
+      const ret = ndc(cam, reticlePoint(pos, h));
+      assert.ok(near(ret.x, 0, 1e-9) && ret.y < .05 && ret.y > -.3, `reticle on the centre line, just below the middle (y=${ret.y.toFixed(3)})`);
+    }
+    // A wider view than Classic's on every screen shape, never fish-eyed.
+    const hfov = 2 * Math.atan(Math.tan(cockpitFov(aspect) * Math.PI / 360) * aspect) * 180 / Math.PI;
+    assert.ok(hfov >= 55 && cockpitFov(aspect) <= 100, `horizontal ${hfov.toFixed(1)}°, vertical ${cockpitFov(aspect).toFixed(1)}°`);
+  });
+}
+
+test('controls: keys/sticks turn and throttle around cruise; the mouse turns outside a dead zone', () => {
+  const c = (o) => sortieControls({ ...emptyInput(), ...o });
+  assert.deepEqual(c({}), { turn: 0, thrust: FLIGHT.CRUISE });
+  assert.equal(c({ my: 1 }).thrust, 1);
+  assert.equal(c({ my: -1 }).thrust, -1, 'full back = reverse (scaled by FLIGHT.REVERSE in stepFlight)');
+  assert.equal(c({ mx: 1 }).turn, 1); assert.equal(c({ mx: -.5 }).turn, -.5);
+  assert.equal(c({ sx: FLIGHT.MOUSE_DEADZONE * .9 }).turn, 0, 'inside the dead zone');
+  assert.equal(c({ sx: -FLIGHT.MOUSE_FULL }).turn, -1, 'full turn at MOUSE_FULL');
+  assert.ok(c({ sx: .3 }).turn > 0 && c({ sx: .3 }).turn < 1);
+  assert.equal(c({ mx: -1, sx: 1 }).turn, -1, 'a key or stick overrides the mouse');
+});
+
+const script = t => ({ ...emptyInput(), mx: Math.sin(t / 41), my: Math.cos(t / 67) * .9, fire: (t % 200) < 120, taps: t % 31 === 0 ? 1 : 0, spc: t % 700 === 350 ? 1 : 0, sec: t % 260 === 90 ? 1 : 0 });
+function fly(seed, sel, ticks, from = 0) { for (let t = from; t < from + ticks && G.running; t++) sortieStep(script(t)); }
+
+test('mission: the same seed and inputs give the same Sortie; another seed gives another', () => {
+  const run = seed => { startSortie(seed, 0); fly(seed, 0, 3600); clearEvents(); return [stateHash(snapshot(), ['runId']), G.tick, G.kills, G.wave]; };
+  const a = run(1234), b = run(1234), c = run(999);
+  assert.deepEqual(a, b);
+  assert.notEqual(a[0], c[0]);
+  assert.ok(a[2] > 0, 'the scripted pilot scores kills: ' + a[2]);
+  G.sortie = null;
+});
+
+test('mission: snapshot v2 mid-Sortie, restore, continue = uninterrupted', () => {
+  startSortie(77, 3); fly(77, 3, 1500);
+  const s = JSON.parse(JSON.stringify(snapshot()));
+  assert.equal(s.v, 2); assert.equal(s.mode, 'sortie'); assert.ok(isSortieSnapshot(s));
+  fly(77, 3, 1200, 1500); const straight = stateHash(snapshot(), ['runId']);
+  startSortie(5, 0); fly(5, 0, 300); // something else in between
+  applySnapshot(s); fly(77, 3, 1200, 1500);
+  assert.equal(stateHash(snapshot(), ['runId']), straight);
+  clearEvents(); G.sortie = null;
+});
+
+test('mission: enemies come from every direction relative to the nose', () => {
+  const quad = [0, 0, 0, 0];
+  for (let seed = 1; seed <= 40; seed++) {
+    startSortie(seed, 0);
+    let seen = new Set();
+    for (let t = 0; t < 2400 && G.running; t++) {
+      sortieStep({ ...emptyInput(), mx: Math.sin(t / 50) });
+      for (const e of G.enemies) if (!seen.has(e.id)) {
+        seen.add(e.id);
+        if (seen.size === 1) continue; // the very first contact is placed ahead on purpose
+        const rel = wrapAngle(bearingTo(G.ship.pos.x, G.ship.pos.z, e.pos.x, e.pos.z) - G.sortie.flight.heading);
+        quad[Math.floor((rel + Math.PI) / (Math.PI / 2)) % 4]++;
+      }
+    }
+  }
+  const n = quad.reduce((a, b) => a + b);
+  assert.ok(quad.every(q => q > n * .12), 'spawns per quadrant (behind-left, left, right, behind-right…): ' + quad.join(','));
+  clearEvents(); G.sortie = null;
+});
+
+test('mission: the first contact appears ahead; wave sizes grow; enemies are bigger targets than in Classic', () => {
+  startSortie(3, 0);
+  for (let t = 0; t < 120 && !G.enemies.length; t++) sortieStep(emptyInput());
+  const e = G.enemies[0];
+  assert.ok(Math.abs(wrapAngle(bearingTo(0, 0, e.pos.x, e.pos.z))) < .45);
+  assert.ok(waveSize(1) < waveSize(3) && waveSize(30) === 24);
+  assert.ok(ENEMY_SCALE > 1 && hitShape({ ti: 0 }) > HIT_RADIUS[0]);
+  clearEvents(); G.sortie = null;
+});
+
+test('mission: shield takes hits first, the overflow reaches the hull, and recharge waits after a hit', () => {
+  startSortie(8, 0);
+  G.shield = 5; G.sortie.regenT = 10; const hp = G.hp; // no recharge before the hit
+  // An enemy bolt aimed straight at the ship from 3 units ahead.
+  G.bullets.push({ id: 999, type: 'enemy', col: '#ff0000', pos: new THREE.Vector3(0, 0, -3), vel: new THREE.Vector3(0, 0, 20), range: 40 });
+  for (let t = 0; t < 12; t++) sortieStep({ ...emptyInput(), my: -1 });
+  const dmg = RULES.BOLT_DAMAGE(1);
+  assert.equal(G.shield, 0);
+  assert.ok(near(G.hp, hp - dmg * (1 - 5 / (dmg * RULES.SHIELD_ABSORB)), 1e-9), `hull ${G.hp}`);
+  for (let t = 0; t < 60; t++) sortieStep({ ...emptyInput(), my: -1 });
+  assert.equal(G.shield, 0, 'no recharge within the delay');
+  for (let t = 0; t < 180; t++) sortieStep({ ...emptyInput(), my: -1 });
+  assert.ok(G.shield > 0, 'recharging after the delay');
+  const ev = []; drain(x => ev.push(x.type));
+  assert.ok(ev.includes('damage'));
+  G.sortie = null;
+});
+
+test('mission: a destroyed ship ends the Sortie without touching storage or Classic records', () => {
+  // The Sortie tick and everything it imports never reach storage, Classic lifecycle or the DOM.
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+  const seen = new Set(), stack = [join(root, 'src/sim/sortie/mission.js')];
+  while (stack.length) {
+    const f = stack.pop(); if (seen.has(f) || !existsSync(f)) continue; seen.add(f);
+    for (const m of readFileSync(f, 'utf8').matchAll(/(?:import|export)\s[^'"]*?from\s*['"](\.[^'"]+)['"]/g)) stack.push(resolve(dirname(f), m[1]));
+  }
+  const bad = [...seen].filter(f => /core\/storage|game\/|ui\/|render\/|audio\//.test(f));
+  assert.deepEqual(bad, [], 'mission.js reaches: ' + bad.join(', '));
+  startSortie(4, 2); G.hp = 1; G.shield = 0;
+  G.bullets.push({ id: 998, type: 'enemy', col: '#ff0000', pos: new THREE.Vector3(0, 0, -2), vel: new THREE.Vector3(0, 0, 20), range: 40 });
+  for (let t = 0; t < 30 && G.running; t++) sortieStep(emptyInput());
+  assert.equal(G.over, true); assert.equal(G.running, false);
+  const ev = []; drain(x => ev.push(x.type));
+  assert.ok(ev.includes('destroyed'));
+  G.sortie = null; G.over = false;
 });

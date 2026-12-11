@@ -1,0 +1,457 @@
+// Phase 2.2b Sortie prototype tests (S1–S9). Everything runs locally: a preview-style
+// build (VITE_SORTIE=1, local relay URL), a production build (no flag), the relay under
+// `wrangler dev --local` for the phone controller, and Chromium for desktop and phones.
+//   node tests/e2e/sortie.mjs          (env SORTIE_ONLY=S2,S8 to run some groups)
+import { createRequire } from 'node:module';
+import { execSync, spawn } from 'node:child_process';
+import { mkdirSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+const require = createRequire(import.meta.url);
+let chromium, devices;
+try { ({ chromium, devices } = require('playwright')); } catch { ({ chromium, devices } = require('/opt/node22/lib/node_modules/playwright')); }
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const OUT = path.join(ROOT, 'tests/e2e/artifacts/sortie');
+mkdirSync(OUT, { recursive: true });
+const RELAY_PORT = 8787, PRE_PORT = 4191, PROD_PORT = 4192; // the local relay (relay/wrangler.toml dev) accepts the 4191 origin
+const PRE = `http://127.0.0.1:${PRE_PORT}`, PROD = `http://127.0.0.1:${PROD_PORT}`;
+const ONLY = (process.env.SORTIE_ONLY || '').split(',').filter(Boolean);
+const want = id => !ONLY.length || ONLY.includes(id);
+const results = [], metrics = {};
+const record = (id, name, ok, detail = '') => {
+  results.push({ id, name, status: ok ? 'PASS' : 'FAIL', detail });
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${id} ${name}${detail ? ' — ' + detail : ''}`);
+};
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function until(fn, ms = 10000, step = 50) {
+  const t0 = Date.now();
+  for (;;) { const v = await fn().catch(() => null); if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(step); }
+}
+
+// ── Builds and servers ──
+const procs = [];
+async function up(url) { try { return (await fetch(url)).ok; } catch { return false; } }
+const vite = path.join(ROOT, 'node_modules/vite/bin/vite.js');
+function build(outDir, env) {
+  execSync(`"${process.execPath}" "${vite}" build --outDir ${outDir} --emptyOutDir --logLevel warn`, { cwd: ROOT, stdio: 'inherit', env: { ...process.env, VITE_SORTIE: '', VERCEL_ENV: '', ...env } });
+}
+async function serve(outDir, port) {
+  procs.push(spawn(process.execPath, [vite, 'preview', '--outDir', outDir, '--port', String(port), '--strictPort', '--host', '127.0.0.1', '--bypass-lock'], { cwd: ROOT, stdio: 'ignore', detached: true }));
+  if (!(await until(() => up(`http://127.0.0.1:${port}/`), 20000, 200))) throw new Error('preview did not start on ' + port);
+}
+const relayUp = () => up(`http://127.0.0.1:${RELAY_PORT}/v1/health`);
+async function startRelay() {
+  if (await relayUp()) return true;
+  procs.push(spawn('npx', ['wrangler', 'dev', '--local', '--port', String(RELAY_PORT)], { cwd: path.join(ROOT, 'relay'), stdio: 'ignore', detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } }));
+  return !!(await until(relayUp, 60000, 300));
+}
+function stopAll() {
+  for (const p of procs) { try { process.kill(-p.pid); } catch { /* gone */ } }
+  try { execSync("pkill -f 'workerd serve'"); } catch { /* none */ }
+}
+
+// ── Browser helpers ──
+let browser;
+const errors = [];
+const watch = (page, who) => {
+  page.on('pageerror', e => errors.push(`${who}: ${e.message}`));
+  page.on('console', m => { if (m.type() === 'error' && !/WebSocket connection|ERR_CONNECTION_REFUSED|Failed to load resource/.test(m.text())) errors.push(`${who} console: ${m.text()}`); });
+};
+async function open(url, opts = { viewport: { width: 1280, height: 720 } }, who = 'desktop') {
+  const ctx = await browser.newContext(opts);
+  await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ body: '', contentType: 'text/css' }));
+  const page = await ctx.newPage(); watch(page, who);
+  await page.goto(url);
+  await page.waitForFunction(() => window.__CD__ && window.__CD__.G);
+  return { ctx, page };
+}
+const sortieReady = page => page.waitForFunction(() => window.__CD__.sortie, null, { timeout: 15000 });
+const st = page => page.evaluate(() => {
+  const C = window.__CD__, G = C.G, S = G.sortie;
+  return { tick: G.tick, h: S.flight.heading, vx: S.flight.vx, vz: S.flight.vz, speed: Math.hypot(S.flight.vx, S.flight.vz), shots: S.shots, hits: S.hits, energy: G.energy,
+    paused: G.paused, running: G.running, over: G.over, phase: C.sortie.phase(), x: G.ship.pos.x, z: G.ship.pos.z, thrust: S.thrust, turnIn: S.turnIn };
+});
+const shot = (page, name) => page.screenshot({ path: path.join(OUT, name + '.png') });
+
+// ── S1 Access: hidden, preview-only ──
+async function S1() {
+  const a = await open(PRE + '/?sortie=1');
+  await sortieReady(a.page);
+  const s = await a.page.evaluate(() => ({ body: document.body.classList.contains('sortie'), sx: !!document.getElementById('sx'), brief: !document.getElementById('sx-brief').classList.contains('off'), splash: !document.getElementById('splash').classList.contains('off') }));
+  record('S1a', 'Preview build: ?sortie=1 opens the Sortie briefing in place of the Classic menu', s.body && s.sx && s.brief && !s.splash, JSON.stringify(s));
+  await shot(a.page, 'briefing-desktop');
+  await a.ctx.close();
+  const b = await open(PRE + '/');
+  await sleep(600);
+  const c = await b.page.evaluate(() => ({ sortie: !!window.__CD__.sortie, body: document.body.classList.contains('sortie'), sx: !!document.getElementById('sx'), splash: !document.getElementById('splash').classList.contains('off'),
+    menu: [...document.querySelectorAll('button')].map(x => x.textContent).filter(t => /sortie/i.test(t)) }));
+  record('S1b', 'Without the parameter the page is Classic: menu shown, no Sortie, no menu entry', !c.sortie && !c.body && !c.sx && c.splash && c.menu.length === 0, JSON.stringify(c));
+  await b.ctx.close();
+  const p = await open(PROD + '/?sortie=1');
+  await sleep(1500);
+  const d = await p.page.evaluate(() => ({ sortie: !!window.__CD__.sortie, body: document.body.classList.contains('sortie'), sx: !!document.getElementById('sx'), splash: !document.getElementById('splash').classList.contains('off'),
+    scripts: performance.getEntriesByType('resource').map(e => e.name.split('/').pop()).filter(n => /\.(js|css)$/.test(n)) }));
+  const prodFiles = readdirSync(path.join(ROOT, 'dist-sortie-prod/assets'));
+  const prodText = prodFiles.filter(f => /\.(js|css)$/.test(f)).map(f => readFileSync(path.join(ROOT, 'dist-sortie-prod/assets', f), 'utf8')).join('\n');
+  const markers = ['sx-canopy', 'SECTOR CLEAR', 'WEAPONS FREE', 'bootSortie', 'sortie/boot', 'SORTIE · PROTOTYPE'];
+  const leaked = markers.filter(m => prodText.includes(m));
+  const preFiles = readdirSync(path.join(ROOT, 'dist-sortie/assets')).filter(f => /^boot-.*\.js$/.test(f));
+  record('S1c', 'Production build: ?sortie=1 stays Classic and no Sortie module, chunk or style is in the bundle', !d.sortie && !d.body && !d.sx && d.splash && !leaked.length && !prodFiles.some(f => /^boot-/.test(f)) && preFiles.length === 1,
+    `prod loads ${d.scripts.join(', ')}; markers leaked: ${leaked.join(',') || 'none'}; preview chunk ${preFiles[0]}`);
+  metrics.bundles = {
+    prodMain: prodFiles.filter(f => /^main-.*\.js$/.test(f)).map(f => readFileSync(path.join(ROOT, 'dist-sortie-prod/assets', f)).length)[0],
+    previewSortieChunk: readFileSync(path.join(ROOT, 'dist-sortie/assets', preFiles[0])).length,
+  };
+  await p.ctx.close();
+}
+
+// ── S2 Keyboard and mouse ──
+async function S2() {
+  const { ctx, page } = await open(PRE + '/?sortie=1&seed=21');
+  await sortieReady(page);
+  await page.keyboard.press('Enter');
+  const flying = await until(async () => (await st(page)).phase === 'fly', 3000);
+  record('S2a', 'Enter launches from the briefing', !!flying);
+  const p = await page.evaluate(() => { const C = window.__CD__, s = C.SHIPS[C.G.sel]; return { max: s.mv * 9, turn: 1.2 + .016 * s.ag, cruise: .45 }; });
+  await sleep(2200);
+  const cruise = await st(page);
+  await page.keyboard.down('w'); await sleep(2000); const fast = await st(page); await page.keyboard.up('w');
+  await page.keyboard.down('s'); await sleep(2500); const back = await st(page); await page.keyboard.up('s');
+  const fwdBack = (back.vx * Math.sin(back.h) - back.vz * Math.cos(back.h));
+  record('S2b', 'Throttle: cruise with no input, W to full speed, S brakes into reverse', Math.abs(cruise.speed - p.max * p.cruise) < .6 && fast.speed > p.max * .93 && fwdBack < 0,
+    `cruise ${cruise.speed.toFixed(2)} (exp ${(p.max * p.cruise).toFixed(2)}), full ${fast.speed.toFixed(2)} / ${p.max.toFixed(2)}, reverse ${fwdBack.toFixed(2)}`);
+  // Rates per simulated second (ticks), so a slow software renderer does not skew them.
+  const k0 = await st(page); await page.keyboard.down('d'); await sleep(600); const k1 = await st(page); await page.keyboard.up('d');
+  await sleep(300); const k2 = await st(page); await page.keyboard.down('a'); await sleep(600); const k3 = await st(page); await page.keyboard.up('a');
+  const wrapA = a => ((a + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
+  const rRight = wrapA(k1.h - k0.h) / ((k1.tick - k0.tick) / 60), rLeft = wrapA(k3.h - k2.h) / ((k3.tick - k2.tick) / 60);
+  record('S2c', 'D turns right (clockwise), A turns left, at the ship\'s turn rate', rRight > p.turn * .7 && rRight <= p.turn + 1e-6 && rLeft < -p.turn * .7 && rLeft >= -p.turn - 1e-6,
+    `right ${rRight.toFixed(2)}, left ${rLeft.toFixed(2)} rad/s (rate ${p.turn.toFixed(2)}, eased in over the first ~0.2 s)`);
+  await page.mouse.move(640, 360); await sleep(400);
+  const m0 = (await st(page)).h; await sleep(500); const m1 = (await st(page)).h;
+  await page.mouse.move(1180, 360); await sleep(700); const m2 = (await st(page)).h;
+  await page.mouse.move(100, 360); await sleep(700); const m3 = (await st(page)).h;
+  await page.mouse.move(640, 360);
+  const w = a => ((a + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
+  record('S2d', 'Mouse: centred holds the heading, right of centre turns right, left turns left', Math.abs(w(m1 - m0)) < .01 && w(m2 - m1) > .5 && w(m3 - m2) < -.5, `${w(m1 - m0).toFixed(3)} / ${w(m2 - m1).toFixed(2)} / ${w(m3 - m2).toFixed(2)}`);
+  const s0 = (await st(page)).shots;
+  await page.mouse.down(); await sleep(900); await page.mouse.up();
+  const s1 = (await st(page)).shots;
+  await page.keyboard.press(' '); await sleep(250);
+  const s2 = (await st(page)).shots;
+  record('S2e', 'Left mouse button fires (held = repeat), Space fires', s1 - s0 >= 4 && s2 > s1, `mouse +${s1 - s0}, space +${s2 - s1}`);
+  const e0 = (await st(page)).energy; await page.keyboard.press('q'); await sleep(150); const e1 = (await st(page)).energy;
+  await page.keyboard.press('e'); await sleep(150);
+  const msg = await page.$eval('#sx-msg', el => el.textContent);
+  record('S2f', 'Q fires the heavy bolt (energy −30); E reports EMP charge', e0 - e1 > 25, `energy ${e0.toFixed(1)} → ${e1.toFixed(1)}; "${msg}"`);
+  await page.keyboard.press('p'); await sleep(200);
+  const paused = await page.evaluate(() => ({ p: window.__CD__.G.paused, panel: !document.getElementById('pause-panel').classList.contains('off'), t: window.__CD__.G.tick, label: document.querySelector('#pause-panel [data-action=quitGame]').textContent }));
+  await sleep(400); const tP = (await st(page)).tick;
+  await shot(page, 'paused-desktop');
+  await page.click('#pause-panel [data-action=resumeGame]'); await sleep(300);
+  const resumed = await st(page);
+  record('S2g', 'P pauses (time stops, pause panel), RESUME continues', paused.p && paused.panel && tP === paused.t && !resumed.paused && resumed.tick > tP, `${paused.label}`);
+  await page.keyboard.press('Escape'); await sleep(150);
+  await Promise.all([page.waitForURL(u => !/sortie=1/.test(String(u)), { timeout: 8000 }), page.click('#pause-panel [data-action=quitGame]')]);
+  await page.waitForFunction(() => window.__CD__);
+  await sleep(500);
+  const back2 = await page.evaluate(() => ({ url: location.search, splash: !document.getElementById('splash').classList.contains('off'), sortie: !!window.__CD__.sortie }));
+  record('S2h', 'EXIT SORTIE returns to the Classic page', !back2.sortie && back2.splash && !/sortie/.test(back2.url), JSON.stringify(back2));
+  await ctx.close();
+}
+
+// ── S3 Flight variations (scripted ticks: speeds, turns, reverse, arena edge) ──
+async function S3() {
+  const { ctx, page } = await open(PRE + '/?sortie=1');
+  await sortieReady(page);
+  const rows = await page.evaluate(() => {
+    const C = window.__CD__, G = C.G, out = [];
+    const I = o => ({ mx: 0, my: 0, sx: 0, sy: 0, fire: false, taps: 0, spc: 0, sec: 0, dx: 0, dy: 0, ...o });
+    const run = (n, inp) => { for (let i = 0; i < n; i++) { C.step(inp); G.enemies.length = 0; G.bullets = G.bullets.filter(b => b.type !== 'enemy'); G.hp = G.maxHp; } };
+    const spd = () => Math.hypot(G.sortie.flight.vx, G.sortie.flight.vz);
+    for (const ship of [0, 1, 2, 4]) {
+      C.sortie.launch(5, ship); C.sortie.hold(true);
+      const s = C.SHIPS[ship], max = s.mv * 9, rate = 1.2 + .016 * s.ag;
+      const home = () => G.ship.pos.set(0, 0, 0); // each speed check starts mid-arena, away from the edge
+      home(); run(180, I({})); const cruise = spd();
+      home(); run(180, I({ my: 1 })); const full = spd();
+      home(); run(240, I({ my: -1 })); const rev = G.sortie.flight.vx * Math.sin(G.sortie.flight.heading) - G.sortie.flight.vz * Math.cos(G.sortie.flight.heading);
+      // A full right turn at full throttle: time for 360°, and the circle stays in the arena.
+      run(60, I({ my: 1 }));
+      let turned = 0, prevH = G.sortie.flight.heading, t = 0, maxR = 0;
+      while (turned < Math.PI * 2 && t < 1200) { run(1, I({ mx: 1, my: 1 })); let d = G.sortie.flight.heading - prevH; d = ((d + 3 * Math.PI) % (2 * Math.PI)) - Math.PI; turned += d; prevH = G.sortie.flight.heading; t++; maxR = Math.max(maxR, Math.hypot(G.ship.pos.x, G.ship.pos.z)); }
+      // Straight at the edge at full throttle for 20 s, then a weaving run: never past the hard edge, never NaN.
+      for (let i = 0; i < 1200; i++) { run(1, I({ my: 1 })); maxR = Math.max(maxR, Math.hypot(G.ship.pos.x, G.ship.pos.z)); }
+      for (let i = 0; i < 1800; i++) { run(1, I({ my: Math.sin(i / 70), mx: Math.sin(i / 23) })); maxR = Math.max(maxR, Math.hypot(G.ship.pos.x, G.ship.pos.z)); }
+      out.push({ ship: s.id, max, cruise, full, rev, rate, t360: t / 60, exp360: 2 * Math.PI / rate, maxR, finite: Number.isFinite(G.ship.pos.x + G.ship.pos.z + G.sortie.flight.heading) });
+      C.sortie.hold(false);
+    }
+    return out;
+  });
+  metrics.flight = rows;
+  record('S3a', 'Speeds per ship: cruise 45 %, full throttle = top speed (mv × 9), reverse ≈ −25 %',
+    rows.every(r => Math.abs(r.cruise - .45 * r.max) < .02 * r.max && Math.abs(r.full - r.max) < .02 * r.max && Math.abs(r.rev + .25 * r.max) < .03 * r.max),
+    rows.map(r => `${r.ship} ${r.cruise.toFixed(1)}/${r.full.toFixed(1)}/${r.rev.toFixed(1)}`).join(' · '));
+  record('S3b', 'Hard turn: a full circle takes 2π / turn rate (plus the short ease-in)', rows.every(r => r.t360 >= r.exp360 && r.t360 < r.exp360 + .3),
+    rows.map(r => `${r.ship} ${r.t360.toFixed(2)}s (≥${r.exp360.toFixed(2)})`).join(' · '));
+  record('S3c', 'Edge runs, circles and weaving never leave the arena (hard radius 68) or produce NaN', rows.every(r => r.maxR <= 68 + 1e-9 && r.finite), rows.map(r => `${r.ship} max r ${r.maxR.toFixed(2)}`).join(' · '));
+  await ctx.close();
+}
+
+// ── S4 What lines up on screen is what hits (rendered reticle vs simulated bolts) ──
+async function S4() {
+  for (const [name, vp, mob] of [['desktop', { width: 1280, height: 720 }, false], ['portrait', { width: 390, height: 844 }, true]]) {
+    const { ctx, page } = await open(PRE + '/?sortie=1', { viewport: vp, isMobile: mob, hasTouch: mob });
+    await sortieReady(page);
+    const n = 48; let agree = 0, locks = 0, hitsN = 0; const bad = [];
+    for (let i = 0; i < n; i++) {
+      await page.evaluate(i => {
+        const C = window.__CD__, G = C.G;
+        C.sortie.launch(1000 + i, 0); C.sortie.hold(true);
+        G.sortie.spawnT = 1e9; G.enemies.length = 0;
+        // Ship at rest pointing at a random heading; one frozen enemy near the reticle line.
+        const r = (k => () => (k = (k * 16807) % 2147483647) / 2147483647)(7 + i * 13);
+        const h = (r() - .5) * 6; G.sortie.flight.heading = h; G.sortie.flight.vx = 0; G.sortie.flight.vz = 0;
+        const d = 14 + r() * 30, side = (r() - .5) * 4.4, ti = Math.floor(r() * 3);
+        const f = [Math.sin(h), -Math.cos(h)], rt = [Math.cos(h), Math.sin(h)];
+        const x = G.ship.pos.x + f[0] * (1.5 + d) + rt[0] * side, z = G.ship.pos.z + f[1] * (1.5 + d) + rt[1] * side;
+        const T = new (G.ship.pos.constructor)(x, 0, z);
+        G.enemies.push({ id: 5000 + i, ti, boss: false, pos: T, vel: new (G.ship.pos.constructor)(), px: x, pz: z, heading: 0, turn: 0, hp: 50, col: '#ff4400', spd: 0, sT: 0, sR: 1e9, ph: 0, age: 0, mode: 0, side: 1, mT: 0, want: 0 });
+      }, i);
+      await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const hud = await page.evaluate(() => window.__CD__.sortie.hud());
+      const hit = await page.evaluate(() => {
+        const C = window.__CD__, G = C.G, I = o => ({ mx: 0, my: -1, sx: 0, sy: 0, fire: false, taps: 0, spc: 0, sec: 0, dx: 0, dy: 0, ...o });
+        G.sortie.flight.vx = 0; G.sortie.flight.vz = 0;
+        C.step(I({ taps: 1, my: 0 }));
+        G.ship.pos.x -= 0; // ship keeps its line: bolts do not inherit velocity
+        for (let k = 0; k < 110; k++) C.step(I({}));
+        const e = G.enemies[0]; return !e || e.hp < 50;
+      });
+      if (hud.onTarget) locks++; if (hit) hitsN++;
+      if (hud.onTarget === hit) agree++; else bad.push(i);
+      if (Math.abs(hud.reticle.x - vp.width / 2) > 1.5) bad.push('x' + i);
+    }
+    await page.evaluate(() => window.__CD__.sortie.hold(false));
+    record('S4' + (name === 'desktop' ? 'a' : 'b'), `${name}: the drawn reticle turns amber exactly when a shot will hit (and sits at screen centre)`, agree === n && !bad.length && locks > 8 && n - locks > 8,
+      `${agree}/${n} agree, ${locks} on target, ${hitsN} hits${bad.length ? ', bad ' + bad.join(',') : ''}`);
+    await ctx.close();
+  }
+}
+
+// ── S5 Screen sizes and orientations ──
+const VIEWS = [
+  ['desktop-1280x720', { viewport: { width: 1280, height: 720 } }],
+  ['desktop-1920x1080', { viewport: { width: 1920, height: 1080 } }],
+  ['laptop-1366x768', { viewport: { width: 1366, height: 768 } }],
+  ['tablet-portrait-820x1180', { viewport: { width: 820, height: 1180 }, isMobile: true, hasTouch: true }],
+  ['phone-portrait-390x844', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }],
+  ['phone-landscape-844x390', { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true }],
+  ['small-phone-360x640', { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true }],
+];
+async function S5() {
+  const rows = [];
+  for (const [name, opts] of VIEWS) {
+    const { ctx, page } = await open(PRE + '/?sortie=1&quality=low', opts, name);
+    await sortieReady(page);
+    const brief = await page.evaluate(() => { const r = document.getElementById('sx-brief').getBoundingClientRect(); return r.top >= -1 && r.bottom <= innerHeight + 1 && r.left >= -1 && r.right <= innerWidth + 1; });
+    await page.evaluate(() => {
+      const C = window.__CD__, G = C.G; C.sortie.launch(31, 0); C.sortie.hold(true);
+      const wrap = a => { a %= 2 * Math.PI; if (a > Math.PI) a -= 2 * Math.PI; if (a <= -Math.PI) a += 2 * Math.PI; return a; };
+      for (let t = 0; t < 60 * 40; t++) {
+        const S = G.sortie, sp = G.ship.pos, h = S.flight.heading;
+        let best = null, bd = 1e9; for (const e of G.enemies) { const d = Math.hypot(e.pos.x - sp.x, e.pos.z - sp.z); if (d < bd) { bd = d; best = e; } }
+        const inp = { mx: 0, my: 0, sx: 0, sy: 0, fire: false, taps: 0, spc: 0, sec: 0, dx: 0, dy: 0 };
+        if (best) { const want = Math.atan2(best.pos.x - sp.x, -(best.pos.z - sp.z)), d = wrap(want - h) + .06; inp.mx = Math.max(-1, Math.min(1, d * 4)); inp.fire = Math.abs(d) < .1; }
+        C.step(inp);
+        if (t > 600 && G.kills >= 2 && best && bd > 12 && bd < 26 && Math.abs(wrap(Math.atan2(best.pos.x - sp.x, -(best.pos.z - sp.z)) - h)) < .15 && G.enemies.length >= 3) break;
+      }
+    });
+    await sleep(400);
+    const r = await page.evaluate(() => {
+      const box = s => { const e = document.querySelector(s); if (!e || e.offsetParent === null && getComputedStyle(e).position !== 'fixed') return null; const b = e.getBoundingClientRect(); return b.width && b.height ? { l: b.left, t: b.top, r: b.right, b: b.bottom } : null; };
+      const inside = b => b && b.l >= -1 && b.t >= -1 && b.r <= innerWidth + 1 && b.b <= innerHeight + 1;
+      const hit = (a, b) => a && b && a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+      const dash = box('.sx-dash'), top = box('.sx-top');
+      const controls = ['#tc-fire', '#tc-spc', '#tc-sec'].map(box).filter(Boolean);
+      const touch = document.body.classList.contains('touch-ui');
+      // The stick floats where the thumb lands, in the lower-left quarter: keep that area clear too.
+      if (touch) controls.push({ l: 0, t: innerHeight * .55, r: innerWidth * .42, b: innerHeight });
+      const hud = window.__CD__.sortie.hud();
+      return { touch, dashIn: inside(dash), topIn: inside(top), overlap: controls.filter(c => hit(dash, c)).length, reticleX: hud.reticle.x, w: innerWidth, brackets: hud.brackets, threats: hud.threats,
+        reticleClear: !hit(dash, { l: hud.reticle.x - 20, t: hud.reticle.y - 20, r: hud.reticle.x + 20, b: hud.reticle.y + 20 }), calls: window.__CD__.renderer().info.render.calls, tris: window.__CD__.renderer().info.render.triangles };
+    });
+    await shot(page, name);
+    rows.push({ name, brief, ...r });
+    await page.evaluate(() => window.__CD__.sortie.hold(false));
+    await ctx.close();
+  }
+  metrics.views = rows;
+  record('S5a', 'Every size: briefing fits, dashboard and top strip on screen, reticle at the centre and not covered', rows.every(r => r.brief && r.dashIn && r.topIn && Math.abs(r.reticleX - r.w / 2) < 1.5 && r.reticleClear),
+    rows.map(r => `${r.name}${r.brief && r.dashIn && r.topIn && r.reticleClear ? '' : ' ✗'}`).join(' · '));
+  record('S5b', 'Touch layouts: instruments never sit under the stick or the FIRE/EMP/BOLT buttons', rows.filter(r => r.touch).every(r => r.overlap === 0) && rows.some(r => r.touch),
+    rows.filter(r => r.touch).map(r => `${r.name}: ${r.overlap}`).join(' · '));
+  record('S5c', 'Combat is drawn: target brackets in view and threat arrows for the rest', rows.every(r => r.brackets >= 1 && r.brackets + r.threats >= 2), rows.map(r => `${r.name} ${r.brackets}+${r.threats}`).join(' · '));
+}
+
+// ── S6 Determinism, fixed step and snapshot/restore in the page ──
+async function S6() {
+  const { ctx, page } = await open(PRE + '/?sortie=1');
+  await sortieReady(page);
+  const r = await page.evaluate(() => {
+    const C = window.__CD__, G = C.G;
+    const inp = t => ({ mx: Math.sin(t / 37), my: Math.cos(t / 53) * .8, sx: 0, sy: 0, fire: (t % 240) < 150, taps: t % 23 === 0 ? 1 : 0, spc: t % 900 === 450 ? 1 : 0, sec: t % 300 === 120 ? 1 : 0, dx: 0, dy: 0 });
+    const play = (seed, from, to) => { for (let t = from; t < to && G.running; t++) C.step(inp(t)); return C.sortie.hash(); };
+    C.sortie.launch(4242, 0); C.sortie.hold(true); const a = play(4242, 0, 3600);
+    C.sortie.launch(4242, 0); C.sortie.hold(true); play(4242, 0, 1800);
+    const snap = JSON.parse(JSON.stringify(C.snapshot()));
+    const b = play(4242, 1800, 3600);
+    C.sortie.launch(999, 2); C.sortie.hold(true); play(999, 0, 500);
+    C.sortie.restore(snap); C.sortie.hold(true);
+    const c = play(4242, 1800, 3600);
+    let classicRefused = '';
+    try { C.restore(snap); } catch (e) { classicRefused = e.message; }
+    const after = C.sortie.hash();
+    // runTicks (the QA fast path) goes through the same step.
+    C.sortie.launch(4242, 0); C.sortie.hold(true); for (let t = 0; t < 3600 && G.running; t++) C.runTicks(1, inp(t));
+    const d = C.sortie.hash();
+    C.sortie.hold(false);
+    return { a, b, c, d, snapV: snap.v, mode: snap.mode, classicRefused, unchanged: after === c, kills: G.kills };
+  });
+  record('S6a', 'Same seed + same inputs → same Sortie (step and runTicks)', r.a === r.b && r.a === r.d, `${r.a} / ${r.b} / ${r.d}`);
+  record('S6b', 'Snapshot v2 mid-Sortie → another mission → restore → continue = uninterrupted', r.snapV === 2 && r.mode === 'sortie' && r.c === r.a, `${r.c}`);
+  record('S6c', 'Classic restore() still refuses a Sortie snapshot and leaves the mission untouched', /not enabled/.test(r.classicRefused) && r.unchanged, r.classicRefused);
+  // Real-time fixed step: simulated time follows the clock, not the frame rate. A frame may run at most
+  // 5 ticks (Phase 2.0); time beyond that on a very slow frame is dropped and counted (stepper.dropped).
+  await ctx.close();
+  // A light page (low tier, small canvas) so this software-GL container can keep frames under the 0.25 s gap limit.
+  const L = await open(PRE + '/?sortie=1&quality=low', { viewport: { width: 640, height: 360 } });
+  const page2 = L.page; await sortieReady(page2);
+  await page2.evaluate(() => window.__CD__.sortie.launch(5, 0)); await sleep(500);
+  const snap = () => page2.evaluate(() => [window.__CD__.G.tick, performance.now(), window.__CD__.stepper.dropped]);
+  const t0 = await snap(); await sleep(3000); const t1 = await snap();
+  const wall = (t1[1] - t0[1]) / 1000, rate = (t1[0] - t0[0]) / wall, accounted = (t1[0] - t0[0] + (t1[2] - t0[2]) * 60) / wall;
+  record('S6d', 'Real-time play: ticks run + time dropped on over-long frames = 60 per second of wall time', accounted > 56 && accounted < 63,
+    `${rate.toFixed(1)} ticks/s run, ${accounted.toFixed(1)} /s accounted (software GL in this container)`);
+  await L.ctx.close();
+}
+
+// ── S7 Classic records and storage are untouched ──
+async function S7() {
+  const { ctx, page } = await open(PRE + '/?sortie=1&seed=8');
+  await sortieReady(page);
+  const before = await page.evaluate(() => JSON.stringify(Object.fromEntries(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)]))));
+  await page.keyboard.press('Enter');
+  await page.keyboard.down('Space');
+  await page.evaluate(() => { const G = window.__CD__.G; G.hp = 1; G.shield = 0; G.maxShield = 0; G.sRegen = 0; });
+  const lost = await until(() => page.evaluate(() => window.__CD__.sortie.phase() === 'debrief'), 90000, 250);
+  await page.keyboard.up('Space');
+  await shot(page, 'debrief-desktop');
+  const deb = await page.evaluate(() => document.getElementById('sx-debrief').textContent.replace(/\s+/g, ' ').trim());
+  const after = await page.evaluate(() => JSON.stringify(Object.fromEntries(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)]))));
+  record('S7a', 'Ship lost → debrief (score, wave, kills, accuracy) with FLY AGAIN / EXIT', !!lost && /SHIP LOST/.test(deb) && /ACCURACY/.test(deb), deb.slice(0, 120));
+  record('S7b', 'A whole Sortie writes nothing to storage: Classic records (cd_v3) unchanged', before === after, `${before.length} chars before, ${after.length} after`);
+  await page.click('#sx-again'); await sleep(300);
+  const again = await st(page);
+  record('S7c', 'FLY AGAIN starts a fresh Sortie', again.phase === 'fly' && again.running && again.tick < 120, `tick ${again.tick}`);
+  await ctx.close();
+}
+
+// ── S8 Phone controller (paired phone → desktop Sortie over the local relay) ──
+async function S8() {
+  if (!(await startRelay())) { record('S8', 'Phone controller (local relay)', false, 'relay did not start'); return; }
+  const d = await open(PRE + '/');
+  await d.page.evaluate(() => document.querySelector('[data-action=openPhone]').click());
+  await d.page.waitForSelector('#phone-ov:not(.off) #ph-body > *', { timeout: 10000 });
+  await d.page.click('#ph-link');
+  const url = await (await d.page.waitForSelector('#ph-qr', { timeout: 10000 })).getAttribute('data-text');
+  const pctx = await browser.newContext({ ...devices['Pixel 7'] });
+  const p = { ctx: pctx, page: await pctx.newPage() }; watch(p.page, 'phone');
+  await p.page.goto(url);
+  await p.page.waitForSelector('[data-test=sas]', { timeout: 10000 });
+  await d.page.waitForSelector('#phone-ov [data-test=sas]', { timeout: 10000 });
+  await p.page.click('text=IT MATCHES'); await d.page.click('#phone-ov [data-test=confirm]');
+  await d.page.waitForSelector('#ph-ttl:text-is("PHONE LINKED")', { timeout: 10000 });
+  // The desktop switches to the Sortie test page; the remembered pairing reconnects by itself.
+  await d.page.goto(PRE + '/?sortie=1&seed=12'); await d.page.waitForFunction(() => window.__CD__ && window.__CD__.sortie);
+  const linked = await until(() => d.page.evaluate(() => { const h = window.__NET__ && window.__NET__.holder(); return h && !h.link.closed && h.link.path !== 'connecting' ? h.link.path : null; }), 25000, 250);
+  record('S8a', 'Paired phone reconnects to the desktop Sortie page (no new QR)', !!linked, `path ${linked}`);
+  if (!linked) { await d.ctx.close(); await pctx.close(); return; }
+  const cdp = await pctx.newCDPSession(p.page);
+  const touch = async (type, touchPoints) => { try { await cdp.send('Input.dispatchTouchEvent', { type, touchPoints }); } catch (e) { if (!/Must send a TouchStart/.test(String(e))) throw e; } };
+  const centre = sel => p.page.$eval(sel, el => { const r = el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+  const tap = async sel => { const c = await centre(sel); await touch('touchStart', [{ x: c[0], y: c[1], id: 5 }]); await sleep(90); await touch('touchEnd', []); await sleep(300); };
+  await tap('#tc-fire');
+  const fly = await until(async () => (await st(d.page)).phase === 'fly', 4000);
+  record('S8b', 'Phone FIRE launches the Sortie from the briefing', !!fly);
+  const vp = p.page.viewportSize(), sx = 120, sy = vp.height - 140;
+  const a0 = await st(d.page);
+  await touch('touchStart', [{ x: sx, y: sy, id: 1 }]); await touch('touchMove', [{ x: sx + 25, y: sy, id: 1 }]); await touch('touchMove', [{ x: sx + 50, y: sy, id: 1 }]);
+  await sleep(900);
+  const a1 = await st(d.page);
+  await touch('touchEnd', []); await sleep(300);
+  await touch('touchStart', [{ x: sx, y: sy, id: 1 }]); await touch('touchMove', [{ x: sx, y: sy - 25, id: 1 }]); await touch('touchMove', [{ x: sx, y: sy - 50, id: 1 }]);
+  await sleep(1500);
+  const a2 = await st(d.page);
+  const f = await centre('#tc-fire');
+  await touch('touchStart', [{ x: sx, y: sy - 50, id: 1 }, { x: f[0], y: f[1], id: 2 }]);
+  await sleep(1200);
+  const a3 = await st(d.page);
+  await touch('touchEnd', []); await sleep(300);
+  const turned = ((a1.h - a0.h + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
+  record('S8c', 'Phone stick right turns the ship right; stick up opens the throttle', turned > .8 && a2.thrust > .85 && a2.speed > a1.speed + 3, `turned +${turned.toFixed(2)} rad, thrust ${a2.thrust.toFixed(2)}, speed ${a1.speed.toFixed(1)} → ${a2.speed.toFixed(1)}`);
+  record('S8d', 'Phone FIRE held fires repeatedly (with the stick held)', a3.shots - a2.shots >= 4, `+${a3.shots - a2.shots} shots in 1.2 s`);
+  const en0 = (await st(d.page)).energy; await tap('#tc-sec'); const en1 = (await st(d.page)).energy;
+  await tap('#tc-pause');
+  const pz = await until(async () => (await st(d.page)).paused, 3000);
+  await shot(d.page, 'phone-paused-desktop');
+  await tap('#tc-pause');
+  const rs = await until(async () => !(await st(d.page)).paused, 3000);
+  record('S8e', 'Phone BOLT fires the heavy bolt; phone pause pauses and resumes the Sortie', en0 - en1 > 25 && !!pz && !!rs, `energy ${en0.toFixed(0)} → ${en1.toFixed(0)}`);
+  await p.page.screenshot({ path: path.join(OUT, 'phone-controller.png') });
+  await d.ctx.close(); await pctx.close();
+}
+
+// ── S9 Rendering budget (software GL: indicative only) ──
+async function S9() {
+  const { ctx, page } = await open(PRE + '/?sortie=1&quality=high', { viewport: { width: 1280, height: 720 } });
+  await sortieReady(page);
+  await page.evaluate(() => window.__CD__.sortie.launch(31, 0));
+  await page.keyboard.down('w');
+  const samples = [];
+  for (let i = 0; i < 10; i++) {
+    await sleep(500);
+    samples.push(await page.evaluate(() => { const i = window.__CD__.renderer().info; return { calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, tex: i.memory.textures }; }));
+  }
+  await page.keyboard.up('w');
+  const max = k => Math.max(...samples.map(s => s[k]));
+  metrics.render = { maxCalls: max('calls'), maxTris: max('tris'), geometries: max('geos'), textures: max('tex') };
+  const before = samples[3].geos, after = samples[samples.length - 1].geos; // after the first enemies' pools exist
+  record('S9', 'Draw calls and triangles stay within the Classic visual budget (≤ 120 calls, ≤ 30k triangles); no geometry growth', max('calls') <= 120 && max('tris') <= 30000 && after <= before + 2,
+    JSON.stringify(metrics.render));
+  await ctx.close();
+}
+
+// ── Run ──
+try {
+  console.log('Building preview (VITE_SORTIE=1) and production bundles…');
+  build('dist-sortie', { VITE_SORTIE: '1', VITE_RELAY_URL: `ws://127.0.0.1:${RELAY_PORT}` });
+  build('dist-sortie-prod', { VITE_RELAY_URL: `ws://127.0.0.1:${RELAY_PORT}` });
+  await serve('dist-sortie', PRE_PORT); await serve('dist-sortie-prod', PROD_PORT);
+  browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
+  for (const [id, fn] of [['S1', S1], ['S2', S2], ['S3', S3], ['S4', S4], ['S5', S5], ['S6', S6], ['S7', S7], ['S8', S8], ['S9', S9]]) {
+    if (!want(id)) continue;
+    try { await fn(); } catch (e) { record(id, 'group threw', false, String(e && e.stack || e).split('\n').slice(0, 3).join(' | ')); }
+  }
+  const real = errors.filter(e => !/favicon/.test(e));
+  record('S0', 'No page errors in any Sortie page', real.length === 0, real.slice(0, 5).join(' | '));
+} finally {
+  if (browser) await browser.close();
+  stopAll();
+}
+const pass = results.filter(r => r.status === 'PASS').length;
+writeFileSync(path.join(OUT, 'results.json'), JSON.stringify({ results, metrics }, null, 2));
+console.log(`\nSortie: ${pass}/${results.length} passed`);
+process.exit(pass === results.length ? 0 : 1);

@@ -1,0 +1,200 @@
+// Sortie prototype entry (Phase 2.2b). Loaded only by the guarded dynamic import
+// in main.js (?sortie=1 on a dev or preview build), never in production builds.
+//
+// It turns this page into a Sortie page: the Classic menu is put away, the Sortie
+// tick, capture and render plug into the existing fixed-step loop (game/loop.js
+// modeHooks), and the cockpit replaces the Classic HUD. Classic's records are
+// never written: Sortie has its own start, restart, damage, game over and exit,
+// and leaving the Sortie reloads the page as Classic.
+import './cockpit.css';
+import { G, isLive } from '../core/state.js';
+import { $, fmtTime } from '../core/utils.js';
+import { SHIPS } from '../data/ships.js';
+import { RULES } from '../data/sortie.js';
+import { initAudio, getAudioContext } from '../audio/audio.js';
+import { input } from '../input/index.js';
+import { modeHooks, resetFrameTiming, loopControl } from '../game/loop.js';
+import { pauseGame, resumeGame } from '../game/lifecycle.js';
+import { setClassicEnvironment } from '../render/scene.js';
+import { clearParticles, updateParticles } from '../render/fx.js';
+import { stopShowcase } from '../ui/menuShowcase.js';
+import { menuShipIndex } from '../ui/screens.js';
+import { randomSeed } from '../sim/rng.js';
+import { applySnapshot, snapshot, stateHash } from '../sim/snapshot.js';
+import { startSortie, sortieStep } from '../sim/sortie/mission.js';
+import { isSortieSnapshot } from '../sim/sortie/state.js';
+import { clearEvents } from '../sim/sortie/events.js';
+import { buildSortieEnvironment } from './environment.js';
+import { capture, render, renderIdle, clearSortiePresentation, setEventHandler, sortieViewStats } from './present.js';
+import { cockpitFov } from '../render/sortieCamera.js';
+import { mountCockpit, showPanel, clearMarks, hudState, setAmmoPips } from './cockpit.js';
+
+const params = new URLSearchParams(location.search);
+let sel = 0, phase = 'brief', debriefT = 0, lastSeed = 0;
+
+/** The Classic page URL (this page without the Sortie parameter). */
+export function classicUrl() {
+  const u = new URL(location.href); u.searchParams.delete('sortie'); u.searchParams.delete('seed'); u.searchParams.delete('ship');
+  return u.pathname + u.search + u.hash;
+}
+const exitToClassic = () => location.assign(classicUrl());
+
+function shipFromParams() {
+  const v = params.get('ship');
+  if (v !== null) {
+    const i = /^\d+$/.test(v) ? +v : SHIPS.findIndex(s => s.id === v.toLowerCase());
+    if (SHIPS[i]) return i;
+  }
+  return menuShipIndex(); // the Hangar choice (read only)
+}
+
+const controlsHtml = () => `
+  <table>
+    <tr><td>TURN</td><td>A / D · ← / → · mouse left/right of centre · stick</td></tr>
+    <tr><td>THROTTLE</td><td>W / S · ↑ / ↓ · stick up/down (centred = cruise)</td></tr>
+    <tr><td>FIRE</td><td>Space · left click · FIRE</td></tr>
+    <tr><td>EMP / HEAVY BOLT</td><td>E or Shift / Q or right click · EMP / BOLT</td></tr>
+    <tr><td>PAUSE</td><td>P or Esc · II · phone pause</td></tr>
+  </table>`;
+
+function briefingHtml() {
+  const s = SHIPS[sel];
+  return `<div class="sx-k">DEVELOPMENT BUILD · HIDDEN TEST MODE</div>
+    <h2>SORTIE</h2>
+    <p>Fly <b>${s.name}</b> from the cockpit. Hostiles attack from every direction: watch the threat arrows and the radar,
+    turn onto them and fire when the reticle turns amber. The amber diamond shows where to aim at a moving target.</p>
+    ${controlsHtml()}
+    <div class="sx-btns"><button class="btn bg" id="sx-launch">▶ LAUNCH</button><button class="btn bsm" id="sx-exit">CLASSIC</button></div>
+    <div class="sx-note">Prototype: results are not saved and do not count towards Classic records.</div>`;
+}
+
+function debriefHtml() {
+  const S = G.sortie, acc = S && S.shots ? Math.round(S.hits / S.shots * 100) : 0;
+  return `<div class="sx-k">SORTIE ENDED</div><h2>SHIP LOST</h2>
+    <div class="sx-stats">
+      <div><b>${G.score.toLocaleString('en-US')}</b><span>SCORE</span></div>
+      <div><b>${G.wave}</b><span>WAVE</span></div>
+      <div><b>${G.kills}</b><span>KILLS</span></div>
+      <div><b>${acc}%</b><span>ACCURACY</span></div>
+      <div><b>×${G.bestCombo}</b><span>BEST COMBO</span></div>
+      <div><b>${fmtTime(Math.floor(G.tick / 60))}</b><span>TIME</span></div>
+    </div>
+    <div class="sx-btns"><button class="btn bg" id="sx-again">▶ FLY AGAIN</button><button class="btn bsm" id="sx-exit2">EXIT TO CLASSIC</button></div>
+    <div class="sx-note">Prototype: results are not saved.</div>`;
+}
+
+/** Start (or restart) a Sortie. */
+export function launch(seed = randomSeed(), ship = sel) {
+  if (!getAudioContext()) initAudio();
+  sel = SHIPS[ship] ? ship : sel; lastSeed = seed >>> 0;
+  clearSortiePresentation(); clearParticles(); clearEvents(); clearMarks();
+  startSortie(lastSeed, sel);
+  setAmmoPips(G.maxAmmo);
+  $('pause-panel').classList.add('off'); $('guide-ov').classList.add('off');
+  document.body.classList.add('in-game');
+  showPanel(null);
+  phase = 'fly';
+  resetFrameTiming();
+  return G.runId;
+}
+
+/** Restore a Sortie snapshot (v2) into this page. Classic's restore() still refuses them. */
+export function restoreSortie(snap) {
+  const s = typeof snap === 'string' ? JSON.parse(snap) : snap;
+  if (!isSortieSnapshot(s)) throw new Error('restoreSortie: not a Sortie snapshot');
+  clearSortiePresentation(); clearParticles(); clearEvents(); clearMarks();
+  G.enemies = []; G.bullets = []; G.powerups = []; G.timers = []; G.ship = null;
+  applySnapshot(s);
+  sel = G.sel; setAmmoPips(G.maxAmmo);
+  const inGame = G.running && !G.over;
+  document.body.classList.toggle('in-game', inGame);
+  $('pause-panel').classList.toggle('off', !(G.paused && inGame));
+  showPanel(G.over ? 'debrief' : null, G.over ? debriefHtml() : '');
+  phase = G.over ? 'debrief' : 'fly';
+  resetFrameTiming();
+  renderIdle();
+  return G.runId;
+}
+
+function onSimEvent(ev) {
+  if (ev.type === 'destroyed') {
+    phase = 'lost'; debriefT = performance.now() + 1400;
+    document.body.classList.remove('in-game');
+  }
+}
+
+// Clicks on Classic controls that would start, restart or leave a Classic mission
+// are taken over here (capture phase, before ui/actions.js sees them).
+function interceptActions(e) {
+  const t = e.target.closest && e.target.closest('[data-action]');
+  if (!t) return;
+  const a = t.dataset.action;
+  if (a === 'quitGame' || a === 'quitConfirm') { e.stopPropagation(); e.preventDefault(); exitToClassic(); }
+  else if (['restartGame', 'startGame', 'quickLaunch', 'startDaily', 'goTo'].includes(a)) { e.stopPropagation(); e.preventDefault(); }
+}
+
+// Launch / fly-again from any device: Enter, or a fresh fire press (keyboard, mouse, gamepad, touch or the paired phone).
+let fireWas = true;
+function idleLoop() {
+  requestAnimationFrame(idleLoop);
+  const fire = !!input.player(0).fireHeld;
+  const press = fire && !fireWas; fireWas = fire;
+  if (phase === 'brief' && press) launch();
+  else if (phase === 'lost') {
+    updateParticles(1 / 60); renderIdle();
+    if (performance.now() >= debriefT) { phase = 'debrief'; showPanel('debrief', debriefHtml()); wire(); fireWas = true; }
+  } else if (phase === 'debrief' && press) launch();
+  else if (phase === 'brief') renderIdle();
+  else if (phase === 'fly' && !isLive()) renderIdle(); // paused, or the frame the ship was lost (drains the events)
+}
+
+function wire() {
+  const on = (id, fn) => { const b = document.getElementById(id); if (b) b.onclick = fn; };
+  on('sx-launch', () => launch());
+  on('sx-exit', exitToClassic); on('sx-exit2', exitToClassic);
+  on('sx-again', () => launch());
+}
+
+export function bootSortie() {
+  if (document.body.classList.contains('sortie')) return;
+  document.body.classList.add('sortie');
+  sel = shipFromParams();
+  // Put the Classic menu away.
+  stopShowcase();
+  document.querySelectorAll('.screen').forEach(s => s.classList.add('off'));
+  document.body.classList.remove('on-splash');
+  ['hud', 'chint'].forEach(id => { const x = $(id); if (x) x.style.display = 'none'; });
+  const abort = document.querySelector('#pause-panel [data-action="quitGame"]'); if (abort) abort.textContent = '✕ EXIT SORTIE';
+  window.addEventListener('click', interceptActions, true);
+  addEventListener('keydown', e => {
+    if ((e.key !== 'Enter' && e.key !== ' ') || e.repeat) return;
+    if (phase === 'brief' || phase === 'debrief') { e.preventDefault(); launch(); }
+  });
+
+  // World, cockpit and loop hooks.
+  setClassicEnvironment(false);
+  buildSortieEnvironment();
+  mountCockpit();
+  modeHooks.step = sortieStep; modeHooks.capture = capture; modeHooks.render = render;
+  setEventHandler(onSimEvent);
+
+  // A parked Sortie behind the briefing: the cockpit view of an empty arena (not running).
+  startSortie(+(params.get('seed') ?? 0) || randomSeed(), sel);
+  G.running = false; clearEvents();
+  setAmmoPips(G.maxAmmo);
+  G.camera.fov = cockpitFov(innerWidth / innerHeight); G.camera.updateProjectionMatrix();
+  renderIdle();
+  if (G.renderer.compile) G.renderer.compile(G.scene, G.camera); // the Sortie world's shaders, before launch
+  showPanel('brief', briefingHtml()); wire();
+  requestAnimationFrame(idleLoop);
+
+  // QA hook additions (the page's existing window.__CD__).
+  if (window.__CD__) {
+    window.__CD__.sortie = {
+      launch, restore: restoreSortie, rules: RULES, classicUrl,
+      state: () => G.sortie, phase: () => phase, hud: () => ({ ...hudState }), views: sortieViewStats,
+      hash: () => stateHash(snapshot(), ['runId']), hold: on => { loopControl.hold = !!on; },
+      pause: pauseGame, resume: resumeGame, seed: () => lastSeed,
+    };
+  }
+}

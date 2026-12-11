@@ -62,3 +62,21 @@ export function stepFlight(pos, flight, ctl, params, dt) {
   }
   return pos;
 }
+
+/**
+ * Phase 2.2b prototype controls from one tick of input. Same devices, same TickInput:
+ *   turn   — moveX (keys A/D or ←/→, gamepad/touch/phone stick x); when that is idle, the mouse cursor's
+ *            offset from screen centre (steerX) with a dead zone, reaching a full-rate turn at MOUSE_FULL.
+ *   thrust — moveY around a cruise throttle: centred = CRUISE, full forward = 1, full back = reverse
+ *            (stepFlight scales negative thrust by FLIGHT.REVERSE).
+ */
+export function sortieControls(inp) {
+  let turn = clamp1(inp.mx);
+  if (Math.abs(turn) < .05) {
+    const s = clamp1(inp.sx), a = Math.abs(s);
+    turn = a <= FLIGHT.MOUSE_DEADZONE ? 0 : Math.sign(s) * Math.min(1, (a - FLIGHT.MOUSE_DEADZONE) / (FLIGHT.MOUSE_FULL - FLIGHT.MOUSE_DEADZONE));
+  }
+  const y = clamp1(inp.my);
+  const thrust = y >= 0 ? FLIGHT.CRUISE + y * (1 - FLIGHT.CRUISE) : FLIGHT.CRUISE + y * (FLIGHT.CRUISE + 1);
+  return { turn, thrust };
+}

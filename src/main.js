@@ -30,3 +30,10 @@ initPhone();
 // Compile every mission shader as part of start-up, before the menu takes input,
 // so the first mission starts without a pause and no shader compiles mid-fight.
 prewarm();
+
+// Phase 2.2b: the hidden Sortie prototype, opened with ?sortie=1. __SORTIE__ is a build-time
+// constant (vite.config.js): true on the dev server and in preview builds, false in production
+// builds, where this branch and every Sortie module are left out of the bundle.
+if (typeof __SORTIE__ !== 'undefined' && __SORTIE__ && new URLSearchParams(location.search).get('sortie') === '1') {
+  import('./sortie/boot.js').then(m => m.bootSortie());
+}

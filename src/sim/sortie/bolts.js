@@ -5,7 +5,7 @@
 // so the presentation layer and snapshots handle them like Classic bullets;
 // `vel` is a Vector3 too (snapshot v2 restores it).
 import * as THREE from 'three';
-import { BOLT, HIT_RADIUS, BOSS_CIRCLES } from '../../data/sortie.js';
+import { BOLT, BOSS_CIRCLES, enemyRadius } from '../../data/sortie.js';
 import { muzzles, boltVelocity, modelYaw } from './frame.js';
 import { sweptTargetHit } from './collide.js';
 
@@ -19,9 +19,9 @@ export function fireBolts(shipPos, heading, dual, nextId) {
   }));
 }
 
-/** Hit shape of a target record: the boss's circles in its own frame, or one circle by enemy type. */
+/** Hit shape of a target record: the boss's circles in its own frame, or one circle by enemy type (drawn size, 2.2b). */
 export function hitShape(target) {
-  return target.boss ? BOSS_CIRCLES : HIT_RADIUS[target.ti] ?? HIT_RADIUS[0];
+  return target.boss ? BOSS_CIRCLES : enemyRadius(target.ti);
 }
 
 /**
