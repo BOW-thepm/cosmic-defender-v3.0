@@ -24,6 +24,9 @@ const _p = new THREE.Vector3();
 let onEvent = null;
 
 const lerpAngle = (a, b, t) => a + wrapAngle(b - a) * t;
+// Classic's particle sizes suit a camera 14 u behind the action; from the cockpit, kills happen
+// a few units away, so Sortie explosions are smaller and shrink further up close.
+const fxScale = (x, z, base) => base * Math.min(1, .45 + Math.hypot(x - G.ship.pos.x, z - G.ship.pos.z) / 40);
 const headingOf = v => Math.atan2(v.x, -v.z);
 
 /** Extra handler for simulation events (boot.js: debrief on destruction). */
@@ -95,10 +98,10 @@ function handle(ev, now) {
       for (const m of currentMuzzles()) muzzleFlash(m.x, m.y, m.z);
       playSFX('shoot'); break;
     case 'hit': flashEnemy(ev.id, now); playSFX('hit'); break;
-    case 'kill': explode(_p.set(ev.x, 0, ev.z).clone(), ev.col, ev.ti === 2 ? 1.3 : 1); playSFX('explode'); break;
-    case 'ram': explode(_p.set(ev.x, 0, ev.z).clone(), ev.col, 1); playSFX('explode'); shake = Math.max(shake, .35); break;
+    case 'kill': explode(_p.set(ev.x, 0, ev.z).clone(), ev.col, fxScale(ev.x, ev.z, ev.ti === 2 ? .9 : .7)); playSFX('explode'); break;
+    case 'ram': explode(_p.set(ev.x, 0, ev.z).clone(), ev.col, .5); playSFX('explode'); shake = Math.max(shake, .35); break;
     case 'damage': playSFX('hit'); shake = Math.max(shake, ev.shielded ? .12 : .25); break;
-    case 'emp': explode(_p.set(ev.x, 0, ev.z).clone(), '#00f5ff', 2); playSFX('powerup'); break;
+    case 'emp': explode(_p.set(ev.x, -1.5, ev.z).clone(), '#00f5ff', 1.2); playSFX('powerup'); break;
     case 'destroyed': explode(_p.set(ev.x, .4, ev.z).clone(), '#ff8800', 1.6); playSFX('explode'); shake = .6; break;
     case 'waveClear': playSFX('powerup'); break;
     default: break;
