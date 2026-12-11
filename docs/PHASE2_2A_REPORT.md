@@ -70,3 +70,72 @@ Tests:
 
 - No game-loop dispatch, no presentation of Sortie, no menu entry, no HUD elements, no enemy AI, no changes to input sources, touch layout, phone controller, pairing, relay, service worker or settings.
 - Those start in 2.2b, after review.
+
+## 2. What was built
+
+The plan above was followed with no change of scope. Commits:
+
+| Commit | Content |
+|---|---|
+| `63c807e` | T38 Classic determinism guard; baseline captured **before** any source change |
+| `c17b69d` | The groundwork modules, the guarded snapshot/restore changes, unit tests |
+| (this report) | Report and regression results |
+
+### 2.1 The orientation → camera → fire → hit chain
+
+All of it is derived from the heading through `src/sim/sortie/frame.js`. The tests check each link against three.js itself:
+
+| Link | Guarantee | Test |
+|---|---|---|
+| Heading → visible ship | `rotation.y = shipYaw(h)` turns the model's nose (−z) exactly onto `forward(h)`; enemy and boss models (+z) use `modelYaw(h)` | `frame: the visible ship yaw …` (24 headings, three.js `applyEuler`) |
+| Ship → muzzles → bolts | Muzzles 1.5 ahead of the ship's centre (dual guns ±0.42 across); velocity = `forward(h) × 40`, no inherited ship velocity | `frame: muzzles, bolt path and reticle …` |
+| Bolts → reticle | The reticle is 24 units along the centre bolt line, so it sits on the real path by construction | same |
+| Camera → screen | Chase camera: the ship is horizontally centred and the reticle straight above it, so the nose always points up the screen. Both rigs: on screen, the nose direction equals the bolt-path direction | `camera (chase\|fixed, desktop\|portrait\|landscape): the nose, bolt path and reticle line up` |
+| Screen ↔ world | Every on-screen point of the combat plane maps back to exactly one world point (ray–plane round trip, error < 1e-6) | `… the combat plane maps to the screen one-to-one` (6 rig/aspect combinations) |
+| On screen ⇔ in the simulation | For 1,500 random shots per rig and aspect, "the bolt path crosses the projected hit circle on screen" agreed with the simulation's swept collision **in every case** (hits and misses both well sampled) | `… lined up on screen ⇔ hit in the simulation` |
+| Hit test | Swept segment-vs-circle in the target's moving frame: no tunnelling, even for a bolt 100× today's speed against the smallest drone; a target crossing a bolt within one tick is caught | `collide: …` (4 tests) |
+| Boss shape | 3 circles in the boss's own frame cover every vertex of its hull outline (Classic's single 2.3 circle missed the outer wings, F4); they rotate with the boss | `collide: the boss circles …` |
+| Whole chain | 300 seeded moving targets, all three types: turn to the lead point, fire, simulate → **300/300 hits**, deterministic. Aiming at the target's current position: 145/300 | `chain: turn to the lead point, fire, hit` |
+
+Camera framing measured with the current rig values (`src/data/sortie.js CAMERA`):
+
+| View (FOV) | Chase: ship / reticle from top | Fixed: ship / reticle from top |
+|---|---|---|
+| Desktop 16:9 (70°) | 67.4% / 38.8% | 72.7% / 26.9% |
+| Portrait 390×844 (99.9°) | 60.3% / 43.4% | 63.3% / 36.4% |
+| Landscape 844×390 (70°) | 67.4% / 38.8% | 72.7% / 26.9% |
+
+Both keep the ship in the lower part of the screen and the reticle below the top HUD band (the HUD reaches about 23% on phones). These are starting values for 2.2b playtesting.
+
+### 2.2 Other groundwork
+
+| Module | Behaviour (tested) |
+|---|---|
+| Flight (`flight.js`) | Top speed = Classic's `mv × 9` (× Afterburner bonus); turn rate 1.6 + 2.4 × agility (the dossier's `ag` value, display-only in Classic); momentum with a 0.25 s response; quarter-speed reverse; coasting stops; heading wrapped to (−π, π]; bit-identical over 3,000 random ticks |
+| Arena | World-space, so independent of screen shape (unlike Classic's screen clamp): soft push past radius 60, hard limit 68, never exceeded in a 60 s full-throttle test |
+| Input | `controlsFromInput` reads the existing TickInput (moveX = turn, moveY = thrust). A real protocol-2 phone packet, through `RemoteSource` → `InputManager` → `sampleInput`, steers Sortie. The protocol's size, type byte, button bits and encoded bytes are asserted unchanged |
+| Lead solver (`intercept.js`) | Closed form; 500 random cases satisfy "bolt travel = distance" and "target is there then"; returns no solution when the bolt can never catch the target |
+| Spawn stream (`state.js`) | `rngSpawn`, seeded from the run seed. Interleaving any number of combat draws leaves the spawn sequence unchanged (the Classic daily challenge diverges for this reason) |
+| Snapshot | Classic: version 1, exactly the same keys in the same order (asserted). Sortie: version 2 with `mode`, the `sortie` block (deep-copied) and velocity vectors on enemies and bolts; JSON round trip gives the same state hash; applying a v1 snapshot clears Sortie state; malformed v2 and unknown versions are rejected |
+| Page restore | Refuses a Sortie snapshot before touching the current mission. Players cannot create one; this only protects against a crafted or future snapshot |
+
+### 2.3 Why players cannot see any of it
+
+- **Import-graph guard:** a unit test walks every static and dynamic import from `src/main.js` and `src/controller/main.js` (more than 40 files) and fails if any Sortie module is reachable.
+- **Built bundle:**
+
+  | Bundle | Before | After |
+  |---|---|---|
+  | `main-*.js` | 625.21 kB (168.02 kB gzip) | 625.61 kB (168.16 kB gzip) |
+  | Other chunks | — | identical in size |
+
+  The 0.4 kB comes only from the snapshot-version branch and the restore guard. None of the Sortie identifiers or constants appear in `dist/`.
+- **Inert field:** `G.sortie` is always `null` in the shipped game. It is not a snapshot scalar, so Classic snapshots and hashes are unchanged (T38).
+- **Not touched:** no menu entry, HUD, settings, input sources, touch layout, controller page, pairing, relay, service worker or Cloudflare configuration.
+
+## 3. Findings for 2.2b (from building and testing 2.2a)
+
+1. **Fixed (north-up) camera:** when the ship flies towards the camera, a reticle 24 units ahead lands behind the camera. 2.2b must clamp the drawn reticle to the screen edge in that view, or shorten it. The bolt path itself stays correct; the test checks it with a point in front of the camera.
+2. **Lead matters even on the plane:** aiming at a moving target's current position hits 48% (145/300); with lead, 100%. The optional lead indicator planned for 2.2c is justified.
+3. **Bolts do not inherit ship velocity.** This keeps the reticle exact while drifting. If playtests show the bolts feel "left behind" at top speed, the alternative is to inherit velocity and move the reticle with it; both are one-line changes in `frame.js`.
+4. **Starting values are unplaytested:** camera rig distances, turn rates and the arena radius need tuning on the pending iPhone retest device before Sortie is shown to anyone.
