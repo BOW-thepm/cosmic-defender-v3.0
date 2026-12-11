@@ -647,19 +647,18 @@ body::after{display:none;}                                  /* no scan-line over
 .ach-card.earned .ach-desc{color:var(--steel-300);}
 
 /* ── HUD ── */
-.hl{font-family:var(--fd);font-weight:600;font-size:.66rem;letter-spacing:.22em;color:var(--steel-400);}
+.hl{font-family:var(--fd);font-weight:600;letter-spacing:.17em;color:var(--steel-400);}
 .hv{font-family:var(--fd);font-weight:700;color:var(--steel-100);font-variant-numeric:tabular-nums;}
-.hs{font-weight:800;font-size:1.7rem;color:var(--amber);filter:none;letter-spacing:.04em;}
-.hv-s{font-size:1.02rem;}
+.hs{font-weight:800;color:var(--amber);filter:none;letter-spacing:.04em;}
 .hv-k{color:var(--steel-100);}
-.bt{height:5px;border-radius:0;background:rgba(150,180,205,.12);
+.bt{height:4px;border-radius:0;background:rgba(150,180,205,.12);
   -webkit-mask:repeating-linear-gradient(90deg,#000 0 calc(10% - 1px),transparent calc(10% - 1px) 10%);mask:repeating-linear-gradient(90deg,#000 0 calc(10% - 1px),transparent calc(10% - 1px) 10%);}
 .bf{border-radius:0;}
 .bsh{background:linear-gradient(90deg,#3f8fd0,#6fbcff);}
 .ben{background:linear-gradient(90deg,#c97a2c,#f0a94a);}
-.wb{font-family:var(--fd);font-weight:700;font-size:.72rem;letter-spacing:.26em;color:var(--ice);background:rgba(13,18,25,.7);border:1px solid var(--line-strong);}
-.combo-d{font-family:var(--fd);font-weight:700;font-size:.8rem;color:var(--amber);letter-spacing:.18em;}
-.combo-d.hot{color:#ffd08a;text-shadow:none;font-size:.92rem;}
+.wb{font-family:var(--fd);font-weight:700;letter-spacing:.2em;color:var(--ice);background:rgba(13,18,25,.7);border:1px solid var(--line-strong);}
+.combo-d{font-family:var(--fd);font-weight:700;color:var(--amber);letter-spacing:.13em;}
+.combo-d.hot{color:#ffd08a;text-shadow:none;}
 .xh::before,.xh::after{background:rgba(159,230,255,.45);}
 .xring{border-color:rgba(159,230,255,.38);}
 .xring.fire{border-color:rgba(159,230,255,.75);}
@@ -667,14 +666,14 @@ body::after{display:none;}                                  /* no scan-line over
 .ad.e{background:rgba(159,230,255,.12);}
 .mmap{border:1px solid var(--line-strong);background:radial-gradient(circle at 50% 100%,rgba(47,191,174,.1),rgba(9,13,19,.72) 70%);}
 .mmap::before{content:'';position:absolute;inset:0;background:linear-gradient(rgba(150,180,205,.12),rgba(150,180,205,.12)) 50% 0/1px 100% no-repeat,linear-gradient(rgba(150,180,205,.12),rgba(150,180,205,.12)) 0 50%/100% 1px no-repeat;}
-.mmap::after{font-family:var(--fd);font-weight:600;font-size:.58rem;letter-spacing:.24em;color:var(--steel-400);}
-.hbtn{font-family:var(--fd);font-weight:700;font-size:.72rem;letter-spacing:.16em;color:var(--steel-300);background:rgba(13,18,25,.82);border:1px solid var(--line-strong);}
+.mmap::after{font-family:var(--fd);font-weight:600;color:var(--steel-400);}
+.hbtn{font-family:var(--fd);font-weight:700;letter-spacing:.09em;color:var(--steel-300);background:rgba(13,18,25,.82);border:1px solid var(--line-strong);}
 .hbtn:hover{color:var(--ice);border-color:var(--ice);}
 .hb-menu{color:#ff9a90;border-color:rgba(255,90,79,.35);}
-.put{font-family:var(--fd);font-weight:700;font-size:.72rem;letter-spacing:.14em;background:rgba(9,13,19,.9);}
-.kfi{font-family:var(--fd);font-weight:700;font-size:.72rem;letter-spacing:.16em;}
+.put{font-family:var(--fd);font-weight:700;letter-spacing:.09em;background:rgba(9,13,19,.9);}
+.kfi{font-family:var(--fd);font-weight:700;letter-spacing:.09em;}
 .fscore{font-family:var(--fd);font-weight:700;font-size:.86rem;letter-spacing:.06em;}
-.abil{font-family:var(--fd);font-weight:700;font-size:.72rem;letter-spacing:.14em;color:var(--steel-400);background:rgba(9,13,19,.78);border:1px solid var(--line);}
+.abil{font-family:var(--fd);font-weight:700;letter-spacing:.1em;color:var(--steel-400);background:rgba(9,13,19,.78);border:1px solid var(--line);}
 .abil-k{border-color:var(--line-strong);color:var(--steel-300);}
 .abil-bar{border-radius:0;background:rgba(240,169,74,.15);}
 .abil.ready{color:var(--amber);border-color:rgba(240,169,74,.6);box-shadow:none;}
@@ -729,11 +728,11 @@ body::after{display:none;}                                  /* no scan-line over
 .go-badge{font-family:var(--fd);font-weight:700;font-size:.66rem;letter-spacing:.14em;}
 
 /* ── Notices ── */
-#toast{font-family:var(--fd);font-weight:700;font-size:.76rem;letter-spacing:.22em;color:var(--ice);background:rgba(11,15,21,.95);border:1px solid var(--line-strong);border-left:2px solid var(--ice);}
+#toast{font-family:var(--fd);font-weight:700;letter-spacing:.15em;color:var(--ice);background:rgba(11,15,21,.95);border:1px solid var(--line-strong);border-left:2px solid var(--ice);}
 .ap-box{background:linear-gradient(180deg,rgba(20,27,36,.97),rgba(11,15,21,.97));border:1px solid rgba(240,169,74,.45);border-left:2px solid var(--amber);}
 .at{font-family:var(--fd);font-weight:700;font-size:.68rem;letter-spacing:.22em;color:var(--amber);}
 .as{font-size:.88rem;color:var(--steel-100);}
-#rf-ind{font-family:var(--fd);font-weight:700;font-size:.72rem;letter-spacing:.22em;color:#ffb27a;text-shadow:none;}
+#rf-ind{font-family:var(--fd);font-weight:700;letter-spacing:.15em;color:#ffb27a;text-shadow:none;}
 #rf-bar{border-radius:0;}#rf-fill{border-radius:0;background:#ff9a3c;}
 #mbtn{border:1px solid var(--line-strong);background:rgba(13,18,25,.88);color:var(--steel-300);border-radius:0;}
 #mbtn:hover{box-shadow:none;color:var(--ice);border-color:var(--ice);}
@@ -761,3 +760,20 @@ body::after{display:none;}                                  /* no scan-line over
 /* Amber primary actions: a solid base colour under the gradient (keeps contrast measurable and correct). */
 .btn.bg,.vs-btn-launch,.cc-launch,.cc .daily-btn{background-color:#e29d3f;}
 .cc-daily.done .daily-btn{background-color:transparent;}
+
+/* Compact screens: the identity type sizes above would otherwise override the
+   narrow and short-screen rules earlier in this file. Sizes here also hold with
+   wider fallback fonts (offline, or when web fonts are blocked). */
+@media (max-width:700px){
+  .vsl-name{font-size:.72rem;letter-spacing:.1em;}
+  .vsl-sub{font-size:.6rem;letter-spacing:.06em;}
+  .vsl-tier{font-size:.58rem;letter-spacing:.08em;}
+  .vs-hdr-title{letter-spacing:.2em;}
+  .vsd-shipname{letter-spacing:.1em;}
+  .vsd-sub{letter-spacing:.1em;}
+}
+@media (max-height:680px){ .vs-hdr-title{letter-spacing:.24em;} }
+@media (max-height:540px){
+  .vsl-name{font-size:.68rem;letter-spacing:.1em;}
+  .vs-hdr-title{font-size:1rem;letter-spacing:.2em;}
+}
