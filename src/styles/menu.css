@@ -331,7 +331,10 @@ body.on-splash #mbtn{top:calc(var(--st) + .9rem);bottom:auto;right:calc(var(--sr
   .cc-card-h{font-size:.6rem;}
   .cc-dd{font-size:.8rem;}
   .cc-rw{font-size:.72rem;}
-  .cc-l-t,.cc-nt{white-space:nowrap;letter-spacing:.12em;}
+  .cc-l-t,.cc-nt{white-space:nowrap;letter-spacing:.1em;}
+  .cc-l-t{font-size:.8rem;}
+  .cc-card-h{white-space:nowrap;letter-spacing:.16em;}
+  .cc-dd{font-size:.76rem;}
   .cc .logo-text{letter-spacing:.14em;}
   .cc .logo-sub{letter-spacing:.24em;}
   .cc-rx,.cc-prog-t,.cc-dres{font-size:.72rem;}

@@ -648,7 +648,7 @@ body::after{display:none;}                                  /* no scan-line over
 
 /* ── HUD ── */
 .hl{font-family:var(--fd);font-weight:600;letter-spacing:.17em;color:var(--steel-400);}
-.hv{font-family:var(--fd);font-weight:700;color:var(--steel-100);font-variant-numeric:tabular-nums;}
+.hv{font-family:var(--fd);font-weight:600;color:var(--steel-100);font-variant-numeric:tabular-nums;}
 .hs{font-weight:800;color:var(--amber);filter:none;letter-spacing:.04em;}
 .hv-k{color:var(--steel-100);}
 .bt{height:4px;border-radius:0;background:rgba(150,180,205,.12);
@@ -657,7 +657,7 @@ body::after{display:none;}                                  /* no scan-line over
 .bsh{background:linear-gradient(90deg,#3f8fd0,#6fbcff);}
 .ben{background:linear-gradient(90deg,#c97a2c,#f0a94a);}
 .wb{font-family:var(--fd);font-weight:700;letter-spacing:.2em;color:var(--ice);background:rgba(13,18,25,.7);border:1px solid var(--line-strong);}
-.combo-d{font-family:var(--fd);font-weight:700;color:var(--amber);letter-spacing:.13em;}
+.combo-d{font-family:var(--fd);font-weight:600;color:var(--amber);letter-spacing:.13em;}
 .combo-d.hot{color:#ffd08a;text-shadow:none;}
 .xh::before,.xh::after{background:rgba(159,230,255,.45);}
 .xring{border-color:rgba(159,230,255,.38);}
@@ -670,8 +670,8 @@ body::after{display:none;}                                  /* no scan-line over
 .hbtn{font-family:var(--fd);font-weight:700;letter-spacing:.09em;color:var(--steel-300);background:rgba(13,18,25,.82);border:1px solid var(--line-strong);}
 .hbtn:hover{color:var(--ice);border-color:var(--ice);}
 .hb-menu{color:#ff9a90;border-color:rgba(255,90,79,.35);}
-.put{font-family:var(--fd);font-weight:700;letter-spacing:.09em;background:rgba(9,13,19,.9);}
-.kfi{font-family:var(--fd);font-weight:700;letter-spacing:.09em;}
+.put{font-family:var(--fd);letter-spacing:.09em;background:rgba(9,13,19,.9);}
+.kfi{font-family:var(--fd);letter-spacing:.09em;}
 .fscore{font-family:var(--fd);font-weight:700;font-size:.86rem;letter-spacing:.06em;}
 .abil{font-family:var(--fd);font-weight:700;letter-spacing:.1em;color:var(--steel-400);background:rgba(9,13,19,.78);border:1px solid var(--line);}
 .abil-k{border-color:var(--line-strong);color:var(--steel-300);}
@@ -730,9 +730,9 @@ body::after{display:none;}                                  /* no scan-line over
 /* ── Notices ── */
 #toast{font-family:var(--fd);font-weight:700;letter-spacing:.15em;color:var(--ice);background:rgba(11,15,21,.95);border:1px solid var(--line-strong);border-left:2px solid var(--ice);}
 .ap-box{background:linear-gradient(180deg,rgba(20,27,36,.97),rgba(11,15,21,.97));border:1px solid rgba(240,169,74,.45);border-left:2px solid var(--amber);}
-.at{font-family:var(--fd);font-weight:700;font-size:.68rem;letter-spacing:.22em;color:var(--amber);}
-.as{font-size:.88rem;color:var(--steel-100);}
-#rf-ind{font-family:var(--fd);font-weight:700;letter-spacing:.15em;color:#ffb27a;text-shadow:none;}
+.at{font-family:var(--fd);font-weight:700;letter-spacing:.13em;color:var(--amber);}
+.as{color:var(--steel-100);}
+#rf-ind{font-family:var(--fd);font-weight:600;letter-spacing:.15em;color:#ffb27a;text-shadow:none;}
 #rf-bar{border-radius:0;}#rf-fill{border-radius:0;background:#ff9a3c;}
 #mbtn{border:1px solid var(--line-strong);background:rgba(13,18,25,.88);color:var(--steel-300);border-radius:0;}
 #mbtn:hover{box-shadow:none;color:var(--ice);border-color:var(--ice);}
@@ -782,3 +782,24 @@ body::after{display:none;}                                  /* no scan-line over
   .vsl-name{font-size:.68rem;letter-spacing:.1em;}
   .vs-hdr-title{font-size:1rem;letter-spacing:.2em;}
 }
+
+/* Compact HUD: phones, small and short windows keep the pre-identity text sizes,
+   so the HUD stays within its screen-area budget even with fallback fonts. */
+@media (max-width:900px),(max-height:640px){
+  .hl{font-size:.58rem;}
+  .wb,.put,.kfi,.hbtn{font-size:.6rem;}
+  #toast{font-size:.62rem;}
+  .at{font-size:.56rem;}
+  .as{font-size:.68rem;}
+  #rf-ind{font-size:.6rem;}
+  .abil{font-size:.6rem;}
+  .hbtn{font-weight:600;letter-spacing:.06em;}
+  .ap-box{padding:.5rem .7rem;gap:.5rem;}
+  .at{letter-spacing:.08em;}
+}
+@media (max-width:420px) and (max-height:760px){ .vsd-viewer{height:118px;} .vsd-quote{font-size:.7rem;line-height:1.45;} }
+body.touch-ui .hl{font-size:.58rem;}
+body.touch-ui .wb,body.touch-ui .put,body.touch-ui .kfi{font-size:.6rem;}
+body.touch-ui .at{font-size:.56rem;}
+body.touch-ui .as{font-size:.68rem;}
+body.touch-ui #rf-ind{font-size:.6rem;}
