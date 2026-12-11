@@ -353,6 +353,9 @@ export class PairingDO extends Base {
   webSocketClose(ws) {
     const a = this.att(ws);
     if (!a.authed) return;
+    // A replaced socket (the same device rejoined) closing late must not report the device
+    // as gone: only announce absence when no other socket of that role is left.
+    if (this.sockets(a.role).some(w => w !== ws)) return;
     const peer = this.other(a.role);
     if (peer && peer !== ws) this.send(peer, { t: 'peer', v: PROTOCOL, present: false });
   }

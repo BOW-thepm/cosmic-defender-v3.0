@@ -57,6 +57,10 @@ test('pairing through the relay, then remembered join, signalling, frames, ICE',
   assert.equal((await p.closedWith()).code, 4000);
   const peer2 = await d.next('peer');
   assert.ok(peer2.present && peer2.joinNonce === p2.joinNonce && p2.joinNonce !== p.joinNonce);
+  // The replaced socket closing must not tell the desktop the phone is gone (that would end the
+  // link the desktop has just started for the new connection).
+  await new Promise(res => setTimeout(res, 500));
+  assert.ok(!d.msgs.some(m => m.t === 'peer' && m.present === false), 'replaced phone socket reported the phone as gone');
   p2.end();
   assert.equal((await d.next('peer')).present, false);
   d.end();

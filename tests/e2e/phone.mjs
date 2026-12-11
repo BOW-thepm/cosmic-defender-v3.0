@@ -616,12 +616,116 @@ async function T34() {
   // Connection test (staging tool): round trips over the relay path, copied as JSON.
   await B.p.page.click('#c-menu-b');
   await B.p.page.click('#c-body button:text-is("CONNECTION TEST")');
-  await B.p.page.click('#c-body button:text-is("WI-FI")');
-  await B.p.page.click('#c-body button:text-is("START TEST")');
+  const before = await B.p.page.$eval('[data-test=test-out] pre', e => e.textContent);
+  await B.p.page.click('#c-body button:text-is("START · WI-FI")');
   const testOk = await until(() => B.p.page.$eval('[data-test=test-out]', e => /relay · wifi: n [3-9]\d*|relay · wifi: n \d{2,}/.test(e.textContent)), 8000, 250);
   const testText = await B.p.page.$eval('[data-test=test-out] pre', e => e.textContent);
+  const rep = JSON.parse(await B.p.page.evaluate(() => sessionStorage.getItem('cd_diag')));
   record('T34e', 'Round trip shown on the phone (direct), menu button still on screen; connection test measures the relay path', !!barOk && !!testOk, `bar "${barText.trim()}" · test "${testText.split('\n')[0]}"`);
+  record('T34f', 'Before START the test says why nothing is measured; START · WI-FI labels the network and starts', /press START/.test(before) && rep.network === 'wifi' && rep.open === true, `before: "${before}" · network ${rep.network}`);
   await B.d.ctx.close(); await B.p.ctx.close();
+}
+
+// ── T36 Background suspension and recovery (iOS Safari findings, Phase 2.1f) ──
+// Safari freezes a hidden page: timers stop, nothing is sent, and the relay socket may
+// survive as a silent "zombie". Modelled here with a visibility override plus a CDP
+// debugger pause of the page. "No direct path" (the iPhone's first test connected via relay) is
+// modelled by a phone whose WebRTC has no usable candidates.
+const VIS_SCRIPT = () => {
+  window.__vis = 'visible';
+  Object.defineProperty(Document.prototype, 'hidden', { configurable: true, get() { return window.__vis === 'hidden'; } });
+  Object.defineProperty(Document.prototype, 'visibilityState', { configurable: true, get() { return window.__vis; } });
+};
+const NO_DIRECT_SCRIPT = () => {
+  const O = window.RTCPeerConnection;
+  window.RTCPeerConnection = function (c = {}) { return new O({ ...c, iceTransportPolicy: 'relay' }); };
+  window.RTCPeerConnection.prototype = O.prototype;
+};
+async function suspendPhone(p, ms) {
+  if (!p.cdp) p.cdp = await p.ctx.newCDPSession(p.page);
+  await p.page.evaluate(() => { window.__vis = 'hidden'; document.dispatchEvent(new Event('visibilitychange')); });
+  await sleep(150);                                   // Safari runs briefly after hiding
+  // Headless Chromium ignores the lifecycle freeze for a page it still thinks is shown, so
+  // stop the page's JavaScript with the debugger instead: no timers, no sends, socket open.
+  await p.cdp.send('Debugger.enable');
+  await p.cdp.send('Debugger.pause');
+  await sleep(ms);
+  await p.cdp.send('Debugger.resume');
+  await p.cdp.send('Debugger.disable');
+  await p.page.evaluate(() => { window.__vis = 'visible'; document.dispatchEvent(new Event('visibilitychange')); });
+  return Date.now();
+}
+async function pairedT36({ noDirect = false } = {}) {
+  const d = await desktop();
+  const pctx = await phoneCtx('iPhone 13');
+  await pctx.addInitScript(VIS_SCRIPT);
+  if (noDirect) await pctx.addInitScript(NO_DIRECT_SCRIPT);
+  const url = await newQR(d);
+  const p = await phone(url, pctx);
+  await p.page.waitForSelector('[data-test=sas]', { timeout: 10000 });
+  await p.page.click('text=IT MATCHES');
+  await d.page.click('#phone-ov [data-test=confirm]');
+  const t0 = Date.now();
+  const path1 = await connected(d, p, 25000);
+  const connectMs = Date.now() - t0;
+  await closeDeskPanel(d);
+  return { d, p, path: path1, connectMs };
+}
+const deskPaused = d => d.page.evaluate(() => !!(window.__CD__.G.paused && window.__NET__.pausedByPhone()));
+
+async function T36() {
+  for (const [tag, noDirect] of [['direct', false], ['no-direct', true]]) {
+    const A = await pairedT36({ noDirect });
+    if (noDirect) {
+      // Information: the first link of a session still allows 8 s for a direct path.
+      metrics.noDirectFirstConnectMs = A.connectMs;
+      record('T36b', 'No direct path: first connection falls back to the relay', A.path === 'relay', `relay in ${A.connectMs} ms (first link of the session)`);
+    }
+    await startMission(A.d);
+    await sleep(1500);
+    // Background the phone for 8 s mid-mission (Safari: the page is frozen, the socket may survive).
+    const resumedAt = await suspendPhone(A.p, 8000);
+    const pausedDuring = await deskPaused(A.d);
+    const back = await connected(A.d, A.p, 30000);
+    const recoverMs = Date.now() - resumedAt;
+    await sleep(500);
+    const stillPaused = await deskPaused(A.d);
+    const rec = await A.p.page.evaluate(() => (JSON.parse(sessionStorage.getItem('cd_diag') || '{}').recoveries || []).slice(-1)[0] || null);
+    metrics['background_' + tag] = { recoverAfterResumeMs: recoverMs, path: back, phoneRecorded: rec };
+    const letter = noDirect ? 'c' : 'a';
+    // Limits include this test machine's ICE gathering: STUN is unreachable here, so each side
+    // waits its full 2 s gathering limit (on a real network that is usually well under 1 s).
+    // No direct path: + 2.5 s retry window before the relay (8 s on a session's first link).
+    record('T36' + letter, `Backgrounded 8 s (${tag}): desktop paused, phone reconnects within ${noDirect ? 8 : 3} s of returning, game stays paused`,
+      pausedDuring && !!back && recoverMs < (noDirect ? 8000 : 3000) && stillPaused && rec && rec.cause === 'background',
+      `paused ${pausedDuring}, back on ${back} ${recoverMs} ms after return, still paused ${stillPaused}, phone recorded ${rec && rec.cause + ' ' + rec.ms + ' ms'}`);
+    if (!noDirect) {
+      // Android keeps hidden pages running: hiding must still release controls and pause at once.
+      await A.d.page.evaluate(() => window.__CD__.resumeGame());
+      await until(() => A.d.page.evaluate(() => !window.__CD__.G.paused), 3000);
+      const touch = await touchOf(A.p);
+      const fire = await centerOf(A.p, '#tc-fire');
+      await touch('touchStart', [{ x: fire[0], y: fire[1], id: 7 }]);
+      const firing = await until(async () => (await remoteState(A.d)).b & 1, 3000);
+      const tHide = Date.now();
+      await A.p.page.evaluate(() => { window.__vis = 'hidden'; document.dispatchEvent(new Event('visibilitychange')); });
+      const released = await until(async () => { const r = await remoteState(A.d); return !r.active || (!(r.b & 1) && !r.fire) ? 1 : null; }, 3000, 20);
+      const paused = await until(() => deskPaused(A.d), 3000, 20);
+      const pauseMs = Date.now() - tHide;
+      await sleep(2000);
+      const stayed = await deskPaused(A.d) && !(await remoteState(A.d)).fire;
+      await touch('touchEnd', []);
+      await A.p.page.evaluate(() => { window.__vis = 'visible'; document.dispatchEvent(new Event('visibilitychange')); });
+      const t1 = Date.now();
+      const again = await connected(A.d, A.p, 15000);
+      const againMs = Date.now() - t1;
+      await sleep(500);
+      record('T36d', 'Hidden but still running (Android): FIRE released and game paused at once; nothing steers while away; quick return, still paused',
+        !!firing && !!released && !!paused && pauseMs < 1000 && stayed && !!again && againMs < 3000 && await deskPaused(A.d),
+        `paused ${pauseMs} ms after hiding, back on ${again} in ${againMs} ms`);
+    }
+    await A.d.ctx.close(); await A.p.ctx.close();
+  }
 }
 
 // ── T35 Standalone ──
@@ -714,7 +818,7 @@ async function main() {
   await serve('dist-net', WEB_PORT);
   await serve('dist-std', STD_PORT);
   browser = await chromium.launch({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
-  const groups = { T29, T30, T31, T32, T33, T34, T35, T20p };
+  const groups = { T29, T30, T31, T32, T33, T34, T35, T36, T20p };
   try {
     for (const [id, fn] of Object.entries(groups)) {
       if (!want(id)) continue;

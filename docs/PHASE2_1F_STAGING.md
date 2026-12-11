@@ -42,8 +42,10 @@ relay URL to `wss:` itself (older Safari rejects `https:` in `new WebSocket`).
 ## 3. Phone test script
 
 Each step says what to do and what you should see. Use **CONNECTION TEST** (phone: ☰ → CONNECTION
-TEST) to measure; press **WI-FI** or **MOBILE DATA** to label the network before each block, and
-**START TEST** once at the beginning.
+TEST) to measure. Start it once with **START · WI-FI** or **START · MOBILE DATA** (the network
+must be named: Safari cannot report it). While it runs, press **NOW ON WI-FI** / **NOW ON MOBILE
+DATA** whenever the phone changes network. On the relay path round trips are measured only while
+the test runs; before START the panel says so instead of showing results.
 
 ### A. QR pairing (Wi-Fi)
 1. Computer: Settings → PHONE CONTROLLER → MANAGE → LINK PHONE. A QR code and a countdown appear.
@@ -67,14 +69,16 @@ TEST) to measure; press **WI-FI** or **MOBILE DATA** to label the network before
 7. During a mission, close the controller tab.
    *Expect:* the computer pauses within about 1.5 s and offers CONTINUE WITHOUT PHONE.
 8. Reopen it, then switch to another app for 10 s and come back.
-   *Expect:* the computer pauses when the phone page is hidden or the link drops; on return the
-   phone reconnects; the game stays paused until you resume (FIRE held while reconnecting is ignored).
+   *Expect:* the computer pauses as soon as the phone page is hidden (the phone releases every
+   control and ends the link); on return the phone rejoins straight away (about 1–2 s direct,
+   about 3–4 s when only the relay works); the game stays paused until you resume. The recovery
+   is listed as `background → back in … s`, timed from your return.
 
 ### E. Network switching
 9. During a mission on Wi-Fi, turn Wi-Fi **off** on the phone (mobile data on).
    *Expect:* the computer pauses; the phone shows Reconnecting… then Connected on mobile data.
    Note the recovery time shown in CONNECTION TEST ("Recoveries").
-10. Label MOBILE DATA, play 2 minutes, then turn Wi-Fi back **on** and repeat the note.
+10. Press NOW ON MOBILE DATA, play 2 minutes, then turn Wi-Fi back **on** and repeat the note.
 
 ### F. Mobile data latency
 11. With the phone on mobile data (computer on its normal connection), play 2 minutes.
@@ -104,4 +108,34 @@ answering until the next day; the game itself is unaffected.
 
 ## 5. Results
 
-*(To be filled in from the phone results.)*
+### 5.1 First iPhone run (iOS 17.3.1, Safari) and fixes
+
+Reported: paired via the staging relay, all controls worked (move, FIRE, EMP, BOLT, pause).
+Connected **via relay**; after `page-hidden` the link timed out; recovery 10,586 ms after returning;
+0 samples, empty summary, network "unlabelled".
+
+Diagnosis:
+1. **Recovery (defect).** The phone did nothing when hidden, so Safari froze it with the link up.
+   On return the link timed out (3 s rule), and the phone waited for the computer to offer a new
+   link, but the computer only offers one when the phone joins the relay again. If the relay
+   socket survived the freeze, nothing ever happened (reproduced: still down after 30 s). On the
+   iPhone the socket had died, so the 1 s backoff rejoined, and the new link then spent the full
+   8 s waiting for a direct path that this phone/network never gets before using the relay:
+   ≈ 1 s + gathering + 8 s ≈ 10.6 s.
+2. **Relay race (defect, found while fixing 1).** When a phone socket was replaced, the old
+   socket's close told the computer "phone gone", which could end the link just started for the
+   new socket. The relay now reports absence only when no socket of that role remains.
+3. **0 samples (test design).** On the relay path round trips are measured only while a test
+   runs; START TEST had not been pressed (no `test-start` event). The panel now says so, and the
+   copied report includes `testRunning` and notes.
+4. **"unlabelled" (expected on iPhone, made explicit).** Safari has no Network Information API,
+   so only the tester's label exists. Starting a test now requires choosing Wi-Fi or mobile data.
+5. **Desktop safety.** It was safe on the iPhone (pause within 1.5 s of silence; reconnect never
+   resumes play), but a hidden page that keeps running (Android) could keep sending a held FIRE
+   or stick. The phone now releases all controls, sends neutral and ends the link when hidden.
+
+Fixes (client and relay only; no protocol or architecture change): end the link when hidden and
+rejoin at once when visible; rejoin after a link timeout if no new link starts within 0.3 s; one
+relay connection attempt at a time; after direct has failed once in a session, wait 2.5 s (not
+8 s) for direct before using the relay; relay absence fix; connection-test labelling and notes.
+Tests: T36a–d (phone.mjs), T34f, relay replaced-socket test.

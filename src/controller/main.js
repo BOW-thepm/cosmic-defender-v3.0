@@ -13,7 +13,7 @@ import { decodeStatus, ST } from '../net/linkFrames.js';
 import { relayAvailable, RelayError } from '../net/relayClient.js';
 import { fromB64url } from '../net/crypto.js';
 import { normaliseTypedCode, platformFromUA, describeDevice } from '../net/pairingProtocol.js';
-import { diag, onRtt, onLinkDown, onLinkUp, logEvent, autoNetwork, summary, report, setNetwork, reset as resetDiag, setOpen as setTesting } from './diag.js';
+import { diag, onRtt, onLinkDown, onLinkUp, logEvent, autoNetwork, summary, report, setNetwork, reset as resetDiag, setOpen as setTesting, pageVisible, sampleNote } from './diag.js';
 
 const $ = id => document.getElementById(id);
 const LATCH_MS = 100;           // taps are held this long so the desktop never misses one
@@ -119,10 +119,25 @@ async function keepAwake(on) {
     if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
   } catch { /* not allowed */ }
 }
+// Leaving the page (another app, home screen, tab switch): release every control and end
+// the link at once, so the computer pauses immediately instead of being steered by a phone
+// nobody is looking at (Android keeps hidden pages running; Safari freezes them, which would
+// otherwise only be noticed by a timeout). Coming back rejoins the relay straight away.
+function goneAway() {
+  pad.release();
+  for (const bit of Object.keys(latch)) latch[bit] = 0;
+  if (link && !link.closed) { sendLoop(); link.close('hidden'); }
+}
+function cameBack() {
+  if (link && !link.closed) keepAwake(true);
+  if (session) session.kick();
+}
 document.addEventListener('visibilitychange', () => {
   logEvent(document.hidden ? 'page-hidden' : 'page-visible');
-  if (!document.hidden) { if (link && !link.closed) keepAwake(true); if (session) session.kick(); }
+  pageVisible(!document.hidden);
+  if (document.hidden) goneAway(); else cameBack();
 });
+addEventListener('pageshow', e => { if (e.persisted) { logEvent('page-restored'); cameBack(); } });
 
 // ── Panels ──
 function h(tag, attrs = {}, ...kids) {
@@ -278,20 +293,24 @@ function viewTest() {
     const rows = summary().map(g => `${g.group}: n ${g.n}, round trip median ${g.rttMedian} ms, p95 ${g.rttP95} ms, max ${g.rttMax} ms; computer frame ${g.frameMedian ?? '–'} ms; input→screen ≈ ${g.inputToScreenEst ?? '–'} ms`);
     const rec = diag.recoveries.slice(-6).map(r => `${r.cause} → back in ${(r.ms / 1000).toFixed(1)} s (${r.path}, ${r.net})`);
     out.replaceChildren(
-      h('p', {}, `Test ${diag.open ? 'RUNNING' : 'stopped'} · network: ${diag.network} (${autoNetwork()})`),
+      h('p', {}, `Test ${diag.open ? 'RUNNING' : 'NOT STARTED'} · network: ${diag.network}${autoNetwork() === 'unknown' ? '' : ' (' + autoNetwork() + ')'}`),
       h('p', {}, `Path: ${route}${forced ? ' · relay forced' : ''}`),
-      h('pre', {}, rows.join('\n') || 'No round trips yet.'),
+      h('pre', {}, rows.join('\n') || sampleNote(link ? link.path : null)),
       h('p', { cls: 'c-small' }, rec.length ? 'Recoveries:\n' + rec.join('\n') : 'No drops yet.'));
   };
   const copy = async () => {
-    const text = JSON.stringify(report({ path: link ? await link.route() : 'none', relayForced: forced }), null, 1);
+    const text = JSON.stringify(report({ path: link ? await link.route() : 'none', relayForced: forced, connected: !!(link && !link.closed) }), null, 1);
     try { await navigator.clipboard.writeText(text); copied.textContent = 'Copied. Paste it into the chat.'; }
     catch { const ta = h('textarea', { cls: 'c-copy', readonly: '' }); ta.value = text; copied.replaceChildren('Copy this text:', ta); ta.select(); }
   };
   const copied = h('p', { cls: 'c-small', role: 'status' });
+  const start = net => { setNetwork(net); setTesting(true); logEvent('test-start'); viewTest(); };
   panel('CONNECTION TEST', out,
-    h('div', { cls: 'c-acts' }, btn('WI-FI', () => { setNetwork('wifi'); draw(); }, 'btn bm'), btn('MOBILE DATA', () => { setNetwork('mobile'); draw(); }, 'btn bm')),
-    h('div', { cls: 'c-acts' }, btn(diag.open ? 'STOP TEST' : 'START TEST', () => { setTesting(!diag.open); logEvent(diag.open ? 'test-start' : 'test-stop'); viewTest(); }, 'btn bgr'),
+    // Starting needs the network named: Safari cannot report it, and results are grouped by it.
+    diag.open
+      ? h('div', { cls: 'c-acts' }, btn('NOW ON WI-FI', () => { setNetwork('wifi'); draw(); }, 'btn bm'), btn('NOW ON MOBILE DATA', () => { setNetwork('mobile'); draw(); }, 'btn bm'))
+      : h('div', { cls: 'c-acts' }, btn('START · WI-FI', () => start('wifi'), 'btn bgr'), btn('START · MOBILE DATA', () => start('mobile'), 'btn bgr')),
+    h('div', { cls: 'c-acts' }, diag.open ? btn('STOP TEST', () => { setTesting(false); logEvent('test-stop'); viewTest(); }, 'btn bgr') : null,
       btn(forced ? 'USE DIRECT PATH' : 'FORCE RELAY PATH', () => { if (forced) sessionStorage.removeItem('cd_netpath'); else sessionStorage.setItem('cd_netpath', 'relay'); logEvent('path-choice', forced ? 'direct' : 'relay'); location.reload(); }, 'btn bm')),
     h('div', { cls: 'c-acts' }, btn('COPY RESULTS', copy, 'btn bm'), btn('RESET', () => { resetDiag(); draw(); }, 'btn br'), btn('✓ CLOSE', hidePanel)),
     copied);

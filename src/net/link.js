@@ -13,6 +13,8 @@ import { RelaySocket } from './relayClient.js';
 export const EPOCH = 1;              // authority epoch; changes only with handoff (Phase 2.2)
 const GATHER_MS = 2000;              // non-trickle ICE: wait at most this long for candidates
 const OPEN_MS = 8000;                // DataChannels must open within this, or use the relay fallback
+const OPEN_RETRY_MS = 2500;          // …shorter once direct has already failed for this pairing in this session
+const RELINK_MS = 300;               // phone: after a link times out, rejoin the relay if no new link has started
 const DOWN_MS = 3000;                // link down after this long without hearing the peer
 const HB_MS = 1000;
 const BACKOFF = [1000, 2000, 4000, 8000, 15000, 30000];
@@ -34,8 +36,8 @@ function gather(pc) {
 }
 
 export class Link {
-  constructor({ role, identity, peerPub, pairingId, sock, iceServers = [], onEvent }) {
-    Object.assign(this, { role, identity, peerPub, pairingId, sock, iceServers, onEvent });
+  constructor({ role, identity, peerPub, pairingId, sock, iceServers = [], openMs = OPEN_MS, onEvent }) {
+    Object.assign(this, { role, identity, peerPub, pairingId, sock, iceServers, openMs, onEvent });
     this.pings = 0;
     this.path = 'connecting';     // connecting → direct | relay → closed
     this.closed = false;
@@ -112,7 +114,7 @@ export class Link {
 
   armOpenTimer() {
     if (forceRelay()) { this.useRelay('forced'); return; }
-    this.openTimer = setTimeout(() => { if (this.path === 'connecting') this.useRelay('timeout'); }, OPEN_MS);
+    this.openTimer = setTimeout(() => { if (this.path === 'connecting') this.useRelay('timeout'); }, this.openMs);
   }
 
   // ── Desktop side ──
@@ -188,6 +190,9 @@ export class Link {
     this.emit('control', m);
   }
 
+  /** Nothing heard from the peer for longer than the down timeout (e.g. the page was suspended). */
+  stale() { return this.closed || now() - this.lastHeard > DOWN_MS; }
+
   /** Sends one round-trip probe on the current path (answered by the peer's link). */
   ping() { if (!this.closed && (this.path === 'direct' || this.path === 'relay')) this.sendControl({ t: 'ping', n: ++this.pings, ts: performance.now() }); }
 
@@ -233,7 +238,7 @@ export class Link {
   close(why = 'closed') {
     if (this.closed) return;
     const was = this.path;
-    if (why === 'bye' || why === 'local') this.sendControl({ t: 'bye' });
+    if (why === 'bye' || why === 'local' || why === 'hidden') this.sendControl({ t: 'bye' });
     this.closed = true; this.path = 'closed';
     clearInterval(this.hb); clearTimeout(this.openTimer);
     try { this.pc && this.pc.close(); } catch { /* closed */ }
@@ -257,6 +262,7 @@ export class PairSession {
     this.attempt = 0;
     this.stopped = false;
     this.iceServers = [];
+    this.directFailed = false;   // the last link could not open directly: try direct only briefly next time
   }
 
   emit(type, data) { if (this.onEvent) this.onEvent(type, data, this); }
@@ -264,8 +270,14 @@ export class PairSession {
 
   start() { this.stopped = false; this.connect(); return this; }
 
+  /** One connection attempt at a time (kick, rejoin and backoff can all ask for one). */
   async connect() {
-    if (this.stopped) return;
+    if (this.stopped || this.connecting) return;
+    this.connecting = true;
+    try { await this.connectOnce(); } finally { this.connecting = false; }
+  }
+
+  async connectOnce() {
     clearTimeout(this.retry);
     this.setState(this.attempt ? 'reconnecting' : 'connecting');
     this.joinNonce = b64url(randomBytes(16));
@@ -306,8 +318,28 @@ export class PairSession {
     this.retry = setTimeout(() => this.connect(), ms);
   }
 
-  /** Reconnect now (RECONNECT button / page visible again). */
-  kick() { if (!this.sock && !this.stopped) { this.attempt = Math.max(1, this.attempt); this.connect(); } }
+  /**
+   * Reconnect now (RECONNECT button, page visible again, back online). On the phone, a relay
+   * socket that outlived a suspended page can be silently dead, and with no live link nobody
+   * starts a new one, so the socket is replaced: the relay then announces the phone again and
+   * the computer offers a fresh link.
+   */
+  kick() {
+    if (this.stopped) return;
+    if (!this.sock) { this.attempt = Math.max(1, this.attempt); clearTimeout(this.retry); this.connect(); return; }
+    if (this.role === 'phone' && (!this.link || this.link.stale())) this.rejoin('kick');
+  }
+
+  /** Phone: drop the relay socket (and any link) and join again at once. */
+  rejoin(why) {
+    if (this.stopped) return;
+    clearTimeout(this.relink);
+    const s = this.sock; this.sock = null;
+    this.endLink(why);
+    if (s) s.close();
+    this.attempt = 0;
+    this.connect();
+  }
 
   onPeer(m) {
     if (m.present === false) { if (this.link && this.link.path !== 'direct') this.endLink('peer-gone'); if (!this.link) this.setState('waiting'); return; }
@@ -339,12 +371,24 @@ export class PairSession {
   newLink() {
     const l = new Link({
       role: this.role, identity: this.identity, peerPub: this.peerPub, pairingId: this.pairingId, sock: this.sock, iceServers: this.iceServers,
+      openMs: this.directFailed ? OPEN_RETRY_MS : OPEN_MS,
       onEvent: (type, data, link) => {
         if (link !== this.link) return;
-        if (type === 'up') { this.setState('connected'); this.emit('link', link); }
+        if (type === 'up') { if (data === 'direct') this.directFailed = false; this.setState('connected'); this.emit('link', link); }
         else if (type === 'path') this.emit('path', data);
-        else if (type === 'down') { this.link = null; this.emit('down', { link, ...data }); if (!this.stopped) this.setState(this.sock ? 'waiting' : 'reconnecting'); }
-        else this.emit(type, data);
+        else if (type === 'down') {
+          this.link = null; this.emit('down', { link, ...data });
+          if (!this.stopped) this.setState(this.sock ? 'waiting' : 'reconnecting');
+          // A timed-out link with the relay socket still open: the computer only offers a new
+          // link when the phone (re)joins, so rejoin unless a new offer arrives first.
+          if (this.role === 'phone' && data.why === 'timeout' && !this.stopped) {
+            clearTimeout(this.relink);
+            this.relink = setTimeout(() => { if (!this.link && !this.stopped) this.rejoin('relink'); }, RELINK_MS);
+          }
+        } else {
+          if (type === 'log' && /^fallback:(timeout|ice-failed|peer-relay)$/.test(data)) this.directFailed = true;
+          this.emit(type, data);
+        }
       },
     });
     this.link = l;
@@ -355,6 +399,7 @@ export class PairSession {
 
   revoked(why) {
     this.stopped = true;
+    clearTimeout(this.retry); clearTimeout(this.relink);
     this.endLink('revoked');
     if (this.sock) this.sock.close();
     this.sock = null;
@@ -371,7 +416,7 @@ export class PairSession {
 
   stop() {
     this.stopped = true;
-    clearTimeout(this.retry);
+    clearTimeout(this.retry); clearTimeout(this.relink);
     this.endLink('local');
     const s = this.sock; this.sock = null;
     if (s) setTimeout(() => s.close(), 50);

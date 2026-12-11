@@ -16,6 +16,7 @@ function save() {
   try { sessionStorage.setItem(KEY, JSON.stringify(diag)); } catch { /* full or private mode */ }
 }
 
+/** What the browser says about the network; Safari (iPhone) says nothing, so it is 'unknown' there. */
 export function autoNetwork() {
   const c = navigator.connection;
   return c ? [c.type, c.effectiveType].filter(Boolean).join('/') || 'unknown' : 'unknown';
@@ -32,6 +33,22 @@ export function onRtt({ ms, path, f }) {
 }
 
 export function onLinkDown(why) { downAt = performance.now(); downWhy = why || 'down'; logEvent('link-down', why); }
+
+/**
+ * A recovery after the page was in the background is timed from the moment the player came
+ * back, not from when the link ended: time spent in another app is not reconnection time.
+ */
+export function pageVisible(on) {
+  if (on && downAt != null) { downAt = performance.now(); downWhy = 'background'; }
+}
+
+/** Why there are no round trips yet (shown in place of the results). */
+export function sampleNote(path) {
+  if (!path || path === 'closed') return 'No round trips: not connected.';
+  if (!diag.open && path === 'relay') return 'Not measuring: press START (the relay path is measured only while a test runs).';
+  if (!diag.open) return 'Not started: press START · WI-FI or START · MOBILE DATA.';
+  return 'Measuring… (first results within a second)';
+}
 export function onLinkUp(path) {
   logEvent('link-up', path);
   if (downAt != null) { diag.recoveries.push({ cause: downWhy, ms: Math.round(performance.now() - downAt), path, net: diag.network }); downAt = null; save(); }
@@ -54,8 +71,13 @@ export function summary() {
 }
 
 export function report(extra = {}) {
-  return { kind: 'cosmic-defender-phone-test', version: 1, when: new Date().toISOString(), ua: navigator.userAgent, ...extra,
-    summary: summary(), recoveries: diag.recoveries, events: diag.events, samples: diag.samples.length };
+  const notes = [];
+  if (!diag.open) notes.push('test not running: the relay path is only measured while a test runs');
+  if (diag.network === 'unlabelled') notes.push('network not chosen (START · WI-FI or START · MOBILE DATA)');
+  if (autoNetwork() === 'unknown') notes.push('this browser does not report the network type; the label is the tester\'s choice');
+  return { kind: 'cosmic-defender-phone-test', version: 2, when: new Date().toISOString(), ua: navigator.userAgent, ...extra,
+    testRunning: !!diag.open, network: diag.network, autoNetwork: autoNetwork(),
+    summary: summary(), recoveries: diag.recoveries, events: diag.events, samples: diag.samples.length, notes };
 }
 
 export function setNetwork(label) { diag.network = label; logEvent('network-label', label); }
