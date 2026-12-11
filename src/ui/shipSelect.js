@@ -37,7 +37,7 @@ export function buildShipSelect(){
       <div class="vsl-info">
         <div class="vsl-name">${s.name}</div>
         <div class="vsl-sub">${s.sub}</div>
-        <div class="vsl-tier" style="color:${s.tierCol};border-color:${s.tierCol}55">${s.tier}</div>
+        <div class="vsl-tier" style="color:${LIVERY[s.id].accent};border-color:${LIVERY[s.id].accent}55">${s.tier}</div>
       </div>
       ${locked?`<div class="vsl-lock">🔒 ${lockLabel(s)}</div>`:''}`;
 
@@ -103,7 +103,7 @@ function detailScene(){
   if(detail) return detail;
   const sc=new THREE.Scene();
   const cam=new THREE.PerspectiveCamera(44,1,.1,100);
-  cam.position.set(0,1.25,3.9); cam.lookAt(0,-.05,0);
+  cam.position.set(0,1.05,3.25); cam.lookAt(0,-.1,0);
   sc.add(new THREE.HemisphereLight(0x6a8ab0,0x0a0d12,1.1));
   const key=new THREE.DirectionalLight(0xffe6c8,1.9); key.position.set(2,3,3); sc.add(key);
   const light=new THREE.PointLight(0x2fbfae,3,12); light.position.set(-3,1,-2); sc.add(light);
@@ -160,12 +160,12 @@ function renderDetail(idx){
   d.innerHTML=`
     <div class="vsd-title-row">
       <div>
-        <div class="vsd-shipname" style="color:${s.col};text-shadow:0 0 20px ${s.col}44">${s.name}</div>
+        <div class="vsd-shipname" style="color:var(--steel-100);border-left:3px solid ${LIVERY[s.id].accent};padding-left:.6rem">${s.name}</div>
         <div class="vsd-sub">${s.sub} · ${s.tier}</div>
       </div>
       <div class="vsd-code-block">
         <div class="vsd-code">${s.code}</div>
-        <div class="vsd-status">STATUS: <b>${locked?'<span style="color:#ff4455">LOCKED</span>':'CLEARED'}</b></div>
+        <div class="vsd-status">STATUS: <b>${locked?'<span style="color:#ff5a4f">LOCKED</span>':'CLEARED'}</b></div>
       </div>
     </div>
     <div class="vsd-viewer fa d1" id="vsd-v">
@@ -173,12 +173,12 @@ function renderDetail(idx){
     </div>
     <div class="vsd-quote fa d1">${s.quote}</div>
     <div class="vsd-stats fa d2">
-      ${bar('SPEED',s.sp,'#00f5ff')}
-      ${bar('FIREPOWER',s.fp,'#ff00e5')}
-      ${bar('HULL',s.hu,'#00ff88')}
-      ${bar('SHIELD',s.sh,'#4488ff')}
-      ${bar('AGILITY',s.ag,'#ffd700')}
-      ${bar('ENERGY',s.en,'#ff8800')}
+      ${bar('SPEED',s.sp,'#9fe6ff')}
+      ${bar('FIREPOWER',s.fp,'#2fbfae')}
+      ${bar('HULL',s.hu,'#4fd6a6')}
+      ${bar('SHIELD',s.sh,'#6fbcff')}
+      ${bar('AGILITY',s.ag,'#f0a94a')}
+      ${bar('ENERGY',s.en,'#f08f3c')}
     </div>
     <div class="vsd-tags fa d2">
       <span class="vsd-tag tt">◆ ${s.tags[0]}</span>

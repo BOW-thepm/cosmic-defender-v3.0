@@ -1,4 +1,5 @@
 // Transient overlay UI: toasts, kill feed, floating score, medal pop-up, damage flash.
+import { tone } from '../render/theme.js';
 import { G } from '../core/state.js';
 import { $ } from '../core/utils.js';
 import { playSFX } from '../audio/audio.js';
@@ -12,7 +13,7 @@ export function showToast(msg, dur = 1700) {
 
 export function killFeed(msg, col) {
   const feed = $('kfeed'); if (!feed) return;
-  const el = document.createElement('div'); el.className = 'kfi'; el.style.color = col; el.textContent = msg;
+  const el = document.createElement('div'); el.className = 'kfi'; el.style.color = tone(col); el.textContent = msg;
   feed.appendChild(el);
   setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .45s'; }, 1400);
   setTimeout(() => el.remove(), 1850);
@@ -24,7 +25,7 @@ export function floatScore(pts, pos3d) {
   const x = (proj.x * .5 + .5) * innerWidth, y = (-.5 * proj.y + .5) * innerHeight;
   if (x < 0 || x > innerWidth || y < 0 || y > innerHeight) return;
   const el = document.createElement('div'); el.className = 'fscore';
-  el.style.cssText = `left:${x}px;top:${y}px;color:${G.combo > 4 ? '#ffd700' : '#00f5ff'}`;
+  el.style.cssText = `left:${x}px;top:${y}px;color:${G.combo > 4 ? '#f0a94a' : '#9fe6ff'}`;
   el.textContent = '+' + pts + (G.combo >= 2 ? '(×' + G.combo + ')' : '');
   document.body.appendChild(el); setTimeout(() => el.remove(), 950);
 }
@@ -38,7 +39,7 @@ export function popAch(a) {
 
 export function screenFlash() {
   const d = document.createElement('div');
-  d.style.cssText = 'position:fixed;inset:0;background:rgba(255,50,50,.16);z-index:999;pointer-events:none;transition:opacity .28s;';
+  d.style.cssText = 'position:fixed;inset:0;background:rgba(255,70,60,.16);z-index:999;pointer-events:none;transition:opacity .28s;';
   document.body.appendChild(d);
   setTimeout(() => { d.style.opacity = '0'; setTimeout(() => d.remove(), 280); }, 80);
 }

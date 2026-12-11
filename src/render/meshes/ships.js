@@ -139,7 +139,7 @@ export function createPreviewMesh(idx) {
 /** Ship-select list thumbnail. */
 export function createThumbMesh(idx) {
   const g = buildShip(idx);
-  g.scale.setScalar(.5);
+  g.scale.setScalar(.72);
   return g;
 }
 

@@ -3,12 +3,13 @@
 // Element references are looked up once and every write goes through the
 // write-if-changed helpers; radar dots and power-up timers reuse a fixed set of
 // elements instead of being rebuilt every frame as in the original build.
+import { tone, PU_TONE } from '../render/theme.js';
 import { G } from '../core/state.js';
 import { $, fmtN } from '../core/utils.js';
 import { setText, setStyle, setClass, setVar, toggleClass, pct } from './dom.js';
 import { SPECIAL_MAX, BOLT_ENERGY } from '../game/abilities.js';
 
-const HP_OK = 'linear-gradient(90deg,#00ff88,#00e5ff)', HP_LOW = 'linear-gradient(90deg,#ff4444,#ff8800)';
+const HP_OK = 'linear-gradient(90deg,#4fd6a6,#6fd8e8)', HP_LOW = 'linear-gradient(90deg,#ff5a4f,#f08f3c)';
 let el = null;
 
 function refs() {
@@ -73,11 +74,11 @@ const radarPct = v => (Math.round(v * 10) / 10) + '%';
 function minimap() {
   const r = refs(); if (!r.mm) return;
   if (!r.shipDot) { r.shipDot = document.createElement('div'); r.shipDot.className = 'mp'; r.mm.insertBefore(r.shipDot, r.mm.firstChild); }
-  if (G.ship) placeDot(r.shipDot, '#00f5ff', '6px', radarPct(50 + G.ship.pos.x / 13 * 44), radarPct(50 - G.ship.pos.y / 10 * 36), '');
+  if (G.ship) placeDot(r.shipDot, '#9fe6ff', '6px', radarPct(50 + G.ship.pos.x / 13 * 44), radarPct(50 - G.ship.pos.y / 10 * 36), '');
   else setStyle(r.shipDot, 'display', 'none');
   let n = 0;
-  for (const e of G.enemies) placeDot(dot(r, n++), e.col, e.boss ? '8px' : '', radarPct(50 + e.pos.x / 27 * 44), radarPct(50 + e.pos.z / 56 * 44), '');
-  for (const p of G.powerups) placeDot(dot(r, n++), p.col, '', radarPct(50 + p.pos.x / 27 * 44), radarPct(50 + p.pos.z / 56 * 44), '.7');
+  for (const e of G.enemies) placeDot(dot(r, n++), tone(e.col), e.boss ? '8px' : '', radarPct(50 + e.pos.x / 27 * 44), radarPct(50 + e.pos.z / 56 * 44), '');
+  for (const p of G.powerups) placeDot(dot(r, n++), PU_TONE[p.type] || tone(p.col), '', radarPct(50 + p.pos.x / 27 * 44), radarPct(50 + p.pos.z / 56 * 44), '.7');
   for (let i = n; i < r.dots.length; i++) setStyle(r.dots[i], 'display', 'none');
 }
 
@@ -90,7 +91,7 @@ function timerEl(r, colour) {
 
 export function puTimers() {
   const r = refs(); if (!r.pu) return;
-  if (!r.rfTimer) { r.rfTimer = timerEl(r, '#ffaa00'); r.dsTimer = timerEl(r, '#ffd700'); }
+  if (!r.rfTimer) { r.rfTimer = timerEl(r, PU_TONE.RAPID); r.dsTimer = timerEl(r, PU_TONE.SCORE); }
   setStyle(r.rfTimer, 'display', G.rf ? '' : 'none');
   if (G.rf) setText(r.rfTimer, '⚡ RF ' + Math.ceil(G.rfT) + 's');
   setStyle(r.dsTimer, 'display', G.ds ? '' : 'none');

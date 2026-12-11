@@ -6,7 +6,7 @@
 <title>COSMIC DEFENDER</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&amp;family=Rajdhani:wght@300;400;600;700&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;700;800&amp;family=Barlow+Semi+Condensed:wght@400;500;600;700&amp;display=swap">
 </head>
 <body class="on-splash">
 <canvas id="gc"></canvas>
@@ -16,10 +16,15 @@
   <div class="cc-bg" aria-hidden="true"><i class="cc-neb cc-neb1"></i><i class="cc-neb cc-neb2"></i><i class="cc-scan"></i></div>
   <header class="cc-top fa">
     <div class="cc-brand">
-      <div class="cc-mark" aria-hidden="true"><i></i></div>
+      <svg class="cc-mark" viewBox="0 0 48 54" aria-hidden="true" focusable="false">
+        <path d="M24 2 45 11.5V33c0 10-9 16.5-21 19C12 49.5 3 43 3 33V11.5Z" fill="#0d1219" stroke="#3c4a59" stroke-width="1.5"/>
+        <path d="M24 6.5 41 14v18.6c0 7.8-7 13-17 15.4" fill="none" stroke="#2fbfae" stroke-width="1.2" opacity=".75"/>
+        <path d="M24 12.5 35.5 37 24 31 12.5 37Z" fill="#dbe4ec"/><path d="M24 12.5V31l-11.5 6Z" fill="#8b98a6"/>
+        <path d="M17 42.5h14" stroke="#f0a94a" stroke-width="2"/>
+      </svg>
       <div class="cc-brand-t">
-        <h1 class="logo-text">COSMIC DEFENDER</h1>
-        <div class="logo-sub">GALACTIC WARFARE · v3.0</div>
+        <h1 class="logo-text">COSMIC <span>DEFENDER</span></h1>
+        <div class="logo-sub">DEFENCE FORCE COMMAND · v3.0</div>
       </div>
     </div>
     <div class="cc-tagline">The last line between humanity and the void.</div>
@@ -76,18 +81,18 @@
 <!-- ══ HOW TO PLAY ══ -->
 <div id="htp" class="screen off">
   <button class="bbtn" data-action="goTo" data-arg="splash">← BACK</button>
-  <div style="font-family:'Orbitron',sans-serif;font-size:clamp(.9rem,2.4vw,1.4rem);letter-spacing:.28em;color:var(--c);text-transform:uppercase;margin-bottom:.28rem" class="fa">MISSION BRIEFING</div>
-  <div style="color:#8199aa;font-size:.8rem;letter-spacing:.1em;margin-bottom:.9rem" class="fa d1">Master these systems before deploying</div>
+  <div class="scr-title fa">MISSION BRIEFING</div>
+  <div class="scr-sub fa d1">Master these systems before deploying</div>
   <div class="htp-grid fa d2">
-    <div class="hcard"><div class="hcard-ico">🖱️</div><h3>MOVEMENT</h3><p>WASD/Arrows or mouse to steer. Gamepad stick works too. On phones: joystick on the left (or drag-to-steer in Settings).</p><div class="keys"><span class="k">WASD</span><span class="k">ARROWS</span><span class="k">MOUSE</span></div></div>
-    <div class="hcard"><div class="hcard-ico">🔫</div><h3>FIRING</h3><p>Click or hold to fire. 10-round clip auto-reloads in 1.8s when empty. On phones: hold FIRE.</p><div class="keys"><span class="k">CLICK/HOLD</span><span class="k">SPACE</span></div></div>
-    <div class="hcard"><div class="hcard-ico">⚡</div><h3>EMP & HEAVY BOLT</h3><p>EMP charges with kills; at 100% it clears enemy fire and hits everything nearby. Heavy bolt costs 30 energy and punches through.</p><div class="keys"><span class="k">E / SHIFT</span><span class="k">Q / RIGHT CLICK</span></div></div>
-    <div class="hcard"><div class="hcard-ico">💥</div><h3>COMBOS</h3><p>Kill quickly to build ×8 multiplier. Timer resets on each kill for max points.</p></div>
-    <div class="hcard"><div class="hcard-ico">⚡</div><h3>POWER-UPS</h3><p>20% drop on kill. Fly into the spinning ring.<br>🔵 Shield ⚡ Rapid 💥 Nova ❤️ Repair ✨ ×2</p></div>
-    <div class="hcard"><div class="hcard-ico">🌊</div><h3>WAVES & BOSSES</h3><p>Clear all enemies to advance. Every 5th wave spawns a Boss — multi-hit, double-shot.</p></div>
-    <div class="hcard"><div class="hcard-ico">⬆️</div><h3>LEVEL UP</h3><p>After each wave, pick 1 of 3 permanent upgrades for the run.</p></div>
-    <div class="hcard"><div class="hcard-ico">🏆</div><h3>SCORING</h3><p>10pts/kill × wave × combo. Flawless wave = +200 bonus. Boss = +200 base.</p></div>
-    <div class="hcard"><div class="hcard-ico">⌨️</div><h3>SHORTCUTS</h3><p>P / ESC — Pause &nbsp;|&nbsp; ? — Guide &nbsp;|&nbsp; M — Music &nbsp;|&nbsp; Gamepad: A fire, Y EMP, X bolt</p><div class="keys"><span class="k">P</span><span class="k">ESC</span><span class="k">?</span><span class="k">M</span></div></div>
+    <div class="hcard"><div class="hcard-ico" aria-hidden="true">01</div><h3>MOVEMENT</h3><p>WASD/Arrows or mouse to steer. Gamepad stick works too. On phones: joystick on the left (or drag-to-steer in Settings).</p><div class="keys"><span class="k">WASD</span><span class="k">ARROWS</span><span class="k">MOUSE</span></div></div>
+    <div class="hcard"><div class="hcard-ico" aria-hidden="true">02</div><h3>FIRING</h3><p>Click or hold to fire. 10-round clip auto-reloads in 1.8s when empty. On phones: hold FIRE.</p><div class="keys"><span class="k">CLICK/HOLD</span><span class="k">SPACE</span></div></div>
+    <div class="hcard"><div class="hcard-ico" aria-hidden="true">03</div><h3>EMP & HEAVY BOLT</h3><p>EMP charges with kills; at 100% it clears enemy fire and hits everything nearby. Heavy bolt costs 30 energy and punches through.</p><div class="keys"><span class="k">E / SHIFT</span><span class="k">Q / RIGHT CLICK</span></div></div>
+    <div class="hcard"><div class="hcard-ico" aria-hidden="true">04</div><h3>COMBOS</h3><p>Kill quickly to build ×8 multiplier. Timer resets on each kill for max points.</p></div>
+    <div class="hcard"><div class="hcard-ico" aria-hidden="true">05</div><h3>POWER-UPS</h3><p>20% drop on kill. Fly into the spinning ring.<br>🔵 Shield ⚡ Rapid 💥 Nova ❤️ Repair ✨ ×2</p></div>
+    <div class="hcard"><div class="hcard-ico" aria-hidden="true">06</div><h3>WAVES & BOSSES</h3><p>Clear all enemies to advance. Every 5th wave spawns a Boss — multi-hit, double-shot.</p></div>
+    <div class="hcard"><div class="hcard-ico" aria-hidden="true">07</div><h3>LEVEL UP</h3><p>After each wave, pick 1 of 3 permanent upgrades for the run.</p></div>
+    <div class="hcard"><div class="hcard-ico" aria-hidden="true">08</div><h3>SCORING</h3><p>10pts/kill × wave × combo. Flawless wave = +200 bonus. Boss = +200 base.</p></div>
+    <div class="hcard"><div class="hcard-ico" aria-hidden="true">09</div><h3>SHORTCUTS</h3><p>P / ESC — Pause &nbsp;|&nbsp; ? — Guide &nbsp;|&nbsp; M — Music &nbsp;|&nbsp; Gamepad: A fire, Y EMP, X bolt</p><div class="keys"><span class="k">P</span><span class="k">ESC</span><span class="k">?</span><span class="k">M</span></div></div>
   </div>
   <button class="btn bg fa d3" data-action="goTo" data-arg="ship-select">CHOOSE VESSEL →</button>
 </div>
@@ -107,8 +112,8 @@
     <div class="vs-actions">
       <div class="vs-lock-msg" id="vs-lock-msg">🔒 <span id="vs-lock-txt"></span></div>
       <div class="vs-btns">
-        <button class="vs-btn-brief" data-action="goTo" data-arg="htp">■ BRIEFING</button>
-        <button class="vs-btn-launch" id="launch-btn" data-action="startGame">🚀 LAUNCH MISSION</button>
+        <button class="vs-btn-brief" data-action="goTo" data-arg="htp">BRIEFING</button>
+        <button class="vs-btn-launch" id="launch-btn" data-action="startGame">LAUNCH MISSION</button>
       </div>
     </div>
   </div>
@@ -117,8 +122,8 @@
 <!-- ══ LEADERBOARD ══ -->
 <div id="leaderboard" class="screen off">
   <button class="bbtn" data-action="goTo" data-arg="splash">← BACK</button>
-  <div style="font-family:'Orbitron',sans-serif;font-size:clamp(.9rem,2.4vw,1.4rem);letter-spacing:.28em;color:var(--g);text-transform:uppercase;margin-bottom:.22rem" class="fa">HALL OF COMMANDERS</div>
-  <div style="color:#8199aa;font-size:.78rem;letter-spacing:.1em;margin-bottom:.75rem" class="fa d1">Your saved run history</div>
+  <div class="scr-title fa">HALL OF COMMANDERS</div>
+  <div class="scr-sub fa d1">Your saved run history</div>
   <div class="lb-wrap fa d2">
     <div class="lb-hdr"><span style="min-width:24px">#</span><span style="flex:1">PILOT</span><span style="min-width:76px;text-align:right">SCORE</span><span style="min-width:44px;text-align:right">WAVE</span></div>
     <div id="lb-rows"></div>
@@ -129,8 +134,8 @@
 <!-- ══ ACHIEVEMENTS ══ -->
 <div id="achievements" class="screen off">
   <button class="bbtn" data-action="goTo" data-arg="splash">← BACK</button>
-  <div style="font-family:'Orbitron',sans-serif;font-size:clamp(.9rem,2.4vw,1.4rem);letter-spacing:.28em;color:var(--g);text-transform:uppercase;margin-bottom:.22rem" class="fa">COMBAT MEDALS</div>
-  <div style="color:#8199aa;font-size:.78rem;letter-spacing:.1em;margin-bottom:.75rem" class="fa d1" id="ach-sub">0 / 12 earned</div>
+  <div class="scr-title fa">COMBAT MEDALS</div>
+  <div class="scr-sub fa d1" id="ach-sub">0 / 12 earned</div>
   <div class="ach-grid fa d2" id="ach-grid"></div>
 </div>
 
@@ -187,7 +192,7 @@
 <!-- ══ GUIDE ══ -->
 <div id="guide-ov" class="off">
   <div class="g-box">
-    <div class="g-ttl">⚔ COMBAT GUIDE</div>
+    <div class="g-ttl">COMBAT GUIDE</div>
     <div class="g-cols">
       <div>
         <div class="g-sec"><h4>MOVEMENT</h4>
@@ -208,24 +213,24 @@
           <div class="g-row"><span class="gk">M</span>Toggle music</div>
         </div>
         <div class="g-sec"><h4>BARS</h4>
-          <div class="g-row"><span class="gk" style="border-color:#00ff88;color:#00ff88">GREEN</span>Hull — 0 = game over</div>
-          <div class="g-row"><span class="gk" style="border-color:#4488ff;color:#4488ff">BLUE</span>Shields — absorbs hits first</div>
-          <div class="g-row"><span class="gk" style="border-color:#ffaa00;color:#ffaa00">AMBER</span>Energy — spent by shots and the heavy bolt</div>
+          <div class="g-row"><span class="gk" style="border-color:#4fd6a6;color:#4fd6a6">GREEN</span>Hull — 0 = game over</div>
+          <div class="g-row"><span class="gk" style="border-color:#6fbcff;color:#6fbcff">BLUE</span>Shields — absorbs hits first</div>
+          <div class="g-row"><span class="gk" style="border-color:#f0a94a;color:#f0a94a">AMBER</span>Energy — spent by shots and the heavy bolt</div>
         </div>
       </div>
       <div>
         <div class="g-sec"><h4>POWER-UPS — FLY INTO RING</h4>
-          <div class="g-row"><span class="pb" style="background:#4488ff"></span><b style="color:#4488ff">BLUE</b> — Shield +50</div>
-          <div class="g-row"><span class="pb" style="background:#ffaa00"></span><b style="color:#ffaa00">GOLD</b> — Rapid Fire 5s</div>
-          <div class="g-row"><span class="pb" style="background:#ff4488"></span><b style="color:#ff4488">PINK</b> — Nova Bomb clears all</div>
-          <div class="g-row"><span class="pb" style="background:#00ff88"></span><b style="color:#00ff88">GREEN</b> — Repair hull +30</div>
-          <div class="g-row"><span class="pb" style="background:#ffd700"></span><b style="color:#ffd700">STAR</b> — Score ×2 for 10s</div>
+          <div class="g-row"><span class="pb" style="background:#6fbcff"></span><b style="color:#6fbcff">BLUE</b> — Shield +50</div>
+          <div class="g-row"><span class="pb" style="background:#ff9a3c"></span><b style="color:#ff9a3c">ORANGE</b> — Rapid Fire 5s</div>
+          <div class="g-row"><span class="pb" style="background:#d9c2ff"></span><b style="color:#d9c2ff">VIOLET</b> — Nova Bomb clears all</div>
+          <div class="g-row"><span class="pb" style="background:#4fd6a6"></span><b style="color:#4fd6a6">GREEN</b> — Repair hull +30</div>
+          <div class="g-row"><span class="pb" style="background:#ffe08a"></span><b style="color:#ffe08a">GOLD</b> — Score ×2 for 10s</div>
         </div>
         <div class="g-sec"><h4>ENEMIES</h4>
-          <div class="g-row"><span class="pb" style="background:#ff4400"></span>Drone — fast, 1 HP</div>
-          <div class="g-row"><span class="pb" style="background:#ff00aa"></span>Fighter — balanced, 2 HP</div>
-          <div class="g-row"><span class="pb" style="background:#ffaa00"></span>Bomber — slow, 4+ HP</div>
-          <div class="g-row"><span class="pb" style="background:#ff0000"></span>BOSS — every 5th wave, 20+ HP</div>
+          <div class="g-row"><span class="pb" style="background:#ff6a3d"></span>Drone — fast, 1 HP</div>
+          <div class="g-row"><span class="pb" style="background:#ff4a3f"></span>Fighter — balanced, 2 HP</div>
+          <div class="g-row"><span class="pb" style="background:#ff8a3c"></span>Bomber — slow, 4+ HP</div>
+          <div class="g-row"><span class="pb" style="background:#ff3b30"></span>BOSS — every 5th wave, 20+ HP</div>
         </div>
         <div class="g-sec"><h4>TIPS</h4>
           <div class="g-row">Keep moving — stationary = easy target</div>
@@ -294,7 +299,7 @@
     </div>
     <div class="set-row">
       <div class="set-lbl" id="set-l-phone">PHONE CONTROLLER</div>
-      <div class="set-phone"><span id="set-phone-s">No phone linked</span><button class="btn bsm" data-action="openPhone" aria-describedby="set-l-phone">📱 MANAGE</button></div>
+      <div class="set-phone"><span id="set-phone-s">No phone linked</span><button class="btn bsm" data-action="openPhone" aria-describedby="set-l-phone">MANAGE</button></div>
     </div>
     <div class="set-note">Settings are saved on this device.</div>
     <button class="btn" data-action="closeSettings">✓ DONE</button>
@@ -310,7 +315,7 @@
 </div>
 
 <!-- ══ BOSS WARN ══ -->
-<div id="boss-warn" class="off"><div class="bw-t">⚠ BOSS INCOMING ⚠</div></div>
+<div id="boss-warn" class="off"><div class="bw-t"><span class="bw-k">WARNING · CAPITAL SHIP</span>BOSS INCOMING</div></div>
 
 <!-- ══ GAME OVER ══ -->
 <div id="gameover" class="screen off">
@@ -326,13 +331,13 @@
     <div class="sb"><div class="sl">HIGH SCORE</div><div class="sv" id="go-hi" style="color:var(--g)">0</div></div>
   </div>
   <div class="go-achs fa d2" id="go-achs" style="display:none">
-    <div class="go-ach-ttl">🎖 MEDALS EARNED THIS RUN</div>
+    <div class="go-ach-ttl">MEDALS EARNED THIS RUN</div>
     <div class="go-ach-row" id="go-ach-row"></div>
   </div>
   <div class="go-btns fa d3">
-    <button class="btn bg" data-action="restartGame">🔄 PLAY AGAIN</button>
-    <button class="btn" data-action="goTo" data-arg="leaderboard">🏆 SCORES</button>
-    <button class="btn bm bsm" data-action="quitGame">🏠 MENU</button>
+    <button class="btn bg" data-action="restartGame">▶ PLAY AGAIN</button>
+    <button class="btn" data-action="goTo" data-arg="leaderboard">RECORDS</button>
+    <button class="btn bm bsm" data-action="quitGame">MENU</button>
   </div>
 </div>
 

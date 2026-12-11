@@ -1,4 +1,5 @@
 // Full-screen menus: navigation, splash, leaderboard, medals.
+import { LIVERY } from '../render/theme.js';
 import { LS } from '../core/storage.js';
 import { $, fmtN } from '../core/utils.js';
 import { ACHS } from '../data/achievements.js';
@@ -73,7 +74,7 @@ export function refreshSplash() {
   set('cc-sn', ship.name);
   set('cc-sc', `${ship.sub} · ${ship.tier}`);
   const show = document.querySelector('.cc-show');
-  if (show) show.style.setProperty('--ship', ship.tierCol || '#00f5ff');
+  if (show) show.style.setProperty('--ship', (LIVERY[ship.id] || LIVERY.viper).accent);
   refreshDaily();
   startShowcase(ui.si, refreshDaily);
 }

@@ -50,7 +50,7 @@ export function renderLvlUp() {
   const panel = $('lvlup'); if (!panel) return;
   if (!G.lvlUp) { panel.classList.add('off'); return; }
   const lw = $('lu-wv'); if (lw) lw.textContent = 'WAVE ' + G.wave + ' CLEARED';
-  const lb = $('lu-bon'); if (lb) lb.innerHTML = `Wave bonus: <b>+${G.lvlBonus} pts</b>` + (G._flawless ? ` + <b style="color:#00ff88">+200 FLAWLESS!</b>` : '');
+  const lb = $('lu-bon'); if (lb) lb.innerHTML = `Wave bonus: <b>+${G.lvlBonus} pts</b>` + (G._flawless ? ` + <b style="color:#4fd6a6">+200 FLAWLESS!</b>` : '');
   const ch = $('lu-choices'); if (!ch) return; ch.innerHTML = '';
   G.lvlChoices.forEach(i => {
     const u = UPGRADES[i];
@@ -79,8 +79,8 @@ export function applyUpgrade(u) {
 
 export function showWave(w, boss) {
   const el = $('wann'); if (!el) return;
-  el.style.color = boss ? '#ff4455' : '#00f5ff';
-  el.style.textShadow = boss ? '0 0 28px #ff445588' : '0 0 28px #00f5ff88';
-  el.innerHTML = `<div style="font-size:.5em;letter-spacing:.4em;opacity:.6;margin-bottom:.28em">${boss ? '⚠ WARNING ⚠' : 'INCOMING'}</div>${boss ? 'BOSS WAVE' : 'WAVE ' + w}`;
+  el.style.color = boss ? '#ff5a4f' : '#9fe6ff';
+  el.style.textShadow = boss ? '0 0 18px rgba(255,90,79,.35)' : '0 0 18px rgba(120,200,220,.25)';
+  el.innerHTML = `<div class="wann-k">${boss ? '⚠ WARNING ⚠' : 'INCOMING'}</div>${boss ? 'BOSS WAVE' : 'WAVE ' + w}`;
   el.classList.remove('off'); setTimeout(() => { if (el) el.classList.add('off'); }, 2200);
 }
