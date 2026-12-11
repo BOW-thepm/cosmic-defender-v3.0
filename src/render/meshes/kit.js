@@ -60,6 +60,22 @@ export function bodyGeo(rf, rb, len, seg = 6) {
 
 export const boxGeo = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 
+// Phase 2.3a additions (used by the player ships only; the parts above are unchanged).
+
+/** Gun barrel along z: a slim cylinder `len` long, its muzzle at -len/2, slightly wider at the breech. */
+export const barrelGeo = (r, len, seg = 6) => bodyGeo(r * .8, r, len, seg);
+
+/** Side-view outline [[z, y], ...] extruded `w` wide across x, centred on x = 0 (fins, spines, keels, drooped noses). */
+export function wedgeGeo(pts, w) {
+  const s = new THREE.Shape();
+  pts.forEach(([z, y], i) => (i ? s.lineTo(z, y) : s.moveTo(z, y)));
+  s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: w, bevelEnabled: false, curveSegments: 4 });
+  g.rotateY(-Math.PI / 2);        // outline in ZY, width along x
+  g.translate(w / 2, 0, 0);
+  return g;
+}
+
 const MAT_CACHE = new Map();
 function materials(key, tint) {
   let m = MAT_CACHE.get(key);
