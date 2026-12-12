@@ -1,0 +1,737 @@
+{
+ "runs": [
+  {
+   "vp": "desktop",
+   "ship": "viper",
+   "current": true,
+   "sample": {
+    "tick": 1241,
+    "enemies": 3
+   },
+   "before": {
+    "calls": 47,
+    "tris": 5190,
+    "points": 5096,
+    "geometries": 26,
+    "textures": 9,
+    "programs": 27,
+    "heapMB": 14.5,
+    "visibleClassicScreens": [],
+    "w": 1280,
+    "h": 720,
+    "dpr": 1
+   },
+   "occlusion": {
+    "fractions": [
+     0.07,
+     0.12,
+     0.18,
+     0.24,
+     0.3
+    ],
+    "sideFractions": [
+     0.5,
+     0.6,
+     0.7,
+     0.8,
+     0.9
+    ],
+    "enemyBeyondX": [
+     11.8,
+     8.2,
+     5,
+     3.7,
+     1.5
+    ],
+    "enemySightings": 535,
+    "enemyHidden": [
+     0,
+     0,
+     0,
+     0,
+     0.2
+    ],
+    "bulletSightings": 79,
+    "bulletHidden": [
+     1.3,
+     1.3,
+     3.8,
+     6.3,
+     8.9
+    ],
+    "ticks": 3600
+   },
+   "errors": []
+  },
+  {
+   "vp": "landscape",
+   "ship": "viper",
+   "current": true,
+   "sample": {
+    "tick": 1241,
+    "enemies": 3
+   },
+   "before": {
+    "calls": 73,
+    "tris": 5104,
+    "points": 2309,
+    "geometries": 26,
+    "textures": 7,
+    "programs": 27,
+    "heapMB": 15.6,
+    "visibleClassicScreens": [],
+    "w": 844,
+    "h": 390,
+    "dpr": 1
+   },
+   "occlusion": {
+    "fractions": [
+     0.07,
+     0.12,
+     0.18,
+     0.24,
+     0.3
+    ],
+    "sideFractions": [
+     0.5,
+     0.6,
+     0.7,
+     0.8,
+     0.9
+    ],
+    "enemyBeyondX": [
+     10.6,
+     7.6,
+     4.3,
+     2,
+     0.9
+    ],
+    "enemySightings": 537,
+    "enemyHidden": [
+     0,
+     0,
+     0,
+     0,
+     0.2
+    ],
+    "bulletSightings": 80,
+    "bulletHidden": [
+     0,
+     1.3,
+     5,
+     5,
+     7.5
+    ],
+    "ticks": 3600
+   },
+   "errors": []
+  },
+  {
+   "vp": "portrait",
+   "ship": "viper",
+   "current": true,
+   "sample": {
+    "tick": 1241,
+    "enemies": 3
+   },
+   "before": {
+    "calls": 71,
+    "tris": 4988,
+    "points": 2308,
+    "geometries": 26,
+    "textures": 7,
+    "programs": 27,
+    "heapMB": 16.7,
+    "visibleClassicScreens": [],
+    "w": 390,
+    "h": 844,
+    "dpr": 1
+   },
+   "occlusion": {
+    "fractions": [
+     0.07,
+     0.12,
+     0.18,
+     0.24,
+     0.3
+    ],
+    "sideFractions": [
+     0.5,
+     0.6,
+     0.7,
+     0.8,
+     0.9
+    ],
+    "enemyBeyondX": [
+     17.4,
+     14.6,
+     8.4,
+     4.8,
+     2.3
+    ],
+    "enemySightings": 478,
+    "enemyHidden": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "bulletSightings": 77,
+    "bulletHidden": [
+     0,
+     0,
+     0,
+     1.3,
+     2.6
+    ],
+    "ticks": 3600
+   },
+   "errors": []
+  },
+  {
+   "vp": "desktop",
+   "ship": "viper",
+   "mode": "full",
+   "sample": {
+    "tick": 1241,
+    "enemies": 3
+   },
+   "before": {
+    "calls": 80,
+    "tris": 5454,
+    "points": 5096,
+    "geometries": 26,
+    "textures": 9,
+    "programs": 27,
+    "heapMB": 15.4,
+    "visibleClassicScreens": [],
+    "w": 1280,
+    "h": 720,
+    "dpr": 1
+   },
+   "concept": {
+    "cockpitTris": 458,
+    "cockpitMeshes": 23,
+    "displays": 3,
+    "paintMs": 4.7
+   },
+   "after": {
+    "calls": 70,
+    "tris": 5648,
+    "points": 5096,
+    "geometries": 49,
+    "textures": 12,
+    "programs": 29,
+    "heapMB": 14.7,
+    "visibleClassicScreens": [],
+    "w": 1280,
+    "h": 720,
+    "dpr": 1
+   },
+   "cost": {
+    "frameWithRepaintMs": 1.4,
+    "frameOnlyMs": 0.33,
+    "texKB": 1132
+   },
+   "errors": []
+  },
+  {
+   "vp": "desktop",
+   "ship": "titan",
+   "mode": "full",
+   "sample": {
+    "tick": 2195,
+    "enemies": 4
+   },
+   "before": {
+    "calls": 71,
+    "tris": 2956,
+    "points": 5095,
+    "geometries": 22,
+    "textures": 9,
+    "programs": 27,
+    "heapMB": 15.5,
+    "visibleClassicScreens": [],
+    "w": 1280,
+    "h": 720,
+    "dpr": 1
+   },
+   "concept": {
+    "cockpitTris": 518,
+    "cockpitMeshes": 28,
+    "displays": 3,
+    "paintMs": 3.3
+   },
+   "after": {
+    "calls": 60,
+    "tris": 3002,
+    "points": 5095,
+    "geometries": 50,
+    "textures": 12,
+    "programs": 29,
+    "heapMB": 15.8,
+    "visibleClassicScreens": [],
+    "w": 1280,
+    "h": 720,
+    "dpr": 1
+   },
+   "cost": {
+    "frameWithRepaintMs": 1.67,
+    "frameOnlyMs": 0.31,
+    "texKB": 1360
+   },
+   "errors": []
+  },
+  {
+   "vp": "desktop",
+   "ship": "phantom",
+   "mode": "full",
+   "sample": {
+    "tick": 1508,
+    "enemies": 3
+   },
+   "before": {
+    "calls": 227,
+    "tris": 5174,
+    "points": 5096,
+    "geometries": 22,
+    "textures": 9,
+    "programs": 27,
+    "heapMB": 15.1,
+    "visibleClassicScreens": [],
+    "w": 1280,
+    "h": 720,
+    "dpr": 1
+   },
+   "concept": {
+    "cockpitTris": 506,
+    "cockpitMeshes": 27,
+    "displays": 3,
+    "paintMs": 9
+   },
+   "after": {
+    "calls": 202,
+    "tris": 4144,
+    "points": 5096,
+    "geometries": 49,
+    "textures": 12,
+    "programs": 29,
+    "heapMB": 15.6,
+    "visibleClassicScreens": [],
+    "w": 1280,
+    "h": 720,
+    "dpr": 1
+   },
+   "cost": {
+    "frameWithRepaintMs": 1.79,
+    "frameOnlyMs": 0.69,
+    "texKB": 1076
+   },
+   "errors": []
+  },
+  {
+   "vp": "desktop",
+   "ship": "nova",
+   "mode": "full",
+   "sample": {
+    "tick": 2400,
+    "enemies": 1
+   },
+   "before": {
+    "calls": 144,
+    "tris": 3662,
+    "points": 5096,
+    "geometries": 22,
+    "textures": 9,
+    "programs": 27,
+    "heapMB": 16.4,
+    "visibleClassicScreens": [],
+    "w": 1280,
+    "h": 720,
+    "dpr": 1
+   },
+   "concept": {
+    "cockpitTris": 458,
+    "cockpitMeshes": 23,
+    "displays": 3,
+    "paintMs": 2.7
+   },
+   "after": {
+    "calls": 58,
+    "tris": 3248,
+    "points": 5096,
+    "geometries": 45,
+    "textures": 12,
+    "programs": 29,
+    "heapMB": 17.1,
+    "visibleClassicScreens": [],
+    "w": 1280,
+    "h": 720,
+    "dpr": 1
+   },
+   "cost": {
+    "frameWithRepaintMs": 1.59,
+    "frameOnlyMs": 0.28,
+    "texKB": 1190
+   },
+   "errors": []
+  },
+  {
+   "vp": "desktop",
+   "ship": "wraith",
+   "mode": "full",
+   "sample": {
+    "tick": 2400,
+    "enemies": 1
+   },
+   "before": {
+    "calls": 34,
+    "tris": 2326,
+    "points": 5094,
+    "geometries": 21,
+    "textures": 8,
+    "programs": 27,
+    "heapMB": 15.3,
+    "visibleClassicScreens": [],
+    "w": 1280,
+    "h": 720,
+    "dpr": 1
+   },
+   "concept": {
+    "cockpitTris": 458,
+    "cockpitMeshes": 23,
+    "displays": 3,
+    "paintMs": 5.7
+   },
+   "after": {
+    "calls": 49,
+    "tris": 2720,
+    "points": 5094,
+    "geometries": 44,
+    "textures": 11,
+    "programs": 29,
+    "heapMB": 17.9,
+    "visibleClassicScreens": [],
+    "w": 1280,
+    "h": 720,
+    "dpr": 1
+   },
+   "cost": {
+    "frameWithRepaintMs": 1.1,
+    "frameOnlyMs": 0.21,
+    "texKB": 852
+   },
+   "errors": []
+  },
+  {
+   "vp": "desktop",
+   "ship": "zeus",
+   "mode": "full",
+   "sample": {
+    "tick": 1684,
+    "enemies": 3
+   },
+   "before": {
+    "calls": 114,
+    "tris": 4810,
+    "points": 5098,
+    "geometries": 26,
+    "textures": 9,
+    "programs": 27,
+    "heapMB": 13.8,
+    "visibleClassicScreens": [],
+    "w": 1280,
+    "h": 720,
+    "dpr": 1
+   },
+   "concept": {
+    "cockpitTris": 506,
+    "cockpitMeshes": 27,
+    "displays": 3,
+    "paintMs": 3.2
+   },
+   "after": {
+    "calls": 81,
+    "tris": 4836,
+    "points": 5098,
+    "geometries": 53,
+    "textures": 12,
+    "programs": 29,
+    "heapMB": 16.2,
+    "visibleClassicScreens": [],
+    "w": 1280,
+    "h": 720,
+    "dpr": 1
+   },
+   "cost": {
+    "frameWithRepaintMs": 1.79,
+    "frameOnlyMs": 0.63,
+    "texKB": 1246
+   },
+   "errors": []
+  },
+  {
+   "vp": "desktop",
+   "ship": "seraph",
+   "mode": "full",
+   "sample": {
+    "tick": 1834,
+    "enemies": 3
+   },
+   "before": {
+    "calls": 91,
+    "tris": 3546,
+    "points": 5096,
+    "geometries": 24,
+    "textures": 9,
+    "programs": 27,
+    "heapMB": 15.5,
+    "visibleClassicScreens": [],
+    "w": 1280,
+    "h": 720,
+    "dpr": 1
+   },
+   "concept": {
+    "cockpitTris": 458,
+    "cockpitMeshes": 23,
+    "displays": 3,
+    "paintMs": 2.4
+   },
+   "after": {
+    "calls": 56,
+    "tris": 3560,
+    "points": 5096,
+    "geometries": 47,
+    "textures": 12,
+    "programs": 29,
+    "heapMB": 16.2,
+    "visibleClassicScreens": [],
+    "w": 1280,
+    "h": 720,
+    "dpr": 1
+   },
+   "cost": {
+    "frameWithRepaintMs": 1.4,
+    "frameOnlyMs": 0.3,
+    "texKB": 1022
+   },
+   "errors": []
+  },
+  {
+   "vp": "landscape",
+   "ship": "viper",
+   "mode": "minimal",
+   "sample": {
+    "tick": 1241,
+    "enemies": 3
+   },
+   "before": {
+    "calls": 73,
+    "tris": 5104,
+    "points": 2309,
+    "geometries": 26,
+    "textures": 7,
+    "programs": 27,
+    "heapMB": 13.3,
+    "visibleClassicScreens": [],
+    "w": 844,
+    "h": 390,
+    "dpr": 1
+   },
+   "concept": {
+    "cockpitTris": 356,
+    "cockpitMeshes": 12,
+    "displays": 0,
+    "paintMs": 0
+   },
+   "after": {
+    "calls": 52,
+    "tris": 5196,
+    "points": 2309,
+    "geometries": 38,
+    "textures": 7,
+    "programs": 28,
+    "heapMB": 14.3,
+    "visibleClassicScreens": [],
+    "w": 844,
+    "h": 390,
+    "dpr": 1
+   },
+   "cost": null,
+   "errors": []
+  },
+  {
+   "vp": "landscape",
+   "ship": "zeus",
+   "mode": "minimal",
+   "sample": {
+    "tick": 1684,
+    "enemies": 3
+   },
+   "before": {
+    "calls": 107,
+    "tris": 4602,
+    "points": 2311,
+    "geometries": 26,
+    "textures": 7,
+    "programs": 27,
+    "heapMB": 15.3,
+    "visibleClassicScreens": [],
+    "w": 844,
+    "h": 390,
+    "dpr": 1
+   },
+   "concept": {
+    "cockpitTris": 404,
+    "cockpitMeshes": 16,
+    "displays": 0,
+    "paintMs": 0
+   },
+   "after": {
+    "calls": 61,
+    "tris": 4350,
+    "points": 2311,
+    "geometries": 42,
+    "textures": 7,
+    "programs": 28,
+    "heapMB": 15.6,
+    "visibleClassicScreens": [],
+    "w": 844,
+    "h": 390,
+    "dpr": 1
+   },
+   "cost": null,
+   "errors": []
+  },
+  {
+   "vp": "landscape",
+   "ship": "wraith",
+   "mode": "minimal",
+   "sample": {
+    "tick": 2400,
+    "enemies": 1
+   },
+   "before": {
+    "calls": 27,
+    "tris": 1970,
+    "points": 2307,
+    "geometries": 21,
+    "textures": 6,
+    "programs": 27,
+    "heapMB": 14.7,
+    "visibleClassicScreens": [],
+    "w": 844,
+    "h": 390,
+    "dpr": 1
+   },
+   "concept": {
+    "cockpitTris": 356,
+    "cockpitMeshes": 12,
+    "displays": 0,
+    "paintMs": 0
+   },
+   "after": {
+    "calls": 32,
+    "tris": 2270,
+    "points": 2307,
+    "geometries": 33,
+    "textures": 6,
+    "programs": 28,
+    "heapMB": 17.6,
+    "visibleClassicScreens": [],
+    "w": 844,
+    "h": 390,
+    "dpr": 1
+   },
+   "cost": null,
+   "errors": []
+  },
+  {
+   "vp": "portrait",
+   "ship": "viper",
+   "mode": "helmet",
+   "sample": {
+    "tick": 1241,
+    "enemies": 3
+   },
+   "before": {
+    "calls": 71,
+    "tris": 4988,
+    "points": 2308,
+    "geometries": 26,
+    "textures": 7,
+    "programs": 27,
+    "heapMB": 13.5,
+    "visibleClassicScreens": [],
+    "w": 390,
+    "h": 844,
+    "dpr": 1
+   },
+   "concept": {
+    "cockpitTris": 276,
+    "cockpitMeshes": 8,
+    "displays": 0,
+    "paintMs": 0
+   },
+   "after": {
+    "calls": 45,
+    "tris": 4832,
+    "points": 2308,
+    "geometries": 34,
+    "textures": 7,
+    "programs": 28,
+    "heapMB": 14.6,
+    "visibleClassicScreens": [],
+    "w": 390,
+    "h": 844,
+    "dpr": 1
+   },
+   "cost": null,
+   "errors": []
+  },
+  {
+   "vp": "portrait",
+   "ship": "titan",
+   "mode": "helmet",
+   "sample": {
+    "tick": 2195,
+    "enemies": 4
+   },
+   "before": {
+    "calls": 52,
+    "tris": 2526,
+    "points": 2308,
+    "geometries": 21,
+    "textures": 7,
+    "programs": 27,
+    "heapMB": 15.3,
+    "visibleClassicScreens": [],
+    "w": 390,
+    "h": 844,
+    "dpr": 1
+   },
+   "concept": {
+    "cockpitTris": 276,
+    "cockpitMeshes": 8,
+    "displays": 0,
+    "paintMs": 0
+   },
+   "after": {
+    "calls": 31,
+    "tris": 2402,
+    "points": 2308,
+    "geometries": 30,
+    "textures": 7,
+    "programs": 28,
+    "heapMB": 15.3,
+    "visibleClassicScreens": [],
+    "w": 390,
+    "h": 844,
+    "dpr": 1
+   },
+   "cost": null,
+   "errors": []
+  }
+ ]
+}
