@@ -204,5 +204,5 @@ export function bootSortie() {
     };
   }
   // Phase 2.3b: on-device frame timing (?perf=1), loaded only when asked for.
-  if (params.get('perf') === '1') import('./perfProbe.js').then(m => m.startPerfProbe(cockpitQA));
+  if (params.get('perf') === '1') import('./perfProbe.js').then(m => m.startPerfProbe(cockpitQA, () => phase === 'fly' && isLive()));
 }

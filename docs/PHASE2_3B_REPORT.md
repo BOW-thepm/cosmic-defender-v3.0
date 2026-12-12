@@ -132,6 +132,9 @@ Updated tests:
 
 ## 7. iPhone measurement (still to do)
 
+*Superseded by the full procedure in `docs/PHASE2_3B_ACCEPTANCE.md`, section 1 (local-network serving with
+`npm run lan`, and the probe's flight-only recording and no-clipboard result box).*
+
 On a preview build of this branch, which needs your push or a LAN `vite preview --host`:
 
 1. Open `…/?sortie=1&perf=1` in Safari, in landscape, and launch a mission. The probe box shows live fps, layout, tier, pixel ratio and size.
