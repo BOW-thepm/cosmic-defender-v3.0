@@ -1,0 +1,1719 @@
+{
+ "diagnosisPage": {
+  "before": [
+   {
+    "run": 1,
+    "cfg": "default",
+    "label": "default",
+    "mode": "minimal",
+    "phase": "fly",
+    "tick": 1615,
+    "frames": 1090,
+    "avgFps": 45.4,
+    "p50": 16.7,
+    "p95": 33.4,
+    "p99": 33.4,
+    "slow": 31.7,
+    "dprs": "1.25",
+    "callsMax": 25,
+    "callsMed": 19,
+    "trisMed": 5002,
+    "canopyShown": false,
+    "hitPct": 97,
+    "hash": "49888e5e",
+    "perSec": {
+     "styleRecalcs": 52.2,
+     "layouts": 18.7,
+     "scriptMs": 43.4,
+     "taskMs": 885
+    },
+    "trace8s": {
+     "paints": 353,
+     "bigPaints": 353,
+     "paintedScreens": 520.2,
+     "paintMs": 70.1,
+     "rasterMs": 252.5,
+     "layoutMs": 29.3,
+     "styleMs": 50.8
+    },
+    "errs": []
+   },
+   {
+    "run": 2,
+    "cfg": "off",
+    "label": "off",
+    "mode": "off",
+    "phase": "fly",
+    "tick": 1610,
+    "frames": 1109,
+    "avgFps": 46.2,
+    "p50": 16.7,
+    "p95": 33.4,
+    "p99": 33.4,
+    "slow": 29.4,
+    "dprs": "1.25",
+    "callsMax": 23,
+    "callsMed": 17,
+    "trisMed": 4774,
+    "canopyShown": true,
+    "hitPct": 96,
+    "hash": "c55d667d",
+    "perSec": {
+     "styleRecalcs": 52.8,
+     "layouts": 18.7,
+     "scriptMs": 39.7,
+     "taskMs": 883.7
+    },
+    "trace8s": {
+     "paints": 353,
+     "bigPaints": 353,
+     "paintedScreens": 523.5,
+     "paintMs": 73.9,
+     "rasterMs": 432,
+     "layoutMs": 31.7,
+     "styleMs": 50.3
+    },
+    "errs": []
+   }
+  ],
+  "after": [
+   {
+    "run": 1,
+    "cfg": "on",
+    "label": "on",
+    "mode": "minimal",
+    "phase": "fly",
+    "tick": 1610,
+    "frames": 1114,
+    "avgFps": 46.4,
+    "p50": 16.7,
+    "p95": 33.4,
+    "p99": 33.4,
+    "slow": 28.7,
+    "dprs": "1.25\u21921",
+    "callsMax": 25,
+    "callsMed": 19,
+    "trisMed": 5002,
+    "canopyShown": false,
+    "hitPct": 0,
+    "hash": "c55d667d",
+    "perSec": {
+     "styleRecalcs": 53,
+     "layouts": 19.4,
+     "scriptMs": 46.7,
+     "taskMs": 874.2
+    },
+    "trace8s": {
+     "paints": 254,
+     "bigPaints": 254,
+     "paintedScreens": 421.2,
+     "paintMs": 67.4,
+     "rasterMs": 74.6,
+     "layoutMs": 32.4,
+     "styleMs": 51.7
+    },
+    "errs": []
+   },
+   {
+    "run": 2,
+    "cfg": "off",
+    "label": "off",
+    "mode": "off",
+    "phase": "fly",
+    "tick": 1610,
+    "frames": 1061,
+    "avgFps": 44.2,
+    "p50": 16.7,
+    "p95": 33.4,
+    "p99": 33.5,
+    "slow": 34.7,
+    "dprs": "1.25\u21921",
+    "callsMax": 23,
+    "callsMed": 17,
+    "trisMed": 4774,
+    "canopyShown": false,
+    "hitPct": 0,
+    "hash": "c55d667d",
+    "perSec": {
+     "styleRecalcs": 52,
+     "layouts": 20.3,
+     "scriptMs": 48,
+     "taskMs": 887.5
+    },
+    "trace8s": {
+     "paints": 252,
+     "bigPaints": 252,
+     "paintedScreens": 416,
+     "paintMs": 75.8,
+     "rasterMs": 88.5,
+     "layoutMs": 36,
+     "styleMs": 56.3
+    },
+    "errs": []
+   },
+   {
+    "run": 3,
+    "cfg": "legacy",
+    "label": "legacy",
+    "mode": "legacy",
+    "phase": "fly",
+    "tick": 1610,
+    "frames": 1065,
+    "avgFps": 44.3,
+    "p50": 16.7,
+    "p95": 33.4,
+    "p99": 33.4,
+    "slow": 34.8,
+    "dprs": "1.25",
+    "callsMax": 23,
+    "callsMed": 17,
+    "trisMed": 4774,
+    "canopyShown": true,
+    "hitPct": 0,
+    "hash": "c55d667d",
+    "perSec": {
+     "styleRecalcs": 50.9,
+     "layouts": 18.2,
+     "scriptMs": 41,
+     "taskMs": 874
+    },
+    "trace8s": {
+     "paints": 261,
+     "bigPaints": 261,
+     "paintedScreens": 434.7,
+     "paintMs": 70.6,
+     "rasterMs": 79.1,
+     "layoutMs": 33,
+     "styleMs": 52.5
+    },
+    "errs": []
+   }
+  ]
+ },
+ "flashCompare": "on shield\n    0 ms: before [ 4.6 11.7 15. ] after [ 4.4 11.7 15.1] mean|\u0394| 0.44\n  150 ms: before [1.5 4.3 5.7] after [1.2 4.1 5.4] mean|\u0394| 1.67\n  300 ms: before [0.3 0.9 1.3] after [-0.2  0.6  1. ] mean|\u0394| 1.09\n  450 ms: before [-0.   0.   0.1] after [0. 0. 0.] mean|\u0394| 0.42\non hull\n    0 ms: before [29.9  4.   1.3] after [29.8  4.   1.4] mean|\u0394| 0.33\n  150 ms: before [11.5  1.2  0.1] after [11.   0.9 -0.1] mean|\u0394| 2.01\n  300 ms: before [ 2.8  0.1 -0.2] after [ 2.1 -0.3 -0.5] mean|\u0394| 1.23\n  450 ms: before [ 0.2 -0.  -0.1] after [ 0. -0. -0.] mean|\u0394| 0.22\nlegacy shield\n    0 ms: before [ 4.6 11.1 14. ] after [ 4.6 11.1 14. ] mean|\u0394| 0.36\n  150 ms: before [1.6 4.2 5.5] after [1.3 3.9 5.1] mean|\u0394| 1.59\n  300 ms: before [0.3 1.  1.4] after [-0.1  0.6  0.9] mean|\u0394| 0.94\n  450 ms: before [-0.   0.   0.1] after [0. 0. 0.] mean|\u0394| 0.22\nlegacy hull\n    0 ms: before [27.7  4.4  1.8] after [27.7  4.4  1.8] mean|\u0394| 0.26\n  150 ms: before [10.8  1.5  0.4] after [10.3  1.1  0.1] mean|\u0394| 1.84\n  300 ms: before [2.6 0.3 0. ] after [ 2.  -0.2 -0.4] mean|\u0394| 1.13\n  450 ms: before [ 0.2 -0.  -0.1] after [ 0. -0. -0.] mean|\u0394| 0.11\nworst mean |\u0394| per channel (0-255): 2.01\n",
+ "cockpitTests": {
+  "results": [
+   {
+    "id": "C1a",
+    "name": "Layout per screen: desktop full, short window and phone landscape minimal, portrait helmet",
+    "status": "PASS",
+    "detail": "desktop-1280x720 full \u00b7 desktop-1920x1080 full \u00b7 laptop-1366x768 full \u00b7 short-window-1100x480 minimal \u00b7 phone-landscape-844x390 minimal \u00b7 phone-portrait-390x844 helmet \u00b7 tablet-portrait-820x1180 helmet \u00b7 small-phone-360x640 helmet"
+   },
+   {
+    "id": "C1b",
+    "name": "Nothing in the central combat area (|x| < .80 between the bow and the dash) and nothing near the reticle",
+    "status": "PASS",
+    "detail": "desktop-1280x720 0/34036 \u00b7 desktop-1920x1080 0/76782 \u00b7 laptop-1366x768 0/38624 \u00b7 short-window-1100x480 0/22236 \u00b7 phone-landscape-844x390 0/13694 \u00b7 phone-portrait-390x844 0/14820 \u00b7 tablet-portrait-820x1180 0/44226 \u00b7 small-phone-360x640 0/10290"
+   },
+   {
+    "id": "C1c",
+    "name": "Struts in the outer fifth: innermost cockpit pixel in the middle band \u2265 .80 of the half-width",
+    "status": "PASS",
+    "detail": "desktop-1280x720 0.863 \u00b7 desktop-1920x1080 0.867 \u00b7 laptop-1366x768 0.868 \u00b7 short-window-1100x480 0.927 \u00b7 phone-landscape-844x390 0.924 \u00b7 phone-portrait-390x844 0.969 \u00b7 tablet-portrait-820x1180 0.961 \u00b7 small-phone-360x640 0.956"
+   },
+   {
+    "id": "C1d",
+    "name": "Bow \u2264 7% of the height; dash \u2264 18% (full), lip \u2264 7% (minimal), none (helmet)",
+    "status": "PASS",
+    "detail": "desktop-1280x720 bow 4.44% dash 17.22% \u00b7 desktop-1920x1080 bow 4.44% dash 17.04% \u00b7 laptop-1366x768 bow 4.69% dash 17.19% \u00b7 short-window-1100x480 bow 4.17% dash 5.83% \u00b7 phone-landscape-844x390 bow 4.1% dash 5.13% \u00b7 phone-portrait-390x844 bow 2.84% dash 0% \u00b7 tablet-portrait-820x1180 bow 2.71% dash 0% \u00b7 small-phone-360x640 bow 2.5% dash 0%"
+   },
+   {
+    "id": "C1e",
+    "name": "Touch screens: no cockpit geometry under the stick or the FIRE / EMP / BOLT buttons",
+    "status": "PASS",
+    "detail": "phone-landscape-844x390 0 \u00b7 phone-portrait-390x844 0 \u00b7 tablet-portrait-820x1180 0 \u00b7 small-phone-360x640 0"
+   },
+   {
+    "id": "C8",
+    "name": "Wave banner: on screen, clear of the reticle and of target brackets on every screen",
+    "status": "PASS",
+    "detail": "desktop-1280x720 187-270 \u00b7 desktop-1920x1080 281-364 \u00b7 laptop-1366x768 200-283 \u00b7 short-window-1100x480 62-105 \u00b7 phone-landscape-844x390 281-324 \u00b7 phone-portrait-390x844 262-311 \u00b7 tablet-portrait-820x1180 366-434 \u00b7 small-phone-360x640 198-244"
+   },
+   {
+    "id": "C2",
+    "name": "Occlusion over 60 s of combat: \u2264 4% of enemy sightings hidden, \u2264 1% in the dash band, \u2264 4% of enemies within 15 u",
+    "status": "PASS",
+    "detail": "desktop-1280x720 viper: enemies 1.82% (side 1.64, dash 0.18, <15u 1.22% of 164) \u00b7 bolts 4.23% (dash 2.82) \u00b7 outer fifth 6.46% (>.94: 2.26%) | desktop-1280x720 titan: enemies 2.07% (side 2.07, dash 0, <15u 2.89% of 242) \u00b7 bolts 2.08% (dash 2.08) \u00b7 outer fifth 7.41% (>.94: 1.04%) | desktop-1280x720 phantom: enemies 2.36% (side 2.36, dash 0, <15u 1.33% of 150) \u00b7 bolts 12.12% (dash 0) \u00b7 outer fifth 5.41% (>.94: 1.4%) | desktop-1280x720 wraith: enemies 1.85% (side 1.85, dash 0, <15u 1.39% of 144) \u00b7 bolts 7.69% (dash 0) \u00b7 outer fifth 5.57% (>.94: 0.82%) | phone-landscape titan: enemies 0.5% (side 0.5, dash 0, <15u 0% of 252) \u00b7 bolts 1.01% (dash 0) \u00b7 outer fifth 6.89% (>.94: 2.44%) | phone-portrait titan: enemies 1.34% (side 1.34, dash 0, <15u 0% of 181) \u00b7 bolts 0% (dash 0) \u00b7 outer fifth 9.9% (>.94: 2.86%)"
+   },
+   {
+    "id": "C3a",
+    "name": "Budgets: \u2264 4 extra draw calls; shell \u2264 1,500 / 1,000 / 600 triangles (high / medium / low)",
+    "status": "PASS",
+    "detail": "high titan +3 calls 642 tris \u00b7 high zeus +3 calls 402 tris \u00b7 medium titan +3 calls 642 tris \u00b7 medium zeus +3 calls 402 tris \u00b7 low viper +3 calls 354 tris \u00b7 low titan +3 calls 546 tris \u00b7 low zeus +3 calls 402 tris \u00b7 low wraith +3 calls 294 tris \u00b7 low seraph +3 calls 354 tris \u00b7 low phantom +3 calls 426 tris \u00b7 low nova +3 calls 390 tris"
+   },
+   {
+    "id": "C3b",
+    "name": "Display atlas within 1024\u00d7512 (512\u00d7512 on the low tier); repaint 12 / 8 / 6 Hz by tier",
+    "status": "PASS",
+    "detail": "high 1024\u00d7512 2048 KB @12 Hz \u00b7 medium 1024\u00d7512 2048 KB @8 Hz \u00b7 low 512\u00d7256 512 KB @6 Hz"
+   },
+   {
+    "id": "C7",
+    "name": "Seven distinct cockpits: different shapes on screen (every pair differs) and different display pages",
+    "status": "PASS",
+    "detail": "7 ships \u00b7 smallest pairwise shape difference 2.18% of the screen \u00b7 7 page sets"
+   },
+   {
+    "id": "C5a",
+    "name": "Every ship's three displays show hull, shield, energy, speed, throttle, ammo, EMP and bolt; Zeus has mission + reserved fleet pages",
+    "status": "PASS",
+    "detail": "viper: radarVitals/target/weapons \u00b7 titan: armour/battery/radar \u00b7 zeus: status/mission/fleet \u00b7 wraith: radarDim/quiet/off \u00b7 seraph: energy/nav/weapons \u00b7 phantom: contacts/threat/weapons \u00b7 nova: weapons/reactor/radarVitals"
+   },
+   {
+    "id": "C5b",
+    "name": "Display text contrast \u2265 4.5:1 for every ship",
+    "status": "PASS",
+    "detail": "viper 7.06 \u00b7 titan 7.06 \u00b7 zeus 7.06 \u00b7 wraith 7.06 \u00b7 seraph 7.06 \u00b7 phantom 7.06 \u00b7 nova 7.06"
+   },
+   {
+    "id": "C4",
+    "name": "The cockpit light is the world key light in the eye's frame: it swings when the ship turns round and returns when it turns back",
+    "status": "PASS",
+    "detail": "facing 0.667,0.673,0.32 \u00b7 turned -0.625,0.738,-0.254 \u00b7 back 0.669,0.671,0.32"
+   },
+   {
+    "id": "C5c",
+    "name": "Full layout: the DOM gauges are a visually hidden but accessible mirror with current values; the 3D displays sit in the bottom 18%",
+    "status": "PASS",
+    "detail": " HULL160 SHIELD101 ENERGY100 60u 3.4U/S throttle 45% Ammunition 6 of 10 EMP readyBOLT ready  | aria: - group \"Flight instruments\": - text: HULL - emphasis - text: 160 SHIELD - emphasis - text: 101 ENERGY - emphasis - text: 100 3.4 U/S throttle 45% Ammunition 6 "
+   },
+   {
+    "id": "C6",
+    "name": "Displays repaint at most at the tier rate while flying, and not at all while nothing changes",
+    "status": "PASS",
+    "detail": "4.3 uploads/s (8.28 page paints/s, limit 6 Hz) \u00b7 held: 0 \u00b7 last paint 0.1 ms"
+   },
+   {
+    "id": "C9a",
+    "name": "Presentation only: the same inputs give the same Sortie state whatever the cockpit layout or mode (on / off / legacy)",
+    "status": "PASS",
+    "detail": "full 40fd9b81 \u00b7 helmet 40fd9b81 \u00b7 minimal 40fd9b81 \u00b7 off 40fd9b81 \u00b7 full 40fd9b81 \u00b7 legacy 40fd9b81 (tick 1200)"
+   },
+   {
+    "id": "C9b",
+    "name": "Layout override from the cd_v3 settings works; touch screens never get the full dashboard",
+    "status": "PASS",
+    "detail": "setting helmet \u2192 helmet \u00b7 phone ?cockpit=full \u2192 minimal"
+   },
+   {
+    "id": "C10a",
+    "name": "Cockpit fixed to the eye: identical on screen before and after turning",
+    "status": "PASS",
+    "detail": "{\"same\":true,\"camSame\":true}"
+   },
+   {
+    "id": "C10b",
+    "name": "Cockpit fixed to the eye with reduced motion: identical on screen before and after turning",
+    "status": "PASS",
+    "detail": "{\"same\":true,\"camSame\":true}"
+   },
+   {
+    "id": "C11a",
+    "name": "Hit flash look: shield and hull layers carry the original inset glows (120 px blue .45, 160 px red .6), rest invisible, opacity-only layers",
+    "status": "PASS",
+    "detail": "on ok \u00b7 off ok \u00b7 legacy ok"
+   },
+   {
+    "id": "C11b",
+    "name": "Hit flash timing: 0.6 s, opacity only, follows the original fade (1 \u00b7 .39 \u00b7 .10 \u00b7 .01 at 0/150/300/450 ms); a new hit restarts it in its own colour",
+    "status": "PASS",
+    "detail": "on 1.000/0.393/0.099/0.009 end 0.00006 \u00b7 off 1.000/0.393/0.099/0.009 end 0.00006 \u00b7 legacy 1.000/0.393/0.099/0.009 end 0.00006"
+   },
+   {
+    "id": "C11c",
+    "name": "Hit flash forces no layout (40 flashes in a row: 0 layouts)",
+    "status": "PASS",
+    "detail": "on 0 layouts \u00b7 off 0 layouts \u00b7 legacy 0 layouts"
+   },
+   {
+    "id": "C11d",
+    "name": "Hit flash on screen in every mode: blue edge for shield hits, red for hull hits, fading by 300 ms",
+    "status": "PASS",
+    "detail": "on {\"shieldB\":33.9,\"shieldR\":10.8,\"shield300B\":2.6,\"hullR\":55.9,\"hullB\":4.1} \u00b7 off {\"shieldB\":31.1,\"shieldR\":11.1,\"shield300B\":2.5,\"hullR\":52.9,\"hullB\":3.6} \u00b7 legacy {\"shieldB\":32,\"shieldR\":11,\"shield300B\":2.5,\"hullR\":52.8,\"hullB\":4.9}"
+   },
+   {
+    "id": "C11e",
+    "name": "Hit flash the same strength in every cockpit mode (within 25%)",
+    "status": "PASS",
+    "detail": "hull red 55.9/52.9/52.8 \u00b7 shield blue 33.9/31.1/32"
+   },
+   {
+    "id": "C11f",
+    "name": "A real hit from the simulation starts the flash",
+    "status": "PASS",
+    "detail": "on tick 240 sx-glow-sh \u00b7 off tick 240 sx-glow-sh \u00b7 legacy tick 240 sx-glow-sh"
+   },
+   {
+    "id": "C12",
+    "name": "Reduced motion: no hit flash in any mode (layers not drawn, no animation, also on real hits)",
+    "status": "PASS",
+    "detail": "on {\"mode\":\"on\",\"direct\":0,\"disp\":[\"none\",\"none\"],\"hitTick\":6000,\"hitAnims\":0,\"pastHit\":true} \u00b7 off {\"mode\":\"off\",\"direct\":0,\"disp\":[\"none\",\"none\"],\"hitTick\":6000,\"hitAnims\":0,\"pastHit\":true} \u00b7 legacy {\"mode\":\"legacy\",\"direct\":0,\"disp\":[\"none\",\"none\"],\"hitTick\":6000,\"hitAnims\":0,\"pastHit\":true}"
+   },
+   {
+    "id": "C13a",
+    "name": "cockpit=on is the approved 3D cockpit: same layout as the default on every screen, 3D pass drawn, 2D canopy hidden",
+    "status": "PASS",
+    "detail": "desktop-1280x720 default full: 13786 cells, canopy false \u00b7 desktop-1280x720 on full: 13786 cells, canopy false \u00b7 phone-landscape-844x390 default minimal: 1506 cells, canopy false \u00b7 phone-landscape-844x390 on minimal: 1506 cells, canopy false \u00b7 phone-portrait-390x844 default helmet: 925 cells, canopy false \u00b7 phone-portrait-390x844 on helmet: 925 cells, canopy false"
+   },
+   {
+    "id": "C13b",
+    "name": "cockpit=off: no 3D cockpit frame and no legacy canopy; instruments still shown",
+    "status": "PASS",
+    "detail": "desktop-1280x720: canopy false, dash true, cockpit cells 0 \u00b7 phone-landscape-844x390: canopy false, dash true, cockpit cells 0 \u00b7 phone-portrait-390x844: canopy false, dash true, cockpit cells 0"
+   },
+   {
+    "id": "C13c",
+    "name": "cockpit=legacy: the original 2D canopy, no 3D cockpit frame",
+    "status": "PASS",
+    "detail": "desktop-1280x720: canopy true, cockpit cells 0 \u00b7 phone-landscape-844x390: canopy true, cockpit cells 0 \u00b7 phone-portrait-390x844: canopy true, cockpit cells 0"
+   },
+   {
+    "id": "C13d",
+    "name": "Draw calls per frame: the 3D cockpit adds its pass; off and legacy draw only the world",
+    "status": "PASS",
+    "detail": "desktop-1280x720 default 86 \u00b7 desktop-1280x720 on 86 \u00b7 desktop-1280x720 off 80 \u00b7 desktop-1280x720 legacy 80 \u00b7 phone-landscape-844x390 default 84 \u00b7 phone-landscape-844x390 on 84 \u00b7 phone-landscape-844x390 off 80 \u00b7 phone-landscape-844x390 legacy 80 \u00b7 phone-portrait-390x844 default 80 \u00b7 phone-portrait-390x844 on 80 \u00b7 phone-portrait-390x844 off 76 \u00b7 phone-portrait-390x844 legacy 76"
+   },
+   {
+    "id": "C13e",
+    "name": "cockpit=on keeps the C1 clearances: nothing in the combat area or at the reticle, nothing under the touch controls",
+    "status": "PASS",
+    "detail": "phone-landscape-844x390 minimal combat 0 controls 0 \u00b7 phone-portrait-390x844 helmet combat 0 controls 0 \u00b7 desktop-1280x720 full combat 0 controls 0"
+   },
+   {
+    "id": "C14a",
+    "name": "Same seed + autopilot: identical mission in every cockpit mode (state hash at tick 1800, hits taken)",
+    "status": "PASS",
+    "detail": "on seed 777 check 5717b830 hits 6 end 5717b830 \u00b7 off seed 777 check 5717b830 hits 6 end 5717b830 \u00b7 legacy seed 777 check 5717b830 hits 6 end 5717b830"
+   },
+   {
+    "id": "C14b",
+    "name": "Real-time autopilot run (variable frame rate, probe armed) reaches the same state at tick 1800",
+    "status": "PASS",
+    "detail": "live check 5717b830 hits 6 \u00b7 probe \"REC 30/60 s \u00b7 off\""
+   },
+   {
+    "id": "C15a",
+    "name": "Scripted combat (real hits) plus a flash every 250 ms: the new flash never repaints (0 paints of the glow layers); the old one repainted the full-screen vignette every frame",
+    "status": "PASS",
+    "detail": "on: new 0 glow paints \u00b7 old 393 vignette paints \u00b7 hits 1+0+1 \u00b7 off: new 0 glow paints \u00b7 old 402 vignette paints \u00b7 hits 1+0+1 \u00b7 legacy: new 0 glow paints \u00b7 old 380 vignette paints \u00b7 hits 1+0+1"
+   },
+   {
+    "id": "C15b",
+    "name": "Raster added by the flash: new at most half of the old technique's, in every cockpit mode",
+    "status": "PASS",
+    "detail": "on: none 457.3 ms \u00b7 new +29.7 \u00b7 old +2668.9 (per 8 s) \u00b7 off: none 474.4 ms \u00b7 new +7.9 \u00b7 old +2467.9 (per 8 s) \u00b7 legacy: none 499.1 ms \u00b7 new +-13.5 \u00b7 old +3327.1 (per 8 s)"
+   },
+   {
+    "id": "C0",
+    "name": "No page errors in any cockpit page",
+    "status": "PASS",
+    "detail": ""
+   }
+  ],
+  "metrics": {
+   "keepOut": [
+    {
+     "view": "desktop-1280x720",
+     "mode": "full",
+     "combat": 0,
+     "cells": 34036,
+     "bowPct": 4.44,
+     "dashPct": 17.22,
+     "dashLimPct": 18,
+     "inner": 0.863,
+     "underControls": 0,
+     "zones": 0,
+     "reticle": 0,
+     "info": {
+      "mode": "full",
+      "tris": 354,
+      "meshes": 3,
+      "bow": 0.045,
+      "dash": 0.17,
+      "strutInner": 0.86,
+      "lip": null,
+      "ship": "viper",
+      "override": "auto",
+      "lowPower": false
+     },
+     "banner": {
+      "reticle": false,
+      "boxes": 0,
+      "inside": true,
+      "top": 187,
+      "bottom": 270
+     }
+    },
+    {
+     "view": "desktop-1920x1080",
+     "mode": "full",
+     "combat": 0,
+     "cells": 76782,
+     "bowPct": 4.44,
+     "dashPct": 17.04,
+     "dashLimPct": 18,
+     "inner": 0.867,
+     "underControls": 0,
+     "zones": 0,
+     "reticle": 0,
+     "info": {
+      "mode": "full",
+      "tris": 354,
+      "meshes": 3,
+      "bow": 0.045,
+      "dash": 0.17,
+      "strutInner": 0.86,
+      "lip": null,
+      "ship": "viper",
+      "override": "auto",
+      "lowPower": false
+     },
+     "banner": {
+      "reticle": false,
+      "boxes": 0,
+      "inside": true,
+      "top": 281,
+      "bottom": 364
+     }
+    },
+    {
+     "view": "laptop-1366x768",
+     "mode": "full",
+     "combat": 0,
+     "cells": 38624,
+     "bowPct": 4.69,
+     "dashPct": 17.19,
+     "dashLimPct": 18,
+     "inner": 0.868,
+     "underControls": 0,
+     "zones": 0,
+     "reticle": 0,
+     "info": {
+      "mode": "full",
+      "tris": 354,
+      "meshes": 3,
+      "bow": 0.045,
+      "dash": 0.17,
+      "strutInner": 0.86,
+      "lip": null,
+      "ship": "viper",
+      "override": "auto",
+      "lowPower": false
+     },
+     "banner": {
+      "reticle": false,
+      "boxes": 0,
+      "inside": true,
+      "top": 200,
+      "bottom": 283
+     }
+    },
+    {
+     "view": "short-window-1100x480",
+     "mode": "minimal",
+     "combat": 0,
+     "cells": 22236,
+     "bowPct": 4.17,
+     "dashPct": 5.83,
+     "dashLimPct": 7.000000000000001,
+     "inner": 0.927,
+     "underControls": 0,
+     "zones": 0,
+     "reticle": 0,
+     "info": {
+      "mode": "minimal",
+      "tris": 228,
+      "meshes": 2,
+      "bow": 0.045,
+      "dash": 0.06,
+      "strutInner": 0.92,
+      "lip": {
+       "l": -1.15,
+       "r": 1.15
+      },
+      "ship": "viper",
+      "override": "auto",
+      "lowPower": false
+     },
+     "banner": {
+      "reticle": false,
+      "boxes": 0,
+      "inside": true,
+      "top": 62,
+      "bottom": 105
+     }
+    },
+    {
+     "view": "phone-landscape-844x390",
+     "mode": "minimal",
+     "combat": 0,
+     "cells": 13694,
+     "bowPct": 4.1,
+     "dashPct": 5.13,
+     "dashLimPct": 7.000000000000001,
+     "inner": 0.924,
+     "underControls": 0,
+     "zones": 4,
+     "reticle": 0,
+     "info": {
+      "mode": "minimal",
+      "tris": 228,
+      "meshes": 2,
+      "bow": 0.045,
+      "dash": 0.06,
+      "strutInner": 0.92,
+      "lip": {
+       "l": -0.13,
+       "r": 0.13
+      },
+      "ship": "viper",
+      "override": "auto",
+      "lowPower": false
+     },
+     "banner": {
+      "reticle": false,
+      "boxes": 0,
+      "inside": true,
+      "top": 281,
+      "bottom": 324
+     }
+    },
+    {
+     "view": "phone-portrait-390x844",
+     "mode": "helmet",
+     "combat": 0,
+     "cells": 14820,
+     "bowPct": 2.84,
+     "dashPct": 0,
+     "dashLimPct": 0,
+     "inner": 0.969,
+     "underControls": 0,
+     "zones": 4,
+     "reticle": 0,
+     "info": {
+      "mode": "helmet",
+      "tris": 180,
+      "meshes": 2,
+      "bow": 0.027,
+      "dash": 0,
+      "strutInner": 0.955,
+      "lip": null,
+      "ship": "viper",
+      "override": "auto",
+      "lowPower": false
+     },
+     "banner": {
+      "reticle": false,
+      "boxes": 0,
+      "inside": true,
+      "top": 262,
+      "bottom": 311
+     }
+    },
+    {
+     "view": "tablet-portrait-820x1180",
+     "mode": "helmet",
+     "combat": 0,
+     "cells": 44226,
+     "bowPct": 2.71,
+     "dashPct": 0,
+     "dashLimPct": 0,
+     "inner": 0.961,
+     "underControls": 0,
+     "zones": 4,
+     "reticle": 0,
+     "info": {
+      "mode": "helmet",
+      "tris": 180,
+      "meshes": 2,
+      "bow": 0.027,
+      "dash": 0,
+      "strutInner": 0.955,
+      "lip": null,
+      "ship": "viper",
+      "override": "auto",
+      "lowPower": false
+     },
+     "banner": {
+      "reticle": false,
+      "boxes": 0,
+      "inside": true,
+      "top": 366,
+      "bottom": 434
+     }
+    },
+    {
+     "view": "small-phone-360x640",
+     "mode": "helmet",
+     "combat": 0,
+     "cells": 10290,
+     "bowPct": 2.5,
+     "dashPct": 0,
+     "dashLimPct": 0,
+     "inner": 0.956,
+     "underControls": 0,
+     "zones": 4,
+     "reticle": 0,
+     "info": {
+      "mode": "helmet",
+      "tris": 180,
+      "meshes": 2,
+      "bow": 0.027,
+      "dash": 0,
+      "strutInner": 0.955,
+      "lip": null,
+      "ship": "viper",
+      "override": "auto",
+      "lowPower": false
+     },
+     "banner": {
+      "reticle": false,
+      "boxes": 0,
+      "inside": true,
+      "top": 198,
+      "bottom": 244
+     }
+    }
+   ],
+   "occlusion": [
+    {
+     "view": "desktop-1280x720",
+     "ship": "viper",
+     "enemySightings": 548,
+     "enemyHiddenPct": 1.82,
+     "enemySidePct": 1.64,
+     "enemyDashPct": 0.18,
+     "nearSightings": 164,
+     "nearHiddenPct": 1.22,
+     "boltSightings": 71,
+     "boltHiddenPct": 4.23,
+     "boltDashPct": 2.82,
+     "outerPct": 6.46,
+     "outer94Pct": 2.26,
+     "mode": "full"
+    },
+    {
+     "view": "desktop-1280x720",
+     "ship": "titan",
+     "enemySightings": 579,
+     "enemyHiddenPct": 2.07,
+     "enemySidePct": 2.07,
+     "enemyDashPct": 0,
+     "nearSightings": 242,
+     "nearHiddenPct": 2.89,
+     "boltSightings": 96,
+     "boltHiddenPct": 2.08,
+     "boltDashPct": 2.08,
+     "outerPct": 7.41,
+     "outer94Pct": 1.04,
+     "mode": "full"
+    },
+    {
+     "view": "desktop-1280x720",
+     "ship": "phantom",
+     "enemySightings": 466,
+     "enemyHiddenPct": 2.36,
+     "enemySidePct": 2.36,
+     "enemyDashPct": 0,
+     "nearSightings": 150,
+     "nearHiddenPct": 1.33,
+     "boltSightings": 33,
+     "boltHiddenPct": 12.12,
+     "boltDashPct": 0,
+     "outerPct": 5.41,
+     "outer94Pct": 1.4,
+     "mode": "full"
+    },
+    {
+     "view": "desktop-1280x720",
+     "ship": "wraith",
+     "enemySightings": 433,
+     "enemyHiddenPct": 1.85,
+     "enemySidePct": 1.85,
+     "enemyDashPct": 0,
+     "nearSightings": 144,
+     "nearHiddenPct": 1.39,
+     "boltSightings": 52,
+     "boltHiddenPct": 7.69,
+     "boltDashPct": 0,
+     "outerPct": 5.57,
+     "outer94Pct": 0.82,
+     "mode": "full"
+    },
+    {
+     "view": "phone-landscape-844x390",
+     "ship": "titan",
+     "enemySightings": 598,
+     "enemyHiddenPct": 0.5,
+     "enemySidePct": 0.5,
+     "enemyDashPct": 0,
+     "nearSightings": 252,
+     "nearHiddenPct": 0,
+     "boltSightings": 99,
+     "boltHiddenPct": 1.01,
+     "boltDashPct": 0,
+     "outerPct": 6.89,
+     "outer94Pct": 2.44,
+     "mode": "minimal"
+    },
+    {
+     "view": "phone-portrait-390x844",
+     "ship": "titan",
+     "enemySightings": 447,
+     "enemyHiddenPct": 1.34,
+     "enemySidePct": 1.34,
+     "enemyDashPct": 0,
+     "nearSightings": 181,
+     "nearHiddenPct": 0,
+     "boltSightings": 78,
+     "boltHiddenPct": 0,
+     "boltDashPct": 0,
+     "outerPct": 9.9,
+     "outer94Pct": 2.86,
+     "mode": "helmet"
+    }
+   ],
+   "budgets": [
+    {
+     "tier": "high",
+     "ship": "titan",
+     "mode": "full",
+     "shellTris": 642,
+     "meshes": 3,
+     "addCalls": 3,
+     "addTris": 642,
+     "world": {
+      "calls": 41,
+      "tris": 2716
+     },
+     "atlas": [
+      1024,
+      512
+     ],
+     "atlasKB": 2048,
+     "rate": 12,
+     "pages": [
+      "armour",
+      "battery",
+      "radar"
+     ],
+     "textures": 10,
+     "geometries": 25,
+     "programs": 30,
+     "heapMB": 14.5,
+     "shows": {
+      "pages": [
+       "armour",
+       "battery",
+       "radar"
+      ],
+      "missing": []
+     },
+     "contrast": 7.06,
+     "dpr": 1
+    },
+    {
+     "tier": "high",
+     "ship": "zeus",
+     "mode": "full",
+     "shellTris": 402,
+     "meshes": 3,
+     "addCalls": 3,
+     "addTris": 402,
+     "world": {
+      "calls": 54,
+      "tris": 4330
+     },
+     "atlas": [
+      1024,
+      512
+     ],
+     "atlasKB": 2048,
+     "rate": 12,
+     "pages": [
+      "status",
+      "mission",
+      "fleet"
+     ],
+     "textures": 10,
+     "geometries": 29,
+     "programs": 30,
+     "heapMB": 15.2,
+     "shows": {
+      "pages": [
+       "status",
+       "mission",
+       "fleet"
+      ],
+      "missing": []
+     },
+     "contrast": 7.06,
+     "dpr": 1
+    },
+    {
+     "tier": "medium",
+     "ship": "titan",
+     "mode": "full",
+     "shellTris": 642,
+     "meshes": 3,
+     "addCalls": 3,
+     "addTris": 642,
+     "world": {
+      "calls": 33,
+      "tris": 2518
+     },
+     "atlas": [
+      1024,
+      512
+     ],
+     "atlasKB": 2048,
+     "rate": 8,
+     "pages": [
+      "armour",
+      "battery",
+      "radar"
+     ],
+     "textures": 9,
+     "geometries": 25,
+     "programs": 30,
+     "heapMB": 15.2,
+     "shows": {
+      "pages": [
+       "armour",
+       "battery",
+       "radar"
+      ],
+      "missing": []
+     },
+     "contrast": 7.06,
+     "dpr": 1
+    },
+    {
+     "tier": "medium",
+     "ship": "zeus",
+     "mode": "full",
+     "shellTris": 402,
+     "meshes": 3,
+     "addCalls": 3,
+     "addTris": 402,
+     "world": {
+      "calls": 51,
+      "tris": 4172
+     },
+     "atlas": [
+      1024,
+      512
+     ],
+     "atlasKB": 2048,
+     "rate": 8,
+     "pages": [
+      "status",
+      "mission",
+      "fleet"
+     ],
+     "textures": 9,
+     "geometries": 29,
+     "programs": 30,
+     "heapMB": 12.9,
+     "shows": {
+      "pages": [
+       "status",
+       "mission",
+       "fleet"
+      ],
+      "missing": []
+     },
+     "contrast": 7.06,
+     "dpr": 1
+    },
+    {
+     "tier": "low",
+     "ship": "viper",
+     "mode": "full",
+     "shellTris": 354,
+     "meshes": 3,
+     "addCalls": 3,
+     "addTris": 354,
+     "world": {
+      "calls": 40,
+      "tris": 4840
+     },
+     "atlas": [
+      512,
+      256
+     ],
+     "atlasKB": 512,
+     "rate": 6,
+     "pages": [
+      "radarVitals",
+      "target",
+      "weapons"
+     ],
+     "textures": 8,
+     "geometries": 29,
+     "programs": 30,
+     "heapMB": 13.3,
+     "shows": {
+      "pages": [
+       "radarVitals",
+       "target",
+       "weapons"
+      ],
+      "missing": []
+     },
+     "contrast": 7.06,
+     "dpr": 1
+    },
+    {
+     "tier": "low",
+     "ship": "titan",
+     "mode": "full",
+     "shellTris": 546,
+     "meshes": 3,
+     "addCalls": 3,
+     "addTris": 546,
+     "world": {
+      "calls": 32,
+      "tris": 2350
+     },
+     "atlas": [
+      512,
+      256
+     ],
+     "atlasKB": 512,
+     "rate": 6,
+     "pages": [
+      "armour",
+      "battery",
+      "radar"
+     ],
+     "textures": 8,
+     "geometries": 25,
+     "programs": 30,
+     "heapMB": 15.8,
+     "shows": {
+      "pages": [
+       "armour",
+       "battery",
+       "radar"
+      ],
+      "missing": []
+     },
+     "contrast": 7.06,
+     "dpr": 1
+    },
+    {
+     "tier": "low",
+     "ship": "zeus",
+     "mode": "full",
+     "shellTris": 402,
+     "meshes": 3,
+     "addCalls": 3,
+     "addTris": 402,
+     "world": {
+      "calls": 46,
+      "tris": 3978
+     },
+     "atlas": [
+      512,
+      256
+     ],
+     "atlasKB": 512,
+     "rate": 6,
+     "pages": [
+      "status",
+      "mission",
+      "fleet"
+     ],
+     "textures": 8,
+     "geometries": 29,
+     "programs": 30,
+     "heapMB": 13.3,
+     "shows": {
+      "pages": [
+       "status",
+       "mission",
+       "fleet"
+      ],
+      "missing": []
+     },
+     "contrast": 7.06,
+     "dpr": 1
+    },
+    {
+     "tier": "low",
+     "ship": "wraith",
+     "mode": "full",
+     "shellTris": 294,
+     "meshes": 3,
+     "addCalls": 3,
+     "addTris": 294,
+     "world": {
+      "calls": 29,
+      "tris": 2146
+     },
+     "atlas": [
+      512,
+      256
+     ],
+     "atlasKB": 512,
+     "rate": 6,
+     "pages": [
+      "radarDim",
+      "quiet",
+      "off"
+     ],
+     "textures": 7,
+     "geometries": 24,
+     "programs": 30,
+     "heapMB": 15.6,
+     "shows": {
+      "pages": [
+       "radarDim",
+       "quiet",
+       "off"
+      ],
+      "missing": []
+     },
+     "contrast": 7.06,
+     "dpr": 1
+    },
+    {
+     "tier": "low",
+     "ship": "seraph",
+     "mode": "full",
+     "shellTris": 354,
+     "meshes": 3,
+     "addCalls": 3,
+     "addTris": 354,
+     "world": {
+      "calls": 32,
+      "tris": 2782
+     },
+     "atlas": [
+      512,
+      256
+     ],
+     "atlasKB": 512,
+     "rate": 6,
+     "pages": [
+      "energy",
+      "nav",
+      "weapons"
+     ],
+     "textures": 8,
+     "geometries": 27,
+     "programs": 30,
+     "heapMB": 13.4,
+     "shows": {
+      "pages": [
+       "energy",
+       "nav",
+       "weapons"
+      ],
+      "missing": []
+     },
+     "contrast": 7.06,
+     "dpr": 1
+    },
+    {
+     "tier": "low",
+     "ship": "phantom",
+     "mode": "full",
+     "shellTris": 426,
+     "meshes": 3,
+     "addCalls": 3,
+     "addTris": 426,
+     "world": {
+      "calls": 141,
+      "tris": 4186
+     },
+     "atlas": [
+      512,
+      256
+     ],
+     "atlasKB": 512,
+     "rate": 6,
+     "pages": [
+      "contacts",
+      "threat",
+      "weapons"
+     ],
+     "textures": 8,
+     "geometries": 25,
+     "programs": 30,
+     "heapMB": 14.2,
+     "shows": {
+      "pages": [
+       "contacts",
+       "threat",
+       "weapons"
+      ],
+      "missing": []
+     },
+     "contrast": 7.06,
+     "dpr": 1
+    },
+    {
+     "tier": "low",
+     "ship": "nova",
+     "mode": "full",
+     "shellTris": 390,
+     "meshes": 3,
+     "addCalls": 3,
+     "addTris": 390,
+     "world": {
+      "calls": 30,
+      "tris": 2450
+     },
+     "atlas": [
+      512,
+      256
+     ],
+     "atlasKB": 512,
+     "rate": 6,
+     "pages": [
+      "weapons",
+      "reactor",
+      "radarVitals"
+     ],
+     "textures": 8,
+     "geometries": 25,
+     "programs": 30,
+     "heapMB": 16.6,
+     "shows": {
+      "pages": [
+       "weapons",
+       "reactor",
+       "radarVitals"
+      ],
+      "missing": []
+     },
+     "contrast": 7.06,
+     "dpr": 1
+    }
+   ],
+   "repaint": {
+    "uploadsPerSec": 4.3,
+    "paintsPerSec": 8.28,
+    "rate": 6,
+    "heldUploads": 0,
+    "paintMs": 0.1
+   },
+   "hitFlash": [
+    {
+     "mode": "on",
+     "lookOk": true,
+     "look": {
+      "sh": {
+       "shadow": "rgba(90, 200, 255, 0.45) 0px 0px 120px 0px inset",
+       "opacity": "0",
+       "willChange": "opacity",
+       "display": "block",
+       "pe": "none"
+      },
+      "hull": {
+       "shadow": "rgba(255, 70, 60, 0.6) 0px 0px 160px 0px inset",
+       "opacity": "0",
+       "willChange": "opacity",
+       "display": "block",
+       "pe": "none"
+      },
+      "vigAnims": 0
+     },
+     "timingOk": true,
+     "timing": {
+      "props": [
+       "opacity"
+      ],
+      "dur": 600,
+      "out": [
+       1,
+       0.393,
+       0.099,
+       0.009
+      ],
+      "end": 6e-05,
+      "restart": {
+       "count": 1,
+       "id": "sx-glow-hull",
+       "t": 0,
+       "shState": "idle"
+      },
+      "after": 0
+     },
+     "layouts": 0,
+     "forcedMs": 2.6,
+     "tint": {
+      "shieldB": 33.9,
+      "shieldR": 10.8,
+      "shield300B": 2.6,
+      "hullR": 55.9,
+      "hullB": 4.1
+     },
+     "hit": {
+      "tick": 240,
+      "anims": [
+       "sx-glow-sh"
+      ]
+     }
+    },
+    {
+     "mode": "off",
+     "lookOk": true,
+     "look": {
+      "sh": {
+       "shadow": "rgba(90, 200, 255, 0.45) 0px 0px 120px 0px inset",
+       "opacity": "0",
+       "willChange": "opacity",
+       "display": "block",
+       "pe": "none"
+      },
+      "hull": {
+       "shadow": "rgba(255, 70, 60, 0.6) 0px 0px 160px 0px inset",
+       "opacity": "0",
+       "willChange": "opacity",
+       "display": "block",
+       "pe": "none"
+      },
+      "vigAnims": 0
+     },
+     "timingOk": true,
+     "timing": {
+      "props": [
+       "opacity"
+      ],
+      "dur": 600,
+      "out": [
+       1,
+       0.393,
+       0.099,
+       0.009
+      ],
+      "end": 6e-05,
+      "restart": {
+       "count": 1,
+       "id": "sx-glow-hull",
+       "t": 0,
+       "shState": "idle"
+      },
+      "after": 0
+     },
+     "layouts": 0,
+     "forcedMs": 1.8,
+     "tint": {
+      "shieldB": 31.1,
+      "shieldR": 11.1,
+      "shield300B": 2.5,
+      "hullR": 52.9,
+      "hullB": 3.6
+     },
+     "hit": {
+      "tick": 240,
+      "anims": [
+       "sx-glow-sh"
+      ]
+     }
+    },
+    {
+     "mode": "legacy",
+     "lookOk": true,
+     "look": {
+      "sh": {
+       "shadow": "rgba(90, 200, 255, 0.45) 0px 0px 120px 0px inset",
+       "opacity": "0",
+       "willChange": "opacity",
+       "display": "block",
+       "pe": "none"
+      },
+      "hull": {
+       "shadow": "rgba(255, 70, 60, 0.6) 0px 0px 160px 0px inset",
+       "opacity": "0",
+       "willChange": "opacity",
+       "display": "block",
+       "pe": "none"
+      },
+      "vigAnims": 0
+     },
+     "timingOk": true,
+     "timing": {
+      "props": [
+       "opacity"
+      ],
+      "dur": 600,
+      "out": [
+       1,
+       0.393,
+       0.099,
+       0.009
+      ],
+      "end": 6e-05,
+      "restart": {
+       "count": 1,
+       "id": "sx-glow-hull",
+       "t": 0,
+       "shState": "idle"
+      },
+      "after": 0
+     },
+     "layouts": 0,
+     "forcedMs": 2.2,
+     "tint": {
+      "shieldB": 32,
+      "shieldR": 11,
+      "shield300B": 2.5,
+      "hullR": 52.8,
+      "hullB": 4.9
+     },
+     "hit": {
+      "tick": 240,
+      "anims": [
+       "sx-glow-sh"
+      ]
+     }
+    }
+   ],
+   "hitFlashReduced": [
+    {
+     "mode": "on",
+     "direct": 0,
+     "disp": [
+      "none",
+      "none"
+     ],
+     "hitTick": 6000,
+     "hitAnims": 0,
+     "pastHit": true
+    },
+    {
+     "mode": "off",
+     "direct": 0,
+     "disp": [
+      "none",
+      "none"
+     ],
+     "hitTick": 6000,
+     "hitAnims": 0,
+     "pastHit": true
+    },
+    {
+     "mode": "legacy",
+     "direct": 0,
+     "disp": [
+      "none",
+      "none"
+     ],
+     "hitTick": 6000,
+     "hitAnims": 0,
+     "pastHit": true
+    }
+   ],
+   "modes": [
+    {
+     "view": "desktop-1280x720",
+     "cfg": "default",
+     "mode": "full",
+     "off": false,
+     "legacy": false,
+     "shell": true,
+     "canopy": false,
+     "dash": false,
+     "cov": 13786,
+     "calls": 86
+    },
+    {
+     "view": "desktop-1280x720",
+     "cfg": "on",
+     "mode": "full",
+     "off": false,
+     "legacy": false,
+     "shell": true,
+     "canopy": false,
+     "dash": false,
+     "cov": 13786,
+     "calls": 86
+    },
+    {
+     "view": "desktop-1280x720",
+     "cfg": "off",
+     "mode": "off",
+     "off": true,
+     "legacy": false,
+     "shell": true,
+     "canopy": false,
+     "dash": true,
+     "cov": 0,
+     "calls": 80
+    },
+    {
+     "view": "desktop-1280x720",
+     "cfg": "legacy",
+     "mode": "legacy",
+     "off": true,
+     "legacy": true,
+     "shell": false,
+     "canopy": true,
+     "dash": true,
+     "cov": 0,
+     "calls": 80
+    },
+    {
+     "view": "phone-landscape-844x390",
+     "cfg": "default",
+     "mode": "minimal",
+     "off": false,
+     "legacy": false,
+     "shell": true,
+     "canopy": false,
+     "dash": true,
+     "cov": 1506,
+     "calls": 84
+    },
+    {
+     "view": "phone-landscape-844x390",
+     "cfg": "on",
+     "mode": "minimal",
+     "off": false,
+     "legacy": false,
+     "shell": true,
+     "canopy": false,
+     "dash": true,
+     "cov": 1506,
+     "calls": 84
+    },
+    {
+     "view": "phone-landscape-844x390",
+     "cfg": "off",
+     "mode": "off",
+     "off": true,
+     "legacy": false,
+     "shell": true,
+     "canopy": false,
+     "dash": true,
+     "cov": 0,
+     "calls": 80
+    },
+    {
+     "view": "phone-landscape-844x390",
+     "cfg": "legacy",
+     "mode": "legacy",
+     "off": true,
+     "legacy": true,
+     "shell": false,
+     "canopy": true,
+     "dash": true,
+     "cov": 0,
+     "calls": 80
+    },
+    {
+     "view": "phone-portrait-390x844",
+     "cfg": "default",
+     "mode": "helmet",
+     "off": false,
+     "legacy": false,
+     "shell": true,
+     "canopy": false,
+     "dash": true,
+     "cov": 925,
+     "calls": 80
+    },
+    {
+     "view": "phone-portrait-390x844",
+     "cfg": "on",
+     "mode": "helmet",
+     "off": false,
+     "legacy": false,
+     "shell": true,
+     "canopy": false,
+     "dash": true,
+     "cov": 925,
+     "calls": 80
+    },
+    {
+     "view": "phone-portrait-390x844",
+     "cfg": "off",
+     "mode": "off",
+     "off": true,
+     "legacy": false,
+     "shell": true,
+     "canopy": false,
+     "dash": true,
+     "cov": 0,
+     "calls": 76
+    },
+    {
+     "view": "phone-portrait-390x844",
+     "cfg": "legacy",
+     "mode": "legacy",
+     "off": true,
+     "legacy": true,
+     "shell": false,
+     "canopy": true,
+     "dash": true,
+     "cov": 0,
+     "calls": 76
+    }
+   ],
+   "sameWorkload": {
+    "rows": [
+     {
+      "cfg": "on",
+      "seed": 777,
+      "ship": "viper",
+      "hits": 6,
+      "tick": 1800,
+      "launches": 1,
+      "check": {
+       "tick": 1800,
+       "hash": "5717b830"
+      },
+      "autopilot": true,
+      "seedFixed": true,
+      "hash": "5717b830",
+      "over": false,
+      "mode": "minimal"
+     },
+     {
+      "cfg": "off",
+      "seed": 777,
+      "ship": "viper",
+      "hits": 6,
+      "tick": 1800,
+      "launches": 1,
+      "check": {
+       "tick": 1800,
+       "hash": "5717b830"
+      },
+      "autopilot": true,
+      "seedFixed": true,
+      "hash": "5717b830",
+      "over": false,
+      "mode": "off"
+     },
+     {
+      "cfg": "legacy",
+      "seed": 777,
+      "ship": "viper",
+      "hits": 6,
+      "tick": 1800,
+      "launches": 1,
+      "check": {
+       "tick": 1800,
+       "hash": "5717b830"
+      },
+      "autopilot": true,
+      "seedFixed": true,
+      "hash": "5717b830",
+      "over": false,
+      "mode": "legacy"
+     }
+    ],
+    "live": {
+     "seed": 777,
+     "ship": "viper",
+     "hits": 6,
+     "tick": 1826,
+     "launches": 1,
+     "check": {
+      "tick": 1800,
+      "hash": "5717b830"
+     },
+     "autopilot": true,
+     "seedFixed": true
+    },
+    "probe": {
+     "res": "REC 30/60 s \u00b7 off"
+    }
+   },
+   "paintCost": [
+    {
+     "mode": "on",
+     "none": {
+      "hits": 1,
+      "rasterMs": 457.3,
+      "paintMs": 109,
+      "forced": 0,
+      "glowPaints": 0,
+      "vigPaints": 0
+     },
+     "new": {
+      "hits": 0,
+      "rasterMs": 487,
+      "paintMs": 99.1,
+      "forced": 0,
+      "glowPaints": 0,
+      "vigPaints": 0
+     },
+     "old": {
+      "hits": 1,
+      "rasterMs": 3126.2,
+      "paintMs": 138.2,
+      "forced": 0,
+      "glowPaints": 0,
+      "vigPaints": 393
+     },
+     "newCost": 29.7,
+     "oldCost": 2668.9
+    },
+    {
+     "mode": "off",
+     "none": {
+      "hits": 1,
+      "rasterMs": 474.4,
+      "paintMs": 110.4,
+      "forced": 0,
+      "glowPaints": 0,
+      "vigPaints": 0
+     },
+     "new": {
+      "hits": 0,
+      "rasterMs": 482.3,
+      "paintMs": 109.6,
+      "forced": 0,
+      "glowPaints": 0,
+      "vigPaints": 0
+     },
+     "old": {
+      "hits": 1,
+      "rasterMs": 2942.3,
+      "paintMs": 135.1,
+      "forced": 0,
+      "glowPaints": 0,
+      "vigPaints": 402
+     },
+     "newCost": 7.9,
+     "oldCost": 2467.9
+    },
+    {
+     "mode": "legacy",
+     "none": {
+      "hits": 1,
+      "rasterMs": 499.1,
+      "paintMs": 105.9,
+      "forced": 0,
+      "glowPaints": 0,
+      "vigPaints": 0
+     },
+     "new": {
+      "hits": 0,
+      "rasterMs": 485.6,
+      "paintMs": 107.6,
+      "forced": 0,
+      "glowPaints": 0,
+      "vigPaints": 0
+     },
+     "old": {
+      "hits": 1,
+      "rasterMs": 3826.2,
+      "paintMs": 141.9,
+      "forced": 0,
+      "glowPaints": 0,
+      "vigPaints": 380
+     },
+     "newCost": -13.5,
+     "oldCost": 3327.1
+    }
+   ]
+  }
+ }
+}

@@ -23,17 +23,24 @@ let floorSince = 0, lowPower = false, lampSig = '';
 const state = { mode: null, ship: null, info: null };
 
 function override() {
-  const u = params.get('cockpit');
+  const u = params.get('cockpit') === 'on' ? 'auto' : params.get('cockpit');
   return ['full', 'minimal', 'helmet', 'auto'].includes(u) ? u : (settings.cockpitDetail || 'auto');
 }
-// ?cockpit=off (URL only, for on-device A/B timing): the Phase 2.2b SVG canopy and DOM dashboard, no 3D pass.
-const OFF = params.get('cockpit') === 'off';
+// Comparison modes (URL only, for on-device A/B timing; the default experience is unchanged):
+//   ?cockpit=on      the approved 3D cockpit (same as no parameter, or auto)
+//   ?cockpit=off     no cockpit at all: no 3D pass and no canopy; same vignette and DOM instruments as on
+//   ?cockpit=legacy  the Phase 2.2b 2D SVG canopy, kept for reference; no 3D pass
+const BARE = params.get('cockpit') === 'off', LEGACY = params.get('cockpit') === 'legacy', OFF = BARE || LEGACY;
 
 /** Create the cockpit scene (once). `layoutChanged(mode)` is told whenever the layout mode changes. */
 export function mountCockpit3d(layoutChanged) {
   if (scene) return;
   onLayout = layoutChanged || null;
-  if (OFF) { state.mode = 'off'; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(); light = new THREE.DirectionalLight(); return; }
+  if (OFF) {
+    state.mode = LEGACY ? 'legacy' : 'off'; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(); light = new THREE.DirectionalLight();
+    if (BARE && onLayout) onLayout('off'); // hides the SVG canopy (cockpit.js setInstrumentMode); legacy keeps it
+    return;
+  }
   scene = new THREE.Scene();
   cam = new THREE.PerspectiveCamera(70, 1, .01, 10);
   light = new THREE.DirectionalLight(0xffe2c0, .85);
@@ -138,7 +145,7 @@ export const cockpitQA = {
   info: () => ({ ...state.info, ship: state.ship, override: override(), lowPower }),
   stats: () => (displays ? { ...displays.stats, pages: displays.slots.map(s => s.kind) } : null),
   calls: () => (shell ? shell.group.children.filter(o => o.isMesh).length : 0),
-  off: () => OFF,
+  off: () => OFF, legacy: () => LEGACY,
   displays: () => (shell ? shell.displays.map(d => ({ page: d.page, x: d.x, y: d.y, w: d.w, h: d.h })) : []),
   coverage,
   /** What a ship's three pages show, and whether that covers every required value. */

@@ -27,11 +27,32 @@ import { clearEvents } from '../sim/sortie/events.js';
 import { buildSortieEnvironment } from './environment.js';
 import { capture, render, renderIdle, clearSortiePresentation, setEventHandler, sortieViewStats } from './present.js';
 import { cockpitFov } from '../render/sortieCamera.js';
-import { mountCockpit, showPanel, clearMarks, hudState, setAmmoPips, setInstrumentMode } from './cockpit.js';
+import { mountCockpit, showPanel, clearMarks, hudState, setAmmoPips, setInstrumentMode, hitFlash } from './cockpit.js';
 import { mountCockpit3d, renderCockpit3d, compileCockpit3d, cockpitQA } from './cockpit3d/index.js';
 
 const params = new URLSearchParams(location.search);
 let sel = 0, phase = 'brief', debriefT = 0, lastSeed = 0;
+
+// Reproducible runs (Phase 2.3b performance correction). ?seed=N fixes the mission seed for every launch,
+// FLY AGAIN included. With ?perf=1&autopilot=1 the ship is flown by a fixed script of inputs computed from
+// the simulation tick (human flight input is ignored), so two runs with the same seed and ship fly exactly
+// the same mission at any frame rate, whatever the cockpit mode: the device A/B compares like with like.
+// Both are URL-only test aids; without them nothing changes.
+const URL_SEED = /^\d{1,10}$/.test(params.get('seed') || '') ? Number(params.get('seed')) >>> 0 : null;
+const PERF = params.get('perf') === '1', AUTOPILOT = PERF && params.get('autopilot') === '1';
+const CHECK_TICK = 1800; // the probe records the state hash here (30 s into a mission) to prove identical runs
+const perf = { hits: 0, launches: 0, check: null };
+function autopilotInput(t) {
+  return { mx: Math.sin(t / 95) * .85, my: Math.sin(t / 233) * .5, sx: 0, sy: 0, fire: t % 50 < 34, taps: 0,
+    spc: t > 0 && t % 600 === 0 ? 1 : 0, sec: t % 240 === 120 ? 1 : 0, dx: 0, dy: 0 };
+}
+const perfInfo = () => ({ seed: lastSeed, ship: SHIPS[sel] ? SHIPS[sel].id : sel, hits: perf.hits, tick: G.tick, launches: perf.launches,
+  check: perf.check, autopilot: AUTOPILOT, seedFixed: URL_SEED !== null });
+function perfStep(inp) {
+  const r = sortieStep(AUTOPILOT ? autopilotInput(G.tick) : inp);
+  if (G.tick === CHECK_TICK && !perf.check) perf.check = { tick: G.tick, hash: stateHash(snapshot(), ['runId']) };
+  return r;
+}
 
 /** The Classic page URL (this page without the Sortie parameter). */
 export function classicUrl() {
@@ -85,11 +106,12 @@ function debriefHtml() {
 }
 
 /** Start (or restart) a Sortie. */
-export function launch(seed = randomSeed(), ship = sel) {
+export function launch(seed = URL_SEED !== null ? URL_SEED : randomSeed(), ship = sel) {
   if (!getAudioContext()) initAudio();
   sel = SHIPS[ship] ? ship : sel; lastSeed = seed >>> 0;
   clearSortiePresentation(); clearParticles(); clearEvents(); clearMarks();
   startSortie(lastSeed, sel);
+  perf.launches++; perf.check = null;
   setAmmoPips(G.maxAmmo);
   $('pause-panel').classList.add('off'); $('guide-ov').classList.add('off');
   document.body.classList.add('in-game');
@@ -118,6 +140,7 @@ export function restoreSortie(snap) {
 }
 
 function onSimEvent(ev) {
+  if (ev.type === 'damage') perf.hits++;
   if (ev.type === 'destroyed') {
     phase = 'lost'; debriefT = performance.now() + 1400;
     document.body.classList.remove('in-game');
@@ -144,7 +167,7 @@ function idleLoop() {
   else if (phase === 'lost') {
     updateParticles(1 / 60); renderIdle();
     if (performance.now() >= debriefT) { phase = 'debrief'; showPanel('debrief', debriefHtml()); wire(); fireWas = true; }
-  } else if (phase === 'debrief' && press) launch();
+  } else if (phase === 'debrief' && (press || (AUTOPILOT && performance.now() > debriefT + 1500))) launch();
   else if (phase === 'brief') renderIdle();
   else if (phase === 'fly' && !isLive()) renderIdle(); // paused, or the frame the ship was lost (drains the events)
   // The 3D cockpit pass, every frame, after the world: this callback runs after the render loop's
@@ -180,11 +203,11 @@ export function bootSortie() {
   buildSortieEnvironment();
   mountCockpit();
   mountCockpit3d(setInstrumentMode);
-  modeHooks.step = sortieStep; modeHooks.capture = capture; modeHooks.render = render;
+  modeHooks.step = PERF ? perfStep : sortieStep; modeHooks.capture = capture; modeHooks.render = render;
   setEventHandler(onSimEvent);
 
   // A parked Sortie behind the briefing: the cockpit view of an empty arena (not running).
-  startSortie(+(params.get('seed') ?? 0) || randomSeed(), sel);
+  startSortie(URL_SEED !== null ? URL_SEED : randomSeed(), sel);
   G.running = false; clearEvents();
   setAmmoPips(G.maxAmmo);
   G.camera.fov = cockpitFov(innerWidth / innerHeight); G.camera.updateProjectionMatrix();
@@ -200,9 +223,9 @@ export function bootSortie() {
       launch, restore: restoreSortie, rules: RULES, classicUrl,
       state: () => G.sortie, phase: () => phase, hud: () => ({ ...hudState }), views: sortieViewStats,
       hash: () => stateHash(snapshot(), ['runId']), hold: on => { loopControl.hold = !!on; },
-      pause: pauseGame, resume: resumeGame, seed: () => lastSeed, cockpit: cockpitQA,
+      pause: pauseGame, resume: resumeGame, seed: () => lastSeed, cockpit: cockpitQA, hitFlash, perf: perfInfo,
     };
   }
   // Phase 2.3b: on-device frame timing (?perf=1), loaded only when asked for.
-  if (params.get('perf') === '1') import('./perfProbe.js').then(m => m.startPerfProbe(cockpitQA, () => phase === 'fly' && isLive()));
+  if (PERF) import('./perfProbe.js').then(m => m.startPerfProbe(cockpitQA, () => phase === 'fly' && isLive(), perfInfo));
 }

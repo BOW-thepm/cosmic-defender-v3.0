@@ -10,10 +10,11 @@ body.sortie #pause-panel [data-action="showGuide"] { display: none; }
 .sx-edge { fill: none; stroke: color-mix(in srgb, var(--accent) 45%, #2a3542); stroke-width: 1.5; opacity: .8; }
 .sx-sym { position: absolute; inset: 0; width: 100%; height: 100%; }
 .sx-vig { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 55%, rgba(3, 7, 15, .55) 100%); }
-.sx-vig.hit { animation: sxHit .6s ease-out; }
-@keyframes sxHit { 0% { box-shadow: inset 0 0 120px rgba(90, 200, 255, .45); } 100% { box-shadow: inset 0 0 0 rgba(90, 200, 255, 0); } }
-.sx-vig.hit.hull { animation-name: sxHull; }
-@keyframes sxHull { 0% { box-shadow: inset 0 0 160px rgba(255, 70, 60, .6); } 100% { box-shadow: inset 0 0 0 rgba(255, 70, 60, 0); } }
+/* Hit flash (Phase 2.3b correction): the glow at full strength, drawn once on its own compositor layer;
+   cockpit.js hitFlash() fades its opacity 1 → 0 over 0.6 s (ease-out). Same colours and size as before. */
+.sx-glow { position: absolute; inset: 0; opacity: 0; will-change: opacity; pointer-events: none; }
+.sx-glow.sh { box-shadow: inset 0 0 120px rgba(90, 200, 255, .45); }
+.sx-glow.hull { box-shadow: inset 0 0 160px rgba(255, 70, 60, .6); }
 
 /* Top strip, inside the canopy bow */
 .sx-top { position: absolute; left: calc(var(--sl, 0px) + 12px); right: calc(var(--sr, 0px) + 12px); top: calc(var(--st, 0px) + 6px); display: flex; align-items: flex-start; gap: 1rem; }
@@ -108,7 +109,8 @@ body.touch-ui .sx-combo { top: auto; bottom: calc(var(--sbm, 0px) + 1rem); }
   .sx-banner { top: 20%; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sx-vig.hit, .sx-ammo.reload i { animation: none; }
+  .sx-ammo.reload i { animation: none; }
+  .sx-glow { display: none; }
 }
 
 /* Phase 2.3b: the 3D cockpit (src/sortie/cockpit3d) replaces the SVG canopy; in the full layout its

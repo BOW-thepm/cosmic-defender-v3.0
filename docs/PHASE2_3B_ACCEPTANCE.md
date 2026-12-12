@@ -70,6 +70,8 @@ Before you start:
 - Brightness about the same each time, other apps closed.
 - Let the phone cool for a minute between runs.
 
+> **Superseded (performance correction):** `cockpit=off` now means no cockpit at all; the 2D canopy these runs used is `cockpit=legacy`. Use the seeded, alternating procedure in [PHASE2_3B_PERF_CORRECTION.md](PHASE2_3B_PERF_CORRECTION.md) §5.
+
 | Run | Hold the phone | Address |
 |---|---|---|
 | 1 | Landscape | `…/?sortie=1&perf=1` (3D cockpit on) |

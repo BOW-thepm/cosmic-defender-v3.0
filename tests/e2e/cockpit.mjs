@@ -1,7 +1,10 @@
-// Phase 2.3b: 3D cockpit tests (C1–C10), on a preview-style build (VITE_SORTIE=1) in Chromium.
+// Phase 2.3b: 3D cockpit tests (C1–C15), on a preview-style build (VITE_SORTIE=1) in Chromium.
 //   node tests/e2e/cockpit.mjs            (env COCKPIT_ONLY=C1,C5 to run some groups)
 // C1 keep-out  C2 occlusion  C3 budgets  C4 lighting  C5 values, mirror and contrast  C6 repaint rate
 // C7 seven identities  C8 wave banner  C9 presentation only  C10 fixed to the eye (motion, reduced motion)
+// Performance correction: C11 hit flash (look, timing, no forced layout)  C12 hit flash with reduced motion
+// C13 cockpit modes on / off / legacy  C14 same seed and inputs, same mission (perf autopilot)
+// C15 paint and raster cost during scripted combat
 import { createRequire } from 'node:module';
 import { execSync, spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -303,9 +306,10 @@ async function C9C10() {
     });
     await ctx.close(); return r;
   };
-  const a = await run(''), b = await run('&cockpit=helmet'), c = await run('&cockpit=minimal'), d = await run('&cockpit=off');
-  record('C9a', 'Presentation only: the same inputs give the same Sortie state whatever the cockpit layout, and with the 3D cockpit off', a.hash === b.hash && b.hash === c.hash && c.hash === d.hash && a.mode === 'full' && b.mode === 'helmet' && c.mode === 'minimal' && d.mode === 'off',
-    `${a.mode} ${a.hash} · ${b.mode} ${b.hash} · ${c.mode} ${c.hash} · ${d.mode} ${d.hash} (tick ${a.tick})`);
+  const a = await run(''), b = await run('&cockpit=helmet'), c = await run('&cockpit=minimal'), d = await run('&cockpit=off'), e = await run('&cockpit=on'), f = await run('&cockpit=legacy');
+  const all9 = [a, b, c, d, e, f];
+  record('C9a', 'Presentation only: the same inputs give the same Sortie state whatever the cockpit layout or mode (on / off / legacy)', all9.every(r => r.hash === a.hash) && a.mode === 'full' && b.mode === 'helmet' && c.mode === 'minimal' && d.mode === 'off' && e.mode === 'full' && f.mode === 'legacy',
+    `${all9.map(r => `${r.mode} ${r.hash}`).join(' · ')} (tick ${a.tick})`);
   // Setting override (cd_v3.settings.cockpitDetail) and the touch rule.
   const { ctx: c1, page: p1 } = await open('desktop-1280x720', '', { storage: { settings: { touchUI: 'auto', controls: 'stick', sens: 1, cockpitDetail: 'helmet' } } });
   const m1 = await p1.evaluate(() => window.__CD__.sortie.cockpit.mode()); await c1.close();
@@ -333,10 +337,256 @@ async function C9C10() {
   }
 }
 
+// ── Performance correction: C11–C15 ──
+const MODES = { on: '&cockpit=on', off: '&cockpit=off', legacy: '&cockpit=legacy' };
+// The original flash (CSS box-shadow keyframes, 0.6 s ease-out): strength (1 - ease(t))², sampled.
+const FADE = [[0, 1], [150, .387], [300, .099], [450, .009]];
+// Mean colour of the outer 48 px band of a screenshot (decoded in the page).
+const edgeMean = (page, png) => page.evaluate(async b64 => {
+  const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+  const x = c.getContext('2d'); x.drawImage(img, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data, B = 48;
+  const m = [0, 0, 0]; let n = 0;
+  for (let y = 0; y < c.height; y += 2) for (let X = 0; X < c.width; X += 2) {
+    if (X >= B && X < c.width - B && y >= B && y < c.height - B) continue;
+    const i = (y * c.width + X) * 4; m[0] += d[i]; m[1] += d[i + 1]; m[2] += d[i + 2]; n++;
+  }
+  return m.map(v => v / n);
+}, png.toString('base64'));
+const glowAnims = page => page.evaluate(() => document.getAnimations().filter(a => a.effect && a.effect.target && a.effect.target.classList && a.effect.target.classList.contains('sx-glow'))
+  .map(a => ({ id: a.effect.target.id, state: a.playState, t: a.currentTime })));
+// Fly with no input until the ship takes a real hit; return the glow animations seen right after it.
+const untilHit = page => page.evaluate(async () => {
+  const C = window.__CD__, raf = () => new Promise(r => requestAnimationFrame(r));
+  const idle = { mx: 0, my: 0, sx: 0, sy: 0, fire: false, taps: 0, spc: 0, sec: 0, dx: 0, dy: 0 };
+  const seen = () => document.getAnimations().filter(a => a.effect && a.effect.target && a.effect.target.classList && a.effect.target.classList.contains('sx-glow')).map(a => a.effect.target.id);
+  for (let k = 0; k < 400; k++) {
+    for (let t = 0; t < 15; t++) C.step(idle);
+    await raf();
+    const s = seen(); if (s.length) return { tick: C.G.tick, anims: s };
+  }
+  return { tick: C.G.tick, anims: [] };
+});
+
+async function C11C12() {
+  const rows = [], reducedRows = [];
+  for (const [mode, q] of Object.entries(MODES)) {
+    const { ctx, page } = await open('desktop-1280x720', q);
+    await page.evaluate(() => { const C = window.__CD__; C.sortie.launch(31, 0); C.sortie.hold(true); });
+    await frames(page, 3);
+    // Appearance: the two layers carry the original first-keyframe shadows and rest invisible.
+    const look = await page.evaluate(() => {
+      const g = id => { const e = document.getElementById(id), c = getComputedStyle(e); return { shadow: c.boxShadow, opacity: c.opacity, willChange: c.willChange, display: c.display, pe: c.pointerEvents }; };
+      return { sh: g('sx-glow-sh'), hull: g('sx-glow-hull'), vigAnims: document.getAnimations().filter(a => a.effect && a.effect.target && a.effect.target.id === 'sx-vig').length };
+    });
+    const lookOk = /rgba\(90, 200, 255, 0\.45\) 0px 0px 120px 0px inset/.test(look.sh.shadow) && /rgba\(255, 70, 60, 0\.6\) 0px 0px 160px 0px inset/.test(look.hull.shadow)
+      && look.sh.opacity === '0' && look.hull.opacity === '0' && look.sh.willChange === 'opacity' && look.sh.pe === 'none' && look.vigAnims === 0;
+    // Timing: 0.6 s, opacity only, following the original fade; a new hit restarts it in its own colour.
+    const timing = await page.evaluate(FADE => {
+      const C = window.__CD__, out = [];
+      C.sortie.hitFlash(true);
+      const a = document.getElementById('sx-glow-sh').getAnimations()[0];
+      const props = a.effect.getKeyframes().flatMap(k => Object.keys(k).filter(p => !['offset', 'easing', 'composite', 'computedOffset'].includes(p)));
+      const dur = a.effect.getTiming().duration;
+      a.pause();
+      for (const [ms] of FADE) { a.currentTime = ms; out.push(+getComputedStyle(a.effect.target).opacity); }
+      a.currentTime = 599; const end = +getComputedStyle(a.effect.target).opacity;
+      a.play(); C.sortie.hitFlash(false);
+      const list = document.getAnimations().filter(x => x.effect && x.effect.target && x.effect.target.classList.contains('sx-glow'));
+      const restart = { count: list.length, id: list[0] && list[0].effect.target.id, t: list[0] && list[0].currentTime, shState: a.playState };
+      list.forEach(x => x.finish());
+      return { props: [...new Set(props)], dur, out, end, restart, after: +getComputedStyle(document.getElementById('sx-glow-hull')).opacity };
+    }, FADE);
+    const timingOk = timing.dur === 600 && timing.props.join() === 'opacity' && timing.out.every((v, i) => Math.abs(v - FADE[i][1]) < .03) && timing.end < .01
+      && timing.restart.count === 1 && timing.restart.id === 'sx-glow-hull' && timing.restart.t < 50 && timing.restart.shState === 'idle' && timing.after === 0;
+    // No forced layout: starting a flash never makes the browser lay the page out.
+    const cdp = await ctx.newCDPSession(page); await cdp.send('Performance.enable');
+    const metric = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(m => [m.name, m.value]));
+    const forced = await page.evaluate(() => { const C = window.__CD__; document.body.offsetWidth; const t0 = performance.now(); for (let i = 0; i < 40; i++) C.sortie.hitFlash(i % 2 === 0); return performance.now() - t0; });
+    const m0 = await metric();
+    await page.evaluate(() => { const C = window.__CD__; for (let i = 0; i < 40; i++) C.sortie.hitFlash(i % 2 === 0); });
+    const m1 = await metric();
+    const layouts = m1.LayoutCount - m0.LayoutCount;
+    await page.evaluate(() => document.getAnimations().filter(a => a.effect && a.effect.target && a.effect.target.classList && a.effect.target.classList.contains('sx-glow')).forEach(a => a.finish()));
+    // On screen, frozen at fixed times: the edge band is tinted blue (shield) or red (hull), in every mode.
+    const shot = async (kind, ms) => {
+      if (kind) await page.evaluate(({ kind, ms }) => { window.__CD__.sortie.hitFlash(kind === 'shield'); document.getAnimations().filter(a => a.effect.target.classList && a.effect.target.classList.contains('sx-glow')).forEach(a => { a.pause(); a.currentTime = ms; }); }, { kind, ms });
+      await frames(page, 2);
+      const png = await page.screenshot(); if (kind && ms === 0) await page.screenshot({ path: path.join(OUT, `flash-${mode}-${kind}.png`) });
+      return edgeMean(page, png);
+    };
+    const base = await shot(null), sh0 = await shot('shield', 0), sh300 = await shot('shield', 300), hu0 = await shot('hull', 0);
+    await page.evaluate(() => document.getAnimations().filter(a => a.effect && a.effect.target && a.effect.target.classList && a.effect.target.classList.contains('sx-glow')).forEach(a => a.finish()));
+    const tint = { shieldB: +(sh0[2] - base[2]).toFixed(1), shieldR: +(sh0[0] - base[0]).toFixed(1), shield300B: +(sh300[2] - base[2]).toFixed(1), hullR: +(hu0[0] - base[0]).toFixed(1), hullB: +(hu0[2] - base[2]).toFixed(1) };
+    // A real hit from the simulation starts the flash.
+    const hit = await untilHit(page);
+    rows.push({ mode, lookOk, look, timingOk, timing, layouts, forcedMs: +forced.toFixed(2), tint, hit });
+    await ctx.close();
+
+    // C12: reduced motion: no flash at all (the layers are not even drawn), whatever the mode.
+    const r = await open('desktop-1280x720', q, { reduced: true });
+    await r.page.evaluate(() => { const C = window.__CD__; C.sortie.launch(31, 0); C.sortie.hold(true); C.sortie.hitFlash(true); C.sortie.hitFlash(false); });
+    const direct = await glowAnims(r.page);
+    const disp = await r.page.evaluate(() => [...document.querySelectorAll('.sx-glow')].map(e => getComputedStyle(e).display));
+    const rHit = await untilHit(r.page);
+    reducedRows.push({ mode, direct: direct.length, disp, hitTick: rHit.tick, hitAnims: rHit.anims.length, pastHit: rHit.tick > hit.tick });
+    await r.ctx.close();
+  }
+  metrics.hitFlash = rows; metrics.hitFlashReduced = reducedRows;
+  record('C11a', 'Hit flash look: shield and hull layers carry the original inset glows (120 px blue .45, 160 px red .6), rest invisible, opacity-only layers',
+    rows.every(r => r.lookOk), rows.map(r => `${r.mode} ${r.lookOk ? 'ok' : JSON.stringify(r.look)}`).join(' · '));
+  record('C11b', 'Hit flash timing: 0.6 s, opacity only, follows the original fade (1 · .39 · .10 · .01 at 0/150/300/450 ms); a new hit restarts it in its own colour',
+    rows.every(r => r.timingOk), rows.map(r => `${r.mode} ${r.timing.out.map(v => v.toFixed(3)).join('/')} end ${r.timing.end}${r.timingOk ? '' : ' ✗ ' + JSON.stringify(r.timing)}`).join(' · '));
+  record('C11c', 'Hit flash forces no layout (40 flashes in a row: 0 layouts)', rows.every(r => r.layouts === 0), rows.map(r => `${r.mode} ${r.layouts} layouts`).join(' · '));
+  record('C11d', 'Hit flash on screen in every mode: blue edge for shield hits, red for hull hits, fading by 300 ms',
+    rows.every(r => r.tint.shieldB > 6 && r.tint.shieldB > r.tint.shieldR && r.tint.hullR > 12 && r.tint.hullR > r.tint.hullB && r.tint.shield300B < r.tint.shieldB / 3),
+    rows.map(r => `${r.mode} ${JSON.stringify(r.tint)}`).join(' · '));
+  const tR = rows.map(r => r.tint.hullR), tB = rows.map(r => r.tint.shieldB);
+  record('C11e', 'Hit flash the same strength in every cockpit mode (within 25%)', Math.min(...tR) / Math.max(...tR) > .75 && Math.min(...tB) / Math.max(...tB) > .75, `hull red ${tR.join('/')} · shield blue ${tB.join('/')}`);
+  record('C11f', 'A real hit from the simulation starts the flash', rows.every(r => r.hit.anims.length === 1), rows.map(r => `${r.mode} tick ${r.hit.tick} ${r.hit.anims.join()}`).join(' · '));
+  record('C12', 'Reduced motion: no hit flash in any mode (layers not drawn, no animation, also on real hits)',
+    reducedRows.every(r => r.direct === 0 && r.disp.every(d => d === 'none') && r.hitAnims === 0 && r.pastHit), reducedRows.map(r => `${r.mode} ${JSON.stringify(r)}`).join(' · '));
+}
+
+async function C13() {
+  const rows = [];
+  for (const view of ['desktop-1280x720', 'phone-landscape-844x390', 'phone-portrait-390x844']) {
+    for (const [mode, q] of [['default', ''], ...Object.entries(MODES)]) {
+      const { ctx, page } = await open(view, q);
+      await fight(page); await frames(page, 4);
+      const r = await page.evaluate(() => {
+        const C = window.__CD__, q = C.sortie.cockpit, root = document.querySelector('.sx'), canopy = document.querySelector('.sx-canopy'), dash = document.querySelector('.sx-dash');
+        const shown = e => !!e && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden' && e.getBoundingClientRect().width > 4;
+        let cov = 0; try { cov = q.coverage(4).rows.join('').split('#').length - 1; } catch { cov = -1; }
+        const ren = C.renderer(); ren.info.autoReset = false; ren.info.reset();
+        return new Promise(res => requestAnimationFrame(() => requestAnimationFrame(() => { const calls = ren.info.render.calls; ren.info.autoReset = true;
+          res({ mode: q.mode(), off: q.off(), legacy: q.legacy(), shell: root.classList.contains('sx-shell'), canopy: shown(canopy), dash: shown(dash), cov, calls }); })));
+      });
+      await page.screenshot({ path: path.join(OUT, `mode-${mode}-${view}.png`) });
+      rows.push({ view, cfg: mode, ...r });
+      await ctx.close();
+    }
+  }
+  metrics.modes = rows;
+  const by = m => rows.filter(r => r.cfg === m);
+  record('C13a', 'cockpit=on is the approved 3D cockpit: same layout as the default on every screen, 3D pass drawn, 2D canopy hidden',
+    by('on').every(r => { const d = rows.find(x => x.view === r.view && x.cfg === 'default'); return r.mode === d.mode && r.mode === EXPECT[r.view] && r.off === false && r.shell && !r.canopy && r.cov > 0 && d.cov === r.cov; }) && by('default').every(r => r.cov > 0 && !r.canopy),
+    rows.filter(r => r.cfg === 'on' || r.cfg === 'default').map(r => `${r.view} ${r.cfg} ${r.mode}: ${r.cov} cells, canopy ${r.canopy}`).join(' · '));
+  record('C13b', 'cockpit=off: no 3D cockpit frame and no legacy canopy; instruments still shown',
+    by('off').every(r => r.off && !r.legacy && r.shell && !r.canopy && r.dash && r.cov <= 0), by('off').map(r => `${r.view}: canopy ${r.canopy}, dash ${r.dash}, cockpit cells ${r.cov}`).join(' · '));
+  record('C13c', 'cockpit=legacy: the original 2D canopy, no 3D cockpit frame',
+    by('legacy').every(r => r.off && r.legacy && r.canopy && r.dash && r.cov <= 0), by('legacy').map(r => `${r.view}: canopy ${r.canopy}, cockpit cells ${r.cov}`).join(' · '));
+  record('C13d', 'Draw calls per frame: the 3D cockpit adds its pass; off and legacy draw only the world',
+    rows.every(r => r.calls > 0) && by('on').every(r => r.calls > rows.find(x => x.view === r.view && x.cfg === 'off').calls), rows.map(r => `${r.view} ${r.cfg} ${r.calls}`).join(' · '));
+  // Keep-out and control clearances for cockpit=on (as C1 checks the default) on the phone screens.
+  const keep = [];
+  for (const view of ['phone-landscape-844x390', 'phone-portrait-390x844', 'desktop-1280x720']) {
+    const { ctx, page } = await open(view, '&cockpit=on'); await fight(page); await frames(page, 4);
+    keep.push({ view, ...(await keepOut(page)) }); await ctx.close();
+  }
+  record('C13e', 'cockpit=on keeps the C1 clearances: nothing in the combat area or at the reticle, nothing under the touch controls',
+    keep.every(k => k.combat === 0 && k.reticle === 0 && k.underControls === 0 && k.mode === EXPECT[k.view]), keep.map(k => `${k.view} ${k.mode} combat ${k.combat} controls ${k.underControls}`).join(' · '));
+}
+
+// The perf autopilot: same seed, same scripted inputs, so the same mission in every cockpit mode.
+async function C14() {
+  const SEED = 777, rows = [];
+  for (const [mode, q] of Object.entries(MODES)) {
+    const { ctx, page } = await open('phone-landscape-844x390', `${q}&perf=1&autopilot=1&seed=${SEED}&ship=viper`);
+    const r = await page.evaluate(async () => {
+      const C = window.__CD__, G = C.G; C.sortie.hold(true); C.sortie.launch();
+      // Human input must not matter: feed random inputs, the autopilot replaces them.
+      const noise = t => ({ mx: Math.sin(t * 7.3), my: Math.cos(t * 3.1), sx: 0, sy: 0, fire: (t * 13) % 7 < 3, taps: 0, spc: t % 97 === 0 ? 1 : 0, sec: t % 61 === 0 ? 1 : 0, dx: 0, dy: 0 });
+      const raf = () => new Promise(r => requestAnimationFrame(r));
+      while (G.tick < 1800 && !G.over) { for (let i = 0; i < 30; i++) C.step(noise(G.tick + Math.random() * 1000 | 0)); await raf(); }
+      await raf(); await raf();
+      return { ...C.sortie.perf(), hash: C.sortie.hash(), over: G.over, mode: C.sortie.cockpit.mode() };
+    });
+    rows.push({ cfg: mode, ...r }); await ctx.close();
+  }
+  // Real time (not stepped): the loop runs at whatever frame rate this machine gives; the check hash must agree.
+  const { ctx, page } = await open('phone-landscape-844x390', `&cockpit=off&perf=1&autopilot=1&seed=${SEED}&ship=viper`);
+  await page.evaluate(() => document.getElementById('sx-perf-run').click());
+  await page.evaluate(() => window.__CD__.sortie.launch());
+  const live = await until(() => page.evaluate(() => { const p = window.__CD__.sortie.perf(); return p.check ? p : null; }), 70000, 500);
+  const probe = await page.evaluate(() => ({ res: document.getElementById('sx-perf-res').textContent }));
+  await ctx.close();
+  metrics.sameWorkload = { rows, live, probe };
+  const h = rows.map(r => r.check && r.check.hash);
+  record('C14a', `Same seed + autopilot: identical mission in every cockpit mode (state hash at tick 1800, hits taken)`,
+    rows.every(r => r.check && r.check.tick === 1800 && r.check.hash === h[0] && r.hits === rows[0].hits && r.hash === rows[0].hash && r.seed === SEED && r.seedFixed && r.autopilot && r.ship === 'viper') && rows[0].hits > 0,
+    rows.map(r => `${r.cfg} seed ${r.seed} check ${r.check && r.check.hash} hits ${r.hits} end ${r.hash}`).join(' · '));
+  record('C14b', 'Real-time autopilot run (variable frame rate, probe armed) reaches the same state at tick 1800', !!live && live.check.hash === h[0] && live.seed === SEED,
+    live ? `live check ${live.check.hash} hits ${live.hits} · probe "${probe.res}"` : 'no check within 70 s');
+}
+
+// C15: paint and raster cost of the hit flash while fighting with the autopilot, in an iPhone-like page
+// (896×414 at 2×, two cores: the low tier at 1.25 resolution, as on the iPhone XR). Each mode is traced three
+// times for 8 s on top of the same scripted combat: no flash (glow layers hidden), the new flash every 250 ms, and
+// the old flash (the replaced box-shadow keyframes, restarted with a forced layout) every 250 ms. The difference
+// from "no flash" is what each flash technique costs. Absolute raster depends on the machine; the comparison does not.
+const OLD_FLASH_CSS = `.sx-vig.hit { animation: sxHit .6s ease-out; }
+@keyframes sxHit { 0% { box-shadow: inset 0 0 120px rgba(90, 200, 255, .45); } 100% { box-shadow: inset 0 0 0 rgba(90, 200, 255, 0); } }
+.sx-vig.hit.hull { animation-name: sxHull; }
+@keyframes sxHull { 0% { box-shadow: inset 0 0 160px rgba(255, 70, 60, .6); } 100% { box-shadow: inset 0 0 0 rgba(255, 70, 60, 0); } }`;
+async function C15() {
+  const rows = [];
+  for (const [mode, q] of Object.entries(MODES)) {
+    const ctx = await browser.newContext({ viewport: { width: 896, height: 414 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1' });
+    await ctx.addInitScript(() => { Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 2 }); });
+    await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ body: '', contentType: 'text/css' }));
+    const page = await ctx.newPage(); page.on('pageerror', e => errors.push(`C15 ${mode}: ${e.message}`));
+    await page.goto(`${BASE}/?sortie=1${q}&perf=1&autopilot=1&seed=4242&ship=viper`);
+    await page.waitForFunction(() => window.__CD__ && window.__CD__.sortie && window.__CD__.sortie.cockpit, null, { timeout: 20000 });
+    await page.evaluate(css => { const s = document.createElement('style'); s.id = 'c15-old'; s.textContent = css; document.head.appendChild(s);
+      const h = document.createElement('style'); h.id = 'c15-hide'; h.textContent = '.sx-glow { display: none !important; }'; document.head.appendChild(h);
+      window.__CD__.sortie.launch(); }, OLD_FLASH_CSS);
+    await sleep(3000);
+    const cdp = await ctx.newCDPSession(page); await cdp.send('DOM.enable');
+    const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
+    const backend = async sel => { const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: sel }); return (await cdp.send('DOM.describeNode', { nodeId })).node.backendNodeId; };
+    const glowIds = [await backend('#sx-glow-sh'), await backend('#sx-glow-hull')], vigId = await backend('#sx-vig');
+    const trace = async kind => {
+      await page.evaluate(kind => {
+        clearInterval(window.__flashes); document.getElementById('c15-hide').disabled = kind !== 'none' && kind !== 'old';
+        const vig = document.getElementById('sx-vig'); let k = 0;
+        if (kind === 'new') window.__flashes = setInterval(() => window.__CD__.sortie.hitFlash(k++ % 3 !== 0), 250);
+        if (kind === 'old') window.__flashes = setInterval(() => { const hull = k++ % 3 === 0; vig.classList.toggle('hull', hull); vig.classList.remove('hit'); void vig.offsetWidth; vig.classList.add('hit'); }, 250);
+      }, kind);
+      await sleep(400);
+      const events = [], on = d => events.push(...d.value); cdp.on('Tracing.dataCollected', on);
+      const h0 = await page.evaluate(() => window.__CD__.sortie.perf().hits);
+      await cdp.send('Tracing.start', { categories: 'devtools.timeline,disabled-by-default-devtools.timeline', transferMode: 'ReportEvents' });
+      await sleep(8000);
+      const done = new Promise(res => cdp.once('Tracing.tracingComplete', res)); await cdp.send('Tracing.end'); await done; cdp.off('Tracing.dataCollected', on);
+      const h1 = await page.evaluate(() => window.__CD__.sortie.perf().hits);
+      let raster = 0, paint = 0, forced = 0, glowPaints = 0, vigPaints = 0;
+      for (const e of events) {
+        if (e.name === 'RasterTask' && e.dur) raster += e.dur / 1000;
+        if (e.name === 'Paint' && e.dur) paint += e.dur / 1000;
+        if (e.name === 'Paint' && e.args && e.args.data) { if (glowIds.includes(e.args.data.nodeId)) glowPaints++; if (e.args.data.nodeId === vigId) vigPaints++; }
+        if (e.name === 'Layout' && e.args && e.args.beginData && e.args.beginData.stackTrace) forced++;
+      }
+      return { hits: h1 - h0, rasterMs: +raster.toFixed(1), paintMs: +paint.toFixed(1), forced, glowPaints, vigPaints };
+    };
+    const none = await trace('none'), neu = await trace('new'), old = await trace('old');
+    await page.evaluate(() => clearInterval(window.__flashes));
+    rows.push({ mode, none, new: neu, old, newCost: +(neu.rasterMs - none.rasterMs).toFixed(1), oldCost: +(old.rasterMs - none.rasterMs).toFixed(1) });
+    await ctx.close();
+  }
+  metrics.paintCost = rows;
+  record('C15a', 'Scripted combat (real hits) plus a flash every 250 ms: the new flash never repaints (0 paints of the glow layers); the old one repainted the full-screen vignette every frame',
+    rows.every(r => r.new.glowPaints === 0 && r.old.vigPaints > 20 && r.none.hits + r.new.hits + r.old.hits > 0),
+    rows.map(r => `${r.mode}: new ${r.new.glowPaints} glow paints · old ${r.old.vigPaints} vignette paints · hits ${r.none.hits}+${r.new.hits}+${r.old.hits}`).join(' · '));
+  record('C15b', 'Raster added by the flash: new at most half of the old technique\'s, in every cockpit mode',
+    rows.every(r => r.newCost < r.oldCost / 2), rows.map(r => `${r.mode}: none ${r.none.rasterMs} ms · new +${r.newCost} · old +${r.oldCost} (per 8 s)`).join(' · '));
+}
+
 try {
   await buildAndServe();
   browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-precise-memory-info'] });
-  for (const [id, fn] of [['C1', C1], ['C2', C2], ['C3', C3C7], ['C4', C456], ['C9', C9C10]]) {
+  for (const [id, fn] of [['C1', C1], ['C2', C2], ['C3', C3C7], ['C4', C456], ['C9', C9C10], ['C11', C11C12], ['C13', C13], ['C14', C14], ['C15', C15]]) {
     if (!want(id)) continue;
     try { await fn(); } catch (e) { record(id, 'threw', false, e.stack.split('\n').slice(0, 3).join(' | ')); }
   }

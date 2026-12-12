@@ -13,7 +13,7 @@ import { SHIPS } from '../data/ships.js';
 import { ET } from '../data/enemies.js';
 import { BOLT, RETICLE_RANGE, ARENA, RULES, enemyRadius } from '../data/sortie.js';
 import { setText, setStyle, toggleClass, setVar, pct } from '../ui/dom.js';
-import { tone } from '../render/theme.js';
+import { tone, reducedMotion } from '../render/theme.js';
 import { forward, muzzles, wrapAngle } from '../sim/sortie/frame.js';
 import { segmentCircle } from '../sim/sortie/collide.js';
 import { intercept } from '../sim/sortie/intercept.js';
@@ -43,6 +43,8 @@ export function mountCockpit() {
   root.id = 'sx'; root.className = 'sx';
   root.innerHTML = `${CANOPY}
   <div class="sx-vig" id="sx-vig"></div>
+  <div class="sx-glow sh" id="sx-glow-sh" aria-hidden="true"></div>
+  <div class="sx-glow hull" id="sx-glow-hull" aria-hidden="true"></div>
   <canvas class="sx-sym" id="sx-sym"></canvas>
   <div class="sx-top">
     <button class="sx-pause" data-action="pauseGame" aria-label="Pause">II</button>
@@ -121,6 +123,26 @@ export function showPanel(which, html) {
   root.classList.toggle('sx-modal', !!which);
 }
 
+// ── Hit flash ──
+// Phase 2.3b correction: the blue (shield) and red (hull) glows are drawn once, each on its own compositor
+// layer (cockpit.css .sx-glow), and a hit only fades the layer's opacity from 1 to 0 over 0.6 s (ease-out).
+// Before, a full-screen box-shadow was animated, which repainted the whole screen on every frame of every
+// flash, and restarting it forced a synchronous layout. Off with reduced motion, as before.
+// The hit flash: two glow layers (shield blue, hull red) drawn once with the original inset shadows and
+// faded with opacity only, so the compositor fades a cached layer instead of repainting the screen each
+// frame. The old animation shrank the shadow's alpha and blur together (0.6 s, ease-out); its visible
+// strength fell as (1 - ease(t))^2, and these keyframes follow that curve so the flash looks the same.
+export const GLOW_FADE = [[0, 1], [.05, .842], [.1, .705], [.15, .584], [.2, .478], [.3, .308], [.4, .184], [.5, .099], [.6, .046], [.75, .009], [1, 0]]
+  .map(([offset, opacity]) => ({ offset, opacity }));
+let glowAnim = null;
+export function hitFlash(shielded) {
+  if (!root || reducedMotion()) return;
+  const g = document.getElementById(shielded ? 'sx-glow-sh' : 'sx-glow-hull');
+  if (!g || typeof g.animate !== 'function') return;
+  if (glowAnim) glowAnim.cancel(); // a new hit restarts the flash, in its own colour
+  glowAnim = g.animate(GLOW_FADE, { duration: 600, easing: 'linear' });
+}
+
 // ── Events from the simulation (cosmetic) ──
 
 export function cockpitEvent(ev, now) {
@@ -129,8 +151,7 @@ export function cockpitEvent(ev, now) {
     case 'kill': marks.push({ kind: 'kill', t0: now, life: 260 }, { kind: 'pts', t0: now, life: 900, x: ev.x, z: ev.z, pts: ev.pts, combo: ev.combo }); break;
     case 'damage': {
       marks.push({ kind: 'dmg', t0: now, life: 750, x: ev.x, z: ev.z, shielded: ev.shielded });
-      toggleClass(el.vig, 'hull', !ev.shielded); toggleClass(el.vig, 'hit', false);
-      void el.vig.offsetWidth; toggleClass(el.vig, 'hit', true);
+      hitFlash(ev.shielded);
       break;
     }
     case 'reload': flash('RELOADING'); break;

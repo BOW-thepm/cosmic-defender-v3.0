@@ -7,13 +7,17 @@
 // rate, and the draw calls and triangles of the last frame.
 // "Copy" puts the result on the clipboard as JSON. Pages served over plain http from another device
 // (the local-network test) have no clipboard, so the JSON is also shown in a box to long-press and copy.
+// Reproducible runs: ?seed=N fixes the mission seed and &autopilot=1 flies a scripted input pattern, so
+// two runs that differ only in &cockpit=on|off|legacy simulate exactly the same mission. The result
+// records the seed, the hits taken while recording and the state hash at a fixed tick ("check"): equal
+// hashes prove the two runs had the same workload.
 // Read only: it never touches the simulation, and nothing of it exists without ?perf=1.
 import { G } from '../core/state.js';
 import { quality } from '../render/quality.js';
 
 const TEST_MS = 60000;
 
-export function startPerfProbe(cockpitQA, flying = () => true) {
+export function startPerfProbe(cockpitQA, flying = () => true, info = () => ({})) {
   const box = document.createElement('div');
   box.id = 'sx-perf';
   box.setAttribute('role', 'status');
@@ -58,15 +62,17 @@ export function startPerfProbe(cockpitQA, flying = () => true) {
     last = now; wasFlying = fly;
   }
   function finish() {
-    const a = rec.slice().sort((x, y) => x - y), r = G.renderer.info.render, end = snap(), q = new URLSearchParams(location.search);
-    result = { frames: a.length, flightSec: +(recMs / 1000).toFixed(1),
+    const a = rec.slice().sort((x, y) => x - y), r = G.renderer.info.render, end = snap(), q = new URLSearchParams(location.search), inf = info();
+    result = { seed: inf.seed, seedStart: start.seed, seedFixed: !!inf.seedFixed, autopilot: !!inf.autopilot, ship: start.ship,
+      hits: (inf.hits || 0) - (start.hits || 0), missions: (inf.launches || 0) - (start.launches || 0) + 1, check: inf.check || null,
+      frames: a.length, flightSec: +(recMs / 1000).toFixed(1),
       p50: +pct(a, .5).toFixed(2), p95: +pct(a, .95).toFixed(2), p99: +pct(a, .99).toFixed(2),
       slowPct: +(a.filter(x => x > 25).length / a.length * 100).toFixed(2), avgFps: +(a.length / (recMs / 1000)).toFixed(1),
       cockpitParam: q.get('cockpit') || 'auto', orientation: innerWidth > innerHeight ? 'landscape' : 'portrait',
       mode: end.mode, tierStart: start.tier, tier: end.tier, dprStart: start.dpr, dpr: end.dpr, w: innerWidth, h: innerHeight,
       calls: r.calls, tris: r.triangles, secure: isSecureContext, ua: navigator.userAgent, cockpit: cockpitQA.info(), displays: cockpitQA.stats() };
     rec = null; run.disabled = false; copy.disabled = false; compact(false);
-    res.textContent = `RESULT ${result.orientation} · ${result.mode} · ${result.avgFps} fps avg · p50 ${result.p50} · p95 ${result.p95} · p99 ${result.p99} ms · ${result.slowPct}% > 25 ms · ${result.tierStart}→${result.tier}`;
+    res.textContent = `RESULT ${result.orientation} · ${result.mode} · seed ${result.seed} · ${result.hits} hits · ${result.avgFps} fps avg · p50 ${result.p50} · p95 ${result.p95} · p99 ${result.p99} ms · ${result.slowPct}% > 25 ms · ${result.tierStart}→${result.tier}`;
     const old = box.querySelector('#sx-perf-json'); if (old) old.remove();
     if (!navigator.clipboard) showJson();
   }
@@ -79,7 +85,7 @@ export function startPerfProbe(cockpitQA, flying = () => true) {
     box.appendChild(t); t.focus(); t.select();
   }
   run.onclick = () => {
-    rec = []; recMs = 0; start = snap(); run.disabled = true; copy.disabled = true; copy.textContent = 'COPY'; compact(true);
+    rec = []; recMs = 0; start = { ...snap(), ...info() }; run.disabled = true; copy.disabled = true; copy.textContent = 'COPY'; compact(true);
     const old = box.querySelector('#sx-perf-json'); if (old) old.remove();
     res.textContent = flying() ? 'REC 0/60 s' : 'armed 0/60 s: counts only while flying';
   };
