@@ -1,0 +1,314 @@
+{
+ "tag": "after",
+ "shots": [
+  {
+   "name": "heading-000",
+   "h": 0,
+   "calls": 22,
+   "tris": 10244,
+   "t": 5400
+  },
+  {
+   "name": "heading-045",
+   "h": 45,
+   "calls": 19,
+   "tris": 5172,
+   "t": 5400
+  },
+  {
+   "name": "heading-090",
+   "h": 90,
+   "calls": 19,
+   "tris": 5172,
+   "t": 5400
+  },
+  {
+   "name": "heading-135",
+   "h": 135,
+   "calls": 19,
+   "tris": 5172,
+   "t": 5400
+  },
+  {
+   "name": "heading-180",
+   "h": 180,
+   "calls": 19,
+   "tris": 5172,
+   "t": 5400
+  },
+  {
+   "name": "heading-225",
+   "h": 225,
+   "calls": 19,
+   "tris": 5172,
+   "t": 5400
+  },
+  {
+   "name": "heading-270",
+   "h": 270,
+   "calls": 19,
+   "tris": 5172,
+   "t": 5400
+  },
+  {
+   "name": "heading-315",
+   "h": 315,
+   "calls": 22,
+   "tris": 10244,
+   "t": 5400
+  },
+  {
+   "name": "refinery-centre",
+   "h": 352,
+   "x": 0,
+   "z": 0,
+   "calls": 22,
+   "tris": 10244,
+   "t": 5400
+  },
+  {
+   "name": "refinery-near-edge",
+   "h": 352,
+   "x": -10,
+   "z": -59,
+   "calls": 22,
+   "tris": 10244,
+   "t": 5400
+  },
+  {
+   "name": "refinery-far-edge",
+   "h": 352,
+   "x": 10,
+   "z": 59,
+   "calls": 22,
+   "tris": 10244,
+   "t": 5400
+  },
+  {
+   "name": "time-t0",
+   "h": 340,
+   "tick": 0,
+   "calls": 22,
+   "tris": 10244,
+   "t": 5400
+  },
+  {
+   "name": "time-t2min",
+   "h": 340,
+   "tick": 7200,
+   "calls": 22,
+   "tris": 10244,
+   "t": 5520
+  },
+  {
+   "name": "time-t6min",
+   "h": 340,
+   "tick": 21600,
+   "calls": 22,
+   "tris": 10244,
+   "t": 5760
+  },
+  {
+   "name": "combat-vael",
+   "h": 335,
+   "tick": 0,
+   "enemy": 14,
+   "calls": 25,
+   "tris": 10488,
+   "t": 5400
+  },
+  {
+   "name": "cockpit-335",
+   "h": 335,
+   "calls": 25,
+   "tris": 10694,
+   "t": 5400
+  },
+  {
+   "name": "cockpit-255",
+   "h": 255,
+   "calls": 22,
+   "tris": 5622,
+   "t": 5400
+  },
+  {
+   "name": "phone-portrait-340",
+   "h": 340,
+   "calls": 24,
+   "tris": 9224,
+   "t": 5400
+  },
+  {
+   "name": "phone-portrait-255",
+   "h": 255,
+   "calls": 21,
+   "tris": 4152,
+   "t": 5400
+  },
+  {
+   "name": "phone-landscape-340",
+   "h": 340,
+   "calls": 24,
+   "tris": 9272,
+   "t": 5400
+  },
+  {
+   "name": "phone-landscape-255",
+   "h": 255,
+   "calls": 21,
+   "tris": 4200,
+   "t": 5400
+  }
+ ],
+ "errors": [],
+ "world": {
+  "world": {
+   "id": "gas-giant-frontier",
+   "name": "Gas Giant Frontier",
+   "time": 5400,
+   "area": "harrow-high-orbit",
+   "celestial": {
+    "ms": 116.3,
+    "bake": {
+     "ms": 112.2,
+     "bytes": 17476267,
+     "sizes": {
+      "vael": [
+       2048,
+       1024
+      ],
+      "ithra": [
+       1024,
+       512
+      ],
+      "clouds": [
+       1024,
+       512
+      ],
+      "corrin": [
+       512,
+       256
+      ]
+     }
+    },
+    "bodies": {
+     "vael": {
+      "dir": [
+       335,
+       11
+      ],
+      "angularDiameterDeg": 29.98,
+      "ringOuterDeg": 60.4
+     },
+     "corrin": {
+      "dir": [
+       40,
+       24
+      ],
+      "angularDiameterDeg": 2.46
+     },
+     "ithra": {
+      "horizonDipDeg": 14.03
+     }
+    },
+    "triangles": 486,
+    "drawCalls": 4,
+    "now": {
+     "vaelRot": 0.9062286500739787,
+     "flowT": 24.299999999999997,
+     "storm0": 243,
+     "corrinDir": [
+      0.6402428555850223,
+      0.08889429686644149,
+      -0.7630117232762265
+     ],
+     "ithraRot": 0.5654866776461628,
+     "cloudRot": 0.848230016469244
+    }
+   },
+   "regional": {
+    "refinery": {
+     "triangles": 5072,
+     "lights": 32,
+     "lengthKm": 4
+    },
+    "traffic": {
+     "tankers": 6,
+     "tugs": 3,
+     "triangles": 1272
+    },
+    "drawCalls": 6,
+    "triangles": 6344,
+    "refineryTrue": [
+     -250,
+     -40,
+     -1480
+    ],
+    "refineryScale": 0.21375679232447398,
+    "refineryDistanceKm": 15,
+    "now": {
+     "t": 5400,
+     "ships": [
+      [
+       -250,
+       -22,
+       -1480
+      ],
+      [
+       1071.568,
+       75.026,
+       1997.959
+      ]
+     ],
+     "drum": 270
+    }
+   },
+   "asteroids": {
+    "rocks": 30,
+    "shapes": 6,
+    "triangles": 3400,
+    "now": {
+     "t": 5400,
+     "first": [
+      -5.64608,
+      6.74652,
+      -3.98919
+     ]
+    }
+   }
+  },
+  "env": {
+   "skySize": 768,
+   "skyBytes": 14155776,
+   "bakeMs": 80.9,
+   "totalMs": 81.4,
+   "stars": {
+    "total": 12000,
+    "live": 320,
+    "brighterThanMag1": 30,
+    "faintest": 7.2,
+    "brightest": -1.38,
+    "flux0": 1
+   },
+   "classicBodiesHidden": true
+  },
+  "lighting": {
+   "world": "gas-giant-frontier",
+   "sun": [
+    255,
+    16
+   ],
+   "key": {
+    "color": 16773598,
+    "intensity": 1.85
+   },
+   "fill": {
+    "sky": 2765894,
+    "ground": 1913160,
+    "intensity": 0.78
+   },
+   "fog": 461587,
+   "tealRimOff": true
+  }
+ }
+}
