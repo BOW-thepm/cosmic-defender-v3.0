@@ -14,3 +14,11 @@ test('settings: invalid values fall back, sensitivity is clamped and rounded', (
   assert.equal(sanitiseSettings({ sens: '1.26' }).sens, 1.3);
   assert.deepEqual(sanitiseSettings({ touchUI: 'on', controls: 'drag', sens: 1.5 }), { touchUI: 'on', controls: 'drag', sens: 1.5 });
 });
+
+test('settings: the Sortie cockpit layout override is optional and validated (Phase 2.3b)', () => {
+  assert.equal('cockpitDetail' in sanitiseSettings(null), false);
+  assert.equal(sanitiseSettings({ cockpitDetail: 'full' }).cockpitDetail, 'full');
+  assert.equal(sanitiseSettings({ cockpitDetail: 'helmet' }).cockpitDetail, 'helmet');
+  assert.equal('cockpitDetail' in sanitiseSettings({ cockpitDetail: 'auto' }), false);
+  assert.equal('cockpitDetail' in sanitiseSettings({ cockpitDetail: 'huge' }), false);
+});

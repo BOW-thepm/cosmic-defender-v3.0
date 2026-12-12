@@ -20,12 +20,12 @@ import { intercept } from '../sim/sortie/intercept.js';
 import { bearingTo } from '../sim/sortie/mission.js';
 
 const TAU = Math.PI * 2;
-let root = null, cv = null, cx = null, radar = null, rx = null, dpr = 1, tapeY = 0;
+let root = null, cv = null, cx = null, radar = null, rx = null, dpr = 1, tapeY = 0, domDash = true;
 const el = {};
 const marks = [];          // transient markers: { kind, t0, life, ... }
 const _v = new THREE.Vector3(), _c = new THREE.Vector3();
 /** Last frame's symbology, for tests: reticle position, lock state, targets drawn. */
-export const hudState = { reticle: null, onTarget: false, lockId: null, lead: null, brackets: 0, threats: 0, w: 0, h: 0 };
+export const hudState = { reticle: null, onTarget: false, lockId: null, lead: null, brackets: 0, threats: 0, w: 0, h: 0, boxes: [] };
 
 const CANOPY = `<svg class="sx-canopy" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
   <defs><linearGradient id="sxStrut" x1="0" x2="1"><stop offset="0" stop-color="#0b1119"/><stop offset=".55" stop-color="#1a2430"/><stop offset="1" stop-color="#0b1119"/></linearGradient></defs>
@@ -51,17 +51,17 @@ export function mountCockpit() {
     <div class="sx-combo" id="sx-combo"></div>
     <div class="sx-tag">SORTIE · PROTOTYPE</div>
   </div>
-  <div class="sx-dash">
+  <div class="sx-dash" role="group" aria-label="Flight instruments">
     <div class="sx-cl sx-left">
       <div class="sx-g" id="sx-hull"><span>HULL</span><i><em></em></i><b>100</b></div>
       <div class="sx-g sh" id="sx-sh"><span>SHIELD</span><i><em></em></i><b>100</b></div>
       <div class="sx-g en" id="sx-en"><span>ENERGY</span><i><em></em></i><b>100</b></div>
     </div>
-    <div class="sx-radar-w"><canvas class="sx-radar" id="sx-radar"></canvas><span class="sx-rl">60u</span></div>
+    <div class="sx-radar-w" aria-hidden="true"><canvas class="sx-radar" id="sx-radar"></canvas><span class="sx-rl">60u</span></div>
     <div class="sx-cl sx-right">
-      <div class="sx-spd"><b id="sx-spd">0</b><span>U/S</span><i class="sx-thr"><em id="sx-thr"></em><u></u></i></div>
-      <div class="sx-ammo" id="sx-ammo"></div>
-      <div class="sx-ab"><span class="sx-emp" id="sx-emp">EMP <i><em></em></i></span><span class="sx-hv" id="sx-hv">BOLT</span></div>
+      <div class="sx-spd"><b id="sx-spd">0</b><span>U/S</span><i class="sx-thr" aria-hidden="true"><em id="sx-thr"></em><u></u></i><span class="sx-sr" id="sx-thr-t"></span></div>
+      <div class="sx-ammo" id="sx-ammo" aria-hidden="true"></div><span class="sx-sr" id="sx-ammo-t"></span>
+      <div class="sx-ab"><span class="sx-emp" id="sx-emp">EMP <i aria-hidden="true"><em></em></i><span class="sx-sr" id="sx-emp-t"></span></span><span class="sx-hv" id="sx-hv">BOLT<span class="sx-sr" id="sx-hv-t"></span></span></div>
     </div>
   </div>
   <div class="sx-banner off" id="sx-banner"></div>
@@ -69,7 +69,7 @@ export function mountCockpit() {
   <div class="sx-panel off" id="sx-brief"></div>
   <div class="sx-panel off" id="sx-debrief"></div>`;
   document.body.appendChild(root);
-  for (const id of ['vig', 'score', 'wave', 'left', 'combo', 'hull', 'sh', 'en', 'spd', 'thr', 'ammo', 'emp', 'hv', 'banner', 'msg', 'brief', 'debrief']) el[id] = document.getElementById('sx-' + id);
+  for (const id of ['vig', 'score', 'wave', 'left', 'combo', 'hull', 'sh', 'en', 'spd', 'thr', 'ammo', 'emp', 'hv', 'banner', 'msg', 'brief', 'debrief', 'thr-t', 'ammo-t', 'emp-t', 'hv-t']) el[id] = document.getElementById('sx-' + id);
   cv = document.getElementById('sx-sym'); cx = cv.getContext('2d');
   radar = document.getElementById('sx-radar'); rx = radar.getContext('2d');
   el.tcSpc = document.getElementById('tc-spc'); el.tcSec = document.getElementById('tc-sec');
@@ -84,6 +84,18 @@ function fit() {
   radar.width = Math.max(40, Math.round(r.width * dpr)); radar.height = Math.max(40, Math.round(r.height * dpr));
   // On touch layouts the dashboard sits at the top: the heading tape goes just below it.
   tapeY = document.body.classList.contains('touch-ui') ? Math.round(document.querySelector('.sx-dash').getBoundingClientRect().bottom + 8) : 0;
+}
+
+/**
+ * Phase 2.3b: the 3D cockpit took over the canopy. In the full layout its displays carry the gauges, so the
+ * DOM dashboard becomes a visually hidden mirror (still read by screen readers, still kept current).
+ */
+export function setInstrumentMode(mode) {
+  if (!root) return;
+  root.classList.add('sx-shell');
+  domDash = mode !== 'full';
+  root.classList.toggle('sx-3d', !domDash);
+  fit();
 }
 
 export function setAmmoPips(n) {
@@ -166,16 +178,20 @@ export function updateCockpit(pose, cam, now) {
   if (pips.length !== G.maxAmmo) setAmmoPips(G.maxAmmo);
   for (let i = 0; i < pips.length; i++) toggleClass(pips[i], 'on', !G.reloading && i < G.ammo);
   toggleClass(el.ammo, 'reload', G.reloading);
+  setText(el['ammo-t'], G.reloading ? 'Ammunition reloading' : `Ammunition ${G.ammo} of ${G.maxAmmo}`);
+  setText(el['thr-t'], ` throttle ${Math.round(S.thrust * 100)}%`);
   const emp = (G.special || 0) / RULES.EMP.MAX, empReady = emp >= 1;
   setVar(el.emp, '--f', pct(emp)); toggleClass(el.emp, 'ready', empReady);
   const boltReady = G.energy >= RULES.HEAVY.ENERGY;
   toggleClass(el.hv, 'ready', boltReady);
+  setText(el['emp-t'], empReady ? ' ready' : ` ${Math.round(emp * 100)}%`);
+  setText(el['hv-t'], boltReady ? ' ready' : ' charging');
   if (el.tcSpc) { setVar(el.tcSpc, '--p', pct(emp)); toggleClass(el.tcSpc, 'ready', empReady); }
   if (el.tcSec) { setVar(el.tcSec, '--p', pct(G.energy / G.maxEnergy)); toggleClass(el.tcSec, 'ready', boltReady); }
   setVar(root, '--accent', tone(ship.col));
 
   drawSymbology(pose, cam, now);
-  drawRadar(pose);
+  if (domDash) drawRadar(pose);
 }
 
 function drawSymbology(pose, cam, now) {
@@ -218,6 +234,7 @@ function drawSymbology(pose, cam, now) {
 
   // Target brackets (enemies in view), the designated target's range and lead marker.
   let brackets = 0, threats = 0;
+  hudState.boxes.length = 0;
   c.font = `600 ${Math.round(11 * scale)}px 'Saira Condensed','Arial Narrow',sans-serif`; c.textAlign = 'center';
   hudState.lead = null;
   for (const e of G.enemies) {
@@ -228,6 +245,7 @@ function drawSymbology(pose, cam, now) {
       brackets++;
       const pr = enemyRadius(e.ti) / Math.max(p.d, .1) * (H / 2) / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
       const s = Math.max(9 * scale, pr * 1.25), k = s * .45;
+      hudState.boxes.push({ x: p.x, y: p.y, s });
       c.strokeStyle = e === lock ? amber : ecol; c.lineWidth = (e === tgt ? 2 : 1.3) * scale; c.globalAlpha = e === tgt || e === lock ? 1 : .75;
       c.beginPath();
       for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {

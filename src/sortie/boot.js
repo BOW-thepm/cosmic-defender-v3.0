@@ -27,7 +27,8 @@ import { clearEvents } from '../sim/sortie/events.js';
 import { buildSortieEnvironment } from './environment.js';
 import { capture, render, renderIdle, clearSortiePresentation, setEventHandler, sortieViewStats } from './present.js';
 import { cockpitFov } from '../render/sortieCamera.js';
-import { mountCockpit, showPanel, clearMarks, hudState, setAmmoPips } from './cockpit.js';
+import { mountCockpit, showPanel, clearMarks, hudState, setAmmoPips, setInstrumentMode } from './cockpit.js';
+import { mountCockpit3d, renderCockpit3d, compileCockpit3d, cockpitQA } from './cockpit3d/index.js';
 
 const params = new URLSearchParams(location.search);
 let sel = 0, phase = 'brief', debriefT = 0, lastSeed = 0;
@@ -146,6 +147,9 @@ function idleLoop() {
   } else if (phase === 'debrief' && press) launch();
   else if (phase === 'brief') renderIdle();
   else if (phase === 'fly' && !isLive()) renderIdle(); // paused, or the frame the ship was lost (drains the events)
+  // The 3D cockpit pass, every frame, after the world: this callback runs after the render loop's
+  // (render/scene.js) in each animation frame, so the world for this frame is already in the canvas.
+  renderCockpit3d();
 }
 
 function wire() {
@@ -175,6 +179,7 @@ export function bootSortie() {
   setClassicEnvironment(false);
   buildSortieEnvironment();
   mountCockpit();
+  mountCockpit3d(setInstrumentMode);
   modeHooks.step = sortieStep; modeHooks.capture = capture; modeHooks.render = render;
   setEventHandler(onSimEvent);
 
@@ -185,6 +190,7 @@ export function bootSortie() {
   G.camera.fov = cockpitFov(innerWidth / innerHeight); G.camera.updateProjectionMatrix();
   renderIdle();
   if (G.renderer.compile) G.renderer.compile(G.scene, G.camera); // the Sortie world's shaders, before launch
+  compileCockpit3d();
   showPanel('brief', briefingHtml()); wire();
   requestAnimationFrame(idleLoop);
 
@@ -194,7 +200,9 @@ export function bootSortie() {
       launch, restore: restoreSortie, rules: RULES, classicUrl,
       state: () => G.sortie, phase: () => phase, hud: () => ({ ...hudState }), views: sortieViewStats,
       hash: () => stateHash(snapshot(), ['runId']), hold: on => { loopControl.hold = !!on; },
-      pause: pauseGame, resume: resumeGame, seed: () => lastSeed,
+      pause: pauseGame, resume: resumeGame, seed: () => lastSeed, cockpit: cockpitQA,
     };
   }
+  // Phase 2.3b: on-device frame timing (?perf=1), loaded only when asked for.
+  if (params.get('perf') === '1') import('./perfProbe.js').then(m => m.startPerfProbe(cockpitQA));
 }

@@ -36,4 +36,8 @@ prewarm();
 // builds, where this branch and every Sortie module are left out of the bundle.
 if (typeof __SORTIE__ !== 'undefined' && __SORTIE__ && new URLSearchParams(location.search).get('sortie') === '1') {
   import('./sortie/boot.js').then(m => m.bootSortie());
+  // Phase 2.3b: hide the Classic menu screens at once (same task, before the first paint), not when the
+  // Sortie chunk has loaded, so the splash never shows or fades out behind the Sortie briefing
+  // (main.css: body.sortie-boot .screen).
+  document.body.classList.add('sortie-boot');
 }

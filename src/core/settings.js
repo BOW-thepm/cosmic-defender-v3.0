@@ -16,6 +16,9 @@ function sanitise(s) {
   if (s && ['stick', 'drag'].includes(s.controls)) out.controls = s.controls;
   const n = s ? Number(s.sens) : NaN;
   if (Number.isFinite(n)) out.sens = Math.round(Math.max(SENS_MIN, Math.min(SENS_MAX, n)) * 10) / 10;
+  // Phase 2.3b: Sortie cockpit layout override. Optional: absent means 'auto', so saves and the
+  // defaults are unchanged for anyone who never picks one.
+  if (s && ['full', 'minimal', 'helmet'].includes(s.cockpitDetail)) out.cockpitDetail = s.cockpitDetail;
   return out;
 }
 

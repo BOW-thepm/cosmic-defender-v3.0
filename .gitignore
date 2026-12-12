@@ -9,3 +9,4 @@ relay/.wrangler/
 dist-std/
 dist-sortie/
 dist-sortie-prod/
+dist-cockpit/

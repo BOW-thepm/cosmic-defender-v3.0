@@ -110,3 +110,22 @@ body.touch-ui .sx-combo { top: auto; bottom: calc(var(--sbm, 0px) + 1rem); }
 @media (prefers-reduced-motion: reduce) {
   .sx-vig.hit, .sx-ammo.reload i { animation: none; }
 }
+
+/* Phase 2.3b: the 3D cockpit (src/sortie/cockpit3d) replaces the SVG canopy; in the full layout its
+   displays carry the gauges and the DOM dashboard stays only as a visually hidden mirror for screen readers. */
+.sx-sr, .sx.sx-3d .sx-dash { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important;
+  overflow: hidden !important; clip: rect(0 0 0 0) !important; clip-path: inset(50%) !important; white-space: nowrap !important; border: 0 !important; }
+.sx.sx-shell .sx-canopy { display: none; }
+.sx.sx-shell .sx-vig { background: radial-gradient(ellipse at center, transparent 62%, rgba(3, 7, 15, .4) 100%); }
+
+/* Wave banners on short landscape touch screens: below the reticle, above the glare-shield lip and the
+   combo line, and between the stick and the buttons (it sat on the reticle and the target at 36%). */
+@media (max-height: 500px) and (orientation: landscape) {
+  body.touch-ui .sx-banner { top: auto; bottom: calc(var(--sbm, 0px) + 2.4rem + 7vh); font-size: 1.35rem; }
+  body:not(.touch-ui) .sx-banner { top: 13%; font-size: 1.35rem; }
+  .sx-tag { display: none; }
+}
+/* Portrait touch screens: above the reticle, below the instruments and the heading tape. */
+@media (orientation: portrait) {
+  body.touch-ui .sx-banner { top: 31%; font-size: clamp(1.25rem, 6.4vw, 2.2rem); }
+}

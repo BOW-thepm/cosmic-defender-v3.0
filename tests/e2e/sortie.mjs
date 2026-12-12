@@ -38,6 +38,8 @@ function build(outDir, env) {
   execSync(`"${process.execPath}" "${vite}" build --outDir ${outDir} --emptyOutDir --logLevel warn`, { cwd: ROOT, stdio: 'inherit', env: { ...process.env, VITE_SORTIE: '', VERCEL_ENV: '', ...env } });
 }
 async function serve(outDir, port) {
+  // Phase 2.3b: a server left running on the port would be tested instead of this build (vite --strictPort fails silently here).
+  if (await up(`http://127.0.0.1:${port}/`)) throw new Error(`port ${port} is already serving something: stop it first`);
   procs.push(spawn(process.execPath, [vite, 'preview', '--outDir', outDir, '--port', String(port), '--strictPort', '--host', '127.0.0.1', '--bypass-lock'], { cwd: ROOT, stdio: 'ignore', detached: true }));
   if (!(await until(() => up(`http://127.0.0.1:${port}/`), 20000, 200))) throw new Error('preview did not start on ' + port);
 }
@@ -274,13 +276,19 @@ async function S5() {
       const box = s => { const e = document.querySelector(s); if (!e || e.offsetParent === null && getComputedStyle(e).position !== 'fixed') return null; const b = e.getBoundingClientRect(); return b.width && b.height ? { l: b.left, t: b.top, r: b.right, b: b.bottom } : null; };
       const inside = b => b && b.l >= -1 && b.t >= -1 && b.r <= innerWidth + 1 && b.b <= innerHeight + 1;
       const hit = (a, b) => a && b && a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
-      const dash = box('.sx-dash'), top = box('.sx-top');
+      // Phase 2.3b: in the full cockpit layout the gauges are on the 3D displays (the DOM dash is a hidden mirror).
+      const q = window.__CD__.sortie.cockpit, full = q && q.mode() === 'full';
+      const disp = full ? q.displays() : [];
+      const dash = full ? (disp.length ? { l: Math.min(...disp.map(d => d.x)), t: Math.min(...disp.map(d => d.y)), r: Math.max(...disp.map(d => d.x + d.w)), b: Math.max(...disp.map(d => d.y + d.h)) } : null) : box('.sx-dash');
+      const top = box('.sx-top');
+      // The Classic menu must never show behind the cockpit (reported once in a 2.3a capture; not reproduced since).
+      const classic = [...document.querySelectorAll('.screen')].filter(e => { const c = getComputedStyle(e), b = e.getBoundingClientRect(); return c.display !== 'none' && c.visibility !== 'hidden' && +c.opacity > .01 && b.width > 0 && b.height > 0; }).map(e => e.id);
       const controls = ['#tc-fire', '#tc-spc', '#tc-sec'].map(box).filter(Boolean);
       const touch = document.body.classList.contains('touch-ui');
       // The stick floats where the thumb lands, in the lower-left quarter: keep that area clear too.
       if (touch) controls.push({ l: 0, t: innerHeight * .55, r: innerWidth * .42, b: innerHeight });
       const hud = window.__CD__.sortie.hud();
-      return { touch, dashIn: inside(dash), topIn: inside(top), overlap: controls.filter(c => hit(dash, c)).length, reticleX: hud.reticle.x, w: innerWidth, brackets: hud.brackets, threats: hud.threats,
+      return { touch, classic, mode: q ? q.mode() : null, dashIn: inside(dash), topIn: inside(top), overlap: controls.filter(c => hit(dash, c)).length, reticleX: hud.reticle.x, w: innerWidth, brackets: hud.brackets, threats: hud.threats,
         reticleClear: !hit(dash, { l: hud.reticle.x - 20, t: hud.reticle.y - 20, r: hud.reticle.x + 20, b: hud.reticle.y + 20 }), calls: window.__CD__.renderer().info.render.calls, tris: window.__CD__.renderer().info.render.triangles };
     });
     await shot(page, name);
@@ -289,8 +297,8 @@ async function S5() {
     await ctx.close();
   }
   metrics.views = rows;
-  record('S5a', 'Every size: briefing fits, dashboard and top strip on screen, reticle at the centre and not covered', rows.every(r => r.brief && r.dashIn && r.topIn && Math.abs(r.reticleX - r.w / 2) < 1.5 && r.reticleClear),
-    rows.map(r => `${r.name}${r.brief && r.dashIn && r.topIn && r.reticleClear ? '' : ' ✗'}`).join(' · '));
+  record('S5a', 'Every size: briefing fits, instruments (DOM dash or 3D displays) and top strip on screen, reticle at the centre and not covered, no Classic screen showing', rows.every(r => r.brief && r.dashIn && r.topIn && Math.abs(r.reticleX - r.w / 2) < 1.5 && r.reticleClear && !r.classic.length),
+    rows.map(r => `${r.name} ${r.mode}${r.brief && r.dashIn && r.topIn && r.reticleClear && !r.classic.length ? '' : ' ✗' + (r.classic.length ? ' classic:' + r.classic : '')}`).join(' · '));
   record('S5b', 'Touch layouts: instruments never sit under the stick or the FIRE/EMP/BOLT buttons', rows.filter(r => r.touch).every(r => r.overlap === 0) && rows.some(r => r.touch),
     rows.filter(r => r.touch).map(r => `${r.name}: ${r.overlap}`).join(' · '));
   record('S5c', 'Combat is drawn: target brackets in view and threat arrows for the rest', rows.every(r => r.brackets >= 1 && r.brackets + r.threats >= 2), rows.map(r => `${r.name} ${r.brackets}+${r.threats}`).join(' · '));
