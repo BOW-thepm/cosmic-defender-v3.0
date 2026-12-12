@@ -1,0 +1,1074 @@
+{
+ "before_25f98d5": {
+  "tag": "before",
+  "views": [
+   {
+    "tag": "high-off",
+    "h": 0,
+    "calls": 9,
+    "tris": 3318,
+    "textures": 9,
+    "enemy": null
+   },
+   {
+    "tag": "high-off",
+    "h": 45,
+    "calls": 7,
+    "tris": 1334,
+    "textures": 9,
+    "enemy": null
+   },
+   {
+    "tag": "high-off",
+    "h": 90,
+    "calls": 6,
+    "tris": 614,
+    "textures": 9,
+    "enemy": null
+   },
+   {
+    "tag": "high-off",
+    "h": 135,
+    "calls": 6,
+    "tris": 614,
+    "textures": 9,
+    "enemy": null
+   },
+   {
+    "tag": "high-off",
+    "h": 180,
+    "calls": 6,
+    "tris": 614,
+    "textures": 9,
+    "enemy": null
+   },
+   {
+    "tag": "high-off",
+    "h": 225,
+    "calls": 6,
+    "tris": 614,
+    "textures": 9,
+    "enemy": null
+   },
+   {
+    "tag": "high-off",
+    "h": 270,
+    "calls": 6,
+    "tris": 614,
+    "textures": 9,
+    "enemy": null
+   },
+   {
+    "tag": "high-off",
+    "h": 315,
+    "calls": 8,
+    "tris": 2598,
+    "textures": 9,
+    "enemy": null
+   },
+   {
+    "tag": "high-on",
+    "h": 0,
+    "calls": 12,
+    "tris": 3768,
+    "textures": 10,
+    "enemy": null
+   },
+   {
+    "tag": "high-on",
+    "h": 45,
+    "calls": 10,
+    "tris": 1784,
+    "textures": 10,
+    "enemy": null
+   },
+   {
+    "tag": "high-on",
+    "h": 90,
+    "calls": 9,
+    "tris": 1064,
+    "textures": 10,
+    "enemy": null
+   },
+   {
+    "tag": "high-on",
+    "h": 135,
+    "calls": 9,
+    "tris": 1064,
+    "textures": 10,
+    "enemy": null
+   },
+   {
+    "tag": "high-on",
+    "h": 180,
+    "calls": 9,
+    "tris": 1064,
+    "textures": 10,
+    "enemy": null
+   },
+   {
+    "tag": "high-on",
+    "h": 225,
+    "calls": 9,
+    "tris": 1064,
+    "textures": 10,
+    "enemy": null
+   },
+   {
+    "tag": "high-on",
+    "h": 270,
+    "calls": 9,
+    "tris": 1064,
+    "textures": 10,
+    "enemy": null
+   },
+   {
+    "tag": "high-on",
+    "h": 315,
+    "calls": 11,
+    "tris": 3048,
+    "textures": 10,
+    "enemy": null
+   },
+   {
+    "tag": "low-land",
+    "h": 0,
+    "calls": 14,
+    "tris": 3490,
+    "textures": 8
+   },
+   {
+    "tag": "low-land",
+    "h": 110,
+    "calls": 11,
+    "tris": 786,
+    "textures": 8
+   },
+   {
+    "tag": "low-land",
+    "h": 200,
+    "calls": 11,
+    "tris": 786,
+    "textures": 8
+   },
+   {
+    "tag": "low-land",
+    "h": 290,
+    "calls": 12,
+    "tris": 930,
+    "textures": 8
+   },
+   {
+    "tag": "low-port",
+    "h": 0,
+    "calls": 14,
+    "tris": 3442,
+    "textures": 8
+   },
+   {
+    "tag": "low-port",
+    "h": 110,
+    "calls": 11,
+    "tris": 738,
+    "textures": 8
+   },
+   {
+    "tag": "low-port",
+    "h": 200,
+    "calls": 11,
+    "tris": 738,
+    "textures": 8
+   },
+   {
+    "tag": "low-port",
+    "h": 290,
+    "calls": 11,
+    "tris": 738,
+    "textures": 8
+   }
+  ],
+  "turn": [
+   0,
+   10,
+   20,
+   30,
+   40,
+   50,
+   60,
+   70,
+   80,
+   90,
+   100,
+   110,
+   120,
+   130,
+   140,
+   150,
+   160,
+   170,
+   180,
+   190,
+   200,
+   210,
+   220,
+   230,
+   240,
+   250,
+   260,
+   270,
+   280,
+   290,
+   300,
+   310,
+   320,
+   330,
+   340,
+   350
+  ],
+  "ships": [
+   {
+    "ck": "off",
+    "name": "sunward",
+    "h": 200,
+    "calls": 9,
+    "tris": 858,
+    "textures": 10
+   },
+   {
+    "ck": "off",
+    "name": "away",
+    "h": 20,
+    "calls": 12,
+    "tris": 3562,
+    "textures": 10
+   },
+   {
+    "ck": "off",
+    "name": "side",
+    "h": 110,
+    "calls": 9,
+    "tris": 858,
+    "textures": 10
+   },
+   {
+    "ck": "off",
+    "name": "side2",
+    "h": 290,
+    "calls": 10,
+    "tris": 1002,
+    "textures": 10
+   },
+   {
+    "ck": "on",
+    "name": "sunward",
+    "h": 200,
+    "calls": 12,
+    "tris": 1308,
+    "textures": 11
+   },
+   {
+    "ck": "on",
+    "name": "away",
+    "h": 20,
+    "calls": 15,
+    "tris": 4012,
+    "textures": 11
+   },
+   {
+    "ck": "on",
+    "name": "side",
+    "h": 110,
+    "calls": 12,
+    "tris": 1308,
+    "textures": 11
+   },
+   {
+    "ck": "on",
+    "name": "side2",
+    "h": 290,
+    "calls": 13,
+    "tris": 1452,
+    "textures": 11
+   }
+  ],
+  "lights": {
+   "lights": [
+    {
+     "type": "HemisphereLight",
+     "visible": true,
+     "color": "#5a7aa0",
+     "intensity": 1.05,
+     "ground": "#0a0d12"
+    },
+    {
+     "type": "DirectionalLight",
+     "visible": true,
+     "color": "#ffe2c0",
+     "intensity": 1.7,
+     "dir": [
+      -138.4,
+      44.9
+     ]
+    },
+    {
+     "type": "PointLight",
+     "visible": true,
+     "color": "#2fbfae",
+     "intensity": 2.4,
+     "distance": 70
+    }
+   ],
+   "bodySun": [
+    [
+     -111.8,
+     27.5
+    ],
+    [
+     -111.8,
+     27.5
+    ]
+   ],
+   "fog": "#060c18",
+   "lighting": null
+  },
+  "env": {
+   "high": {
+    "skySize": 768,
+    "skyBytes": 14155776,
+    "bakeMs": 31,
+    "totalMs": 31.1,
+    "bodies": 3
+   },
+   "low": {
+    "skySize": 384,
+    "skyBytes": 3538944,
+    "bakeMs": 15,
+    "totalMs": 15,
+    "bodies": 3
+   }
+  },
+  "perf": [
+   {
+    "cockpit": "on",
+    "orientation": "landscape",
+    "seed": 4242,
+    "check": {
+     "tick": 1800,
+     "hash": "e2e86078"
+    },
+    "hits": 2,
+    "frames": 1753,
+    "avg": 16.69,
+    "p50": 16.7,
+    "p95": 16.7,
+    "calls": 17,
+    "tris": 3414
+   },
+   {
+    "cockpit": "on",
+    "orientation": "portrait",
+    "seed": 4242,
+    "check": {
+     "tick": 1800,
+     "hash": "e2e86078"
+    },
+    "hits": 2,
+    "frames": 1720,
+    "avg": 17.01,
+    "p50": 16.7,
+    "p95": 16.8,
+    "calls": 17,
+    "tris": 3366
+   },
+   {
+    "cockpit": "off",
+    "orientation": "landscape",
+    "seed": 4242,
+    "check": {
+     "tick": 1800,
+     "hash": "e2e86078"
+    },
+    "hits": 2,
+    "frames": 1737,
+    "avg": 16.9,
+    "p50": 16.7,
+    "p95": 16.8,
+    "calls": 15,
+    "tris": 3186
+   },
+   {
+    "cockpit": "off",
+    "orientation": "portrait",
+    "seed": 4242,
+    "check": {
+     "tick": 1800,
+     "hash": "e2e86078"
+    },
+    "hits": 2,
+    "frames": 1756,
+    "avg": 16.69,
+    "p50": 16.7,
+    "p95": 16.7,
+    "calls": 15,
+    "tris": 3186
+   },
+   {
+    "cockpit": "legacy",
+    "orientation": "landscape",
+    "seed": 4242,
+    "check": {
+     "tick": 1800,
+     "hash": "e2e86078"
+    },
+    "hits": 2,
+    "frames": 1749,
+    "avg": 16.75,
+    "p50": 16.7,
+    "p95": 16.8,
+    "calls": 15,
+    "tris": 3186
+   }
+  ],
+  "errors": []
+ },
+ "after_2_3c_2": {
+  "tag": "after",
+  "views": [
+   {
+    "tag": "high-off",
+    "h": 0,
+    "calls": 9,
+    "tris": 3318,
+    "textures": 9,
+    "enemy": null
+   },
+   {
+    "tag": "high-off",
+    "h": 45,
+    "calls": 7,
+    "tris": 1334,
+    "textures": 9,
+    "enemy": null
+   },
+   {
+    "tag": "high-off",
+    "h": 90,
+    "calls": 6,
+    "tris": 614,
+    "textures": 9,
+    "enemy": null
+   },
+   {
+    "tag": "high-off",
+    "h": 135,
+    "calls": 6,
+    "tris": 614,
+    "textures": 9,
+    "enemy": null
+   },
+   {
+    "tag": "high-off",
+    "h": 180,
+    "calls": 6,
+    "tris": 614,
+    "textures": 9,
+    "enemy": null
+   },
+   {
+    "tag": "high-off",
+    "h": 225,
+    "calls": 6,
+    "tris": 614,
+    "textures": 9,
+    "enemy": null
+   },
+   {
+    "tag": "high-off",
+    "h": 270,
+    "calls": 6,
+    "tris": 614,
+    "textures": 9,
+    "enemy": null
+   },
+   {
+    "tag": "high-off",
+    "h": 315,
+    "calls": 8,
+    "tris": 2598,
+    "textures": 9,
+    "enemy": null
+   },
+   {
+    "tag": "high-on",
+    "h": 0,
+    "calls": 12,
+    "tris": 3768,
+    "textures": 10,
+    "enemy": null
+   },
+   {
+    "tag": "high-on",
+    "h": 45,
+    "calls": 10,
+    "tris": 1784,
+    "textures": 10,
+    "enemy": null
+   },
+   {
+    "tag": "high-on",
+    "h": 90,
+    "calls": 9,
+    "tris": 1064,
+    "textures": 10,
+    "enemy": null
+   },
+   {
+    "tag": "high-on",
+    "h": 135,
+    "calls": 9,
+    "tris": 1064,
+    "textures": 10,
+    "enemy": null
+   },
+   {
+    "tag": "high-on",
+    "h": 180,
+    "calls": 9,
+    "tris": 1064,
+    "textures": 10,
+    "enemy": null
+   },
+   {
+    "tag": "high-on",
+    "h": 225,
+    "calls": 9,
+    "tris": 1064,
+    "textures": 10,
+    "enemy": null
+   },
+   {
+    "tag": "high-on",
+    "h": 270,
+    "calls": 9,
+    "tris": 1064,
+    "textures": 10,
+    "enemy": null
+   },
+   {
+    "tag": "high-on",
+    "h": 315,
+    "calls": 11,
+    "tris": 3048,
+    "textures": 10,
+    "enemy": null
+   },
+   {
+    "tag": "low-land",
+    "h": 0,
+    "calls": 14,
+    "tris": 3490,
+    "textures": 8
+   },
+   {
+    "tag": "low-land",
+    "h": 110,
+    "calls": 11,
+    "tris": 786,
+    "textures": 8
+   },
+   {
+    "tag": "low-land",
+    "h": 200,
+    "calls": 11,
+    "tris": 786,
+    "textures": 8
+   },
+   {
+    "tag": "low-land",
+    "h": 290,
+    "calls": 12,
+    "tris": 930,
+    "textures": 8
+   },
+   {
+    "tag": "low-port",
+    "h": 0,
+    "calls": 14,
+    "tris": 3442,
+    "textures": 8
+   },
+   {
+    "tag": "low-port",
+    "h": 110,
+    "calls": 11,
+    "tris": 738,
+    "textures": 8
+   },
+   {
+    "tag": "low-port",
+    "h": 200,
+    "calls": 11,
+    "tris": 738,
+    "textures": 8
+   },
+   {
+    "tag": "low-port",
+    "h": 290,
+    "calls": 11,
+    "tris": 738,
+    "textures": 8
+   }
+  ],
+  "turn": [
+   0,
+   10,
+   20,
+   30,
+   40,
+   50,
+   60,
+   70,
+   80,
+   90,
+   100,
+   110,
+   120,
+   130,
+   140,
+   150,
+   160,
+   170,
+   180,
+   190,
+   200,
+   210,
+   220,
+   230,
+   240,
+   250,
+   260,
+   270,
+   280,
+   290,
+   300,
+   310,
+   320,
+   330,
+   340,
+   350
+  ],
+  "ships": [
+   {
+    "ck": "off",
+    "name": "sunward",
+    "h": 200,
+    "calls": 9,
+    "tris": 858,
+    "textures": 10
+   },
+   {
+    "ck": "off",
+    "name": "away",
+    "h": 20,
+    "calls": 12,
+    "tris": 3562,
+    "textures": 10
+   },
+   {
+    "ck": "off",
+    "name": "side",
+    "h": 110,
+    "calls": 9,
+    "tris": 858,
+    "textures": 10
+   },
+   {
+    "ck": "off",
+    "name": "side2",
+    "h": 290,
+    "calls": 10,
+    "tris": 1002,
+    "textures": 10
+   },
+   {
+    "ck": "on",
+    "name": "sunward",
+    "h": 200,
+    "calls": 12,
+    "tris": 1308,
+    "textures": 11
+   },
+   {
+    "ck": "on",
+    "name": "away",
+    "h": 20,
+    "calls": 15,
+    "tris": 4012,
+    "textures": 11
+   },
+   {
+    "ck": "on",
+    "name": "side",
+    "h": 110,
+    "calls": 12,
+    "tris": 1308,
+    "textures": 11
+   },
+   {
+    "ck": "on",
+    "name": "side2",
+    "h": 290,
+    "calls": 13,
+    "tris": 1452,
+    "textures": 11
+   }
+  ],
+  "lights": {
+   "lights": [
+    {
+     "type": "HemisphereLight",
+     "visible": true,
+     "color": "#34455e",
+     "intensity": 0.78,
+     "ground": "#0b0d12"
+    },
+    {
+     "type": "DirectionalLight",
+     "visible": true,
+     "color": "#fff1de",
+     "intensity": 1.85,
+     "dir": [
+      -160,
+      16
+     ]
+    },
+    {
+     "type": "PointLight",
+     "visible": false,
+     "color": "#2fbfae",
+     "intensity": 2.4,
+     "distance": 70
+    }
+   ],
+   "bodySun": [
+    [
+     -160,
+     16
+    ],
+    [
+     -160,
+     16
+    ]
+   ],
+   "fog": "#070b13",
+   "lighting": {
+    "sun": [
+     200,
+     16
+    ],
+    "key": {
+     "color": 16773598,
+     "intensity": 1.85
+    },
+    "fill": {
+     "sky": 3425630,
+     "ground": 724242,
+     "intensity": 0.78
+    },
+    "fog": 461587,
+    "tealRimOff": true
+   }
+  },
+  "env": {
+   "high": {
+    "skySize": 768,
+    "skyBytes": 14155776,
+    "bakeMs": 36.1,
+    "totalMs": 36.2,
+    "bodies": 3
+   },
+   "low": {
+    "skySize": 384,
+    "skyBytes": 3538944,
+    "bakeMs": 5.1,
+    "totalMs": 5.2,
+    "bodies": 3
+   }
+  },
+  "perf": [
+   {
+    "cockpit": "on",
+    "orientation": "landscape",
+    "seed": 4242,
+    "check": {
+     "tick": 1800,
+     "hash": "e2e86078"
+    },
+    "hits": 2,
+    "frames": 1742,
+    "avg": 16.83,
+    "p50": 16.7,
+    "p95": 16.8,
+    "calls": 17,
+    "tris": 3414
+   },
+   {
+    "cockpit": "on",
+    "orientation": "portrait",
+    "seed": 4242,
+    "check": {
+     "tick": 1800,
+     "hash": "e2e86078"
+    },
+    "hits": 2,
+    "frames": 1752,
+    "avg": 16.7,
+    "p50": 16.7,
+    "p95": 16.8,
+    "calls": 17,
+    "tris": 3366
+   },
+   {
+    "cockpit": "off",
+    "orientation": "landscape",
+    "seed": 4242,
+    "check": {
+     "tick": 1800,
+     "hash": "e2e86078"
+    },
+    "hits": 2,
+    "frames": 1748,
+    "avg": 16.76,
+    "p50": 16.7,
+    "p95": 16.7,
+    "calls": 15,
+    "tris": 3186
+   },
+   {
+    "cockpit": "off",
+    "orientation": "portrait",
+    "seed": 4242,
+    "check": {
+     "tick": 1800,
+     "hash": "e2e86078"
+    },
+    "hits": 2,
+    "frames": 1753,
+    "avg": 16.7,
+    "p50": 16.7,
+    "p95": 16.7,
+    "calls": 15,
+    "tris": 3186
+   },
+   {
+    "cockpit": "legacy",
+    "orientation": "landscape",
+    "seed": 4242,
+    "check": {
+     "tick": 1800,
+     "hash": "e2e86078"
+    },
+    "hits": 2,
+    "frames": 1756,
+    "avg": 16.68,
+    "p50": 16.7,
+    "p95": 16.7,
+    "calls": 15,
+    "tris": 3186
+   }
+  ],
+  "errors": []
+ },
+ "image_analysis": {
+  "before": {
+   "turnMean": [
+    9.38,
+    9.32,
+    9.47,
+    8.22,
+    7.37,
+    7.12,
+    7.43,
+    8.87,
+    11.28,
+    14.51,
+    16.32,
+    15.99,
+    17.3,
+    18.16,
+    18.37,
+    18.67,
+    18.83,
+    18.52,
+    17.07,
+    15.34,
+    13.47,
+    11.46,
+    9.56,
+    9.24,
+    9.39,
+    10.05,
+    11.09,
+    11.95,
+    12.47,
+    11.76,
+    11.93,
+    11.95,
+    12.18,
+    11.64,
+    10.94,
+    10.29
+   ],
+   "turnMaxStep": 3.22,
+   "turnRange": [
+    7.12,
+    18.83
+   ],
+   "ships": {
+    "sunward": {
+     "px": 10741,
+     "p10": 17.5,
+     "p50": 53.0,
+     "p90": 216.7,
+     "rgb": [
+      78,
+      84,
+      84
+     ],
+     "tealIndex": 6.2
+    },
+    "away": {
+     "px": 9924,
+     "p10": 17.0,
+     "p50": 50.5,
+     "p90": 212.1,
+     "rgb": [
+      96,
+      88,
+      86
+     ],
+     "tealIndex": -9.0
+    },
+    "side": {
+     "px": 55495,
+     "p10": 22.1,
+     "p50": 40.3,
+     "p90": 55.4,
+     "rgb": [
+      42,
+      43,
+      45
+     ],
+     "tealIndex": 1.9
+    },
+    "side2": {
+     "px": 23562,
+     "p10": 14.8,
+     "p50": 21.4,
+     "p90": 76.3,
+     "rgb": [
+      35,
+      36,
+      39
+     ],
+     "tealIndex": 3.1
+    }
+   }
+  },
+  "after": {
+   "turnMean": [
+    9.63,
+    9.62,
+    9.92,
+    8.53,
+    7.64,
+    7.27,
+    7.49,
+    8.9,
+    11.08,
+    14.45,
+    16.14,
+    15.88,
+    16.77,
+    17.58,
+    18.09,
+    19.43,
+    22.7,
+    23.06,
+    21.24,
+    19.02,
+    16.68,
+    14.99,
+    13.92,
+    13.99,
+    13.77,
+    11.45,
+    11.45,
+    11.98,
+    12.27,
+    11.79,
+    12.19,
+    12.22,
+    12.6,
+    12.01,
+    11.25,
+    10.52
+   ],
+   "turnMaxStep": 3.36,
+   "turnRange": [
+    7.27,
+    23.06
+   ],
+   "ships": {
+    "sunward": {
+     "px": 12185,
+     "p10": 14.9,
+     "p50": 34.7,
+     "p90": 86.8,
+     "rgb": [
+      53,
+      44,
+      43
+     ],
+     "tealIndex": -9.9
+    },
+    "away": {
+     "px": 9999,
+     "p10": 17.0,
+     "p50": 65.8,
+     "p90": 169.5,
+     "rgb": [
+      85,
+      76,
+      76
+     ],
+     "tealIndex": -9.1
+    },
+    "side": {
+     "px": 54410,
+     "p10": 21.7,
+     "p50": 39.8,
+     "p90": 53.5,
+     "rgb": [
+      42,
+      42,
+      44
+     ],
+     "tealIndex": 1.0
+    },
+    "side2": {
+     "px": 23588,
+     "p10": 14.8,
+     "p50": 21.4,
+     "p90": 68.1,
+     "rgb": [
+      35,
+      34,
+      37
+     ],
+     "tealIndex": 1.1
+    }
+   }
+  }
+ }
+}

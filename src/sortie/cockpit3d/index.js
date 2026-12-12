@@ -15,8 +15,9 @@ import { cockpitSpec, REQUIRED_VALUES, LIMITS } from './specs.js';
 import { pickMode, controlZones } from './layout.js';
 import { buildShell, disposeShell } from './shell.js';
 import { createDisplays, PAGE_SHOWS, textColours, BG } from './displays.js';
+import { SUN } from '../lighting.js';
 
-const KEY = new THREE.Vector3(-8, 12, 9).normalize();   // the world key light (render/scene.js)
+const KEY = SUN;   // 2.3c-2: the cockpit's key light comes from the Sortie sun (sortie/lighting.js)
 const params = new URLSearchParams(location.search);
 let scene = null, cam = null, light = null, shell = null, displays = null, sigLast = '', onLayout = null;
 let floorSince = 0, lowPower = false, lampSig = '';

@@ -17,6 +17,7 @@ let governor = null, lastFrame = 0;
 let classicGrid = null, classicDust = null;
 const classicBackdrop = [];          // sky dome, wisps, star shells, near stars (hidden by the Sortie)
 let classicBodies = null;            // { giant, ring, moon }
+let lights = null;                   // { fill, key, rim }
 
 /**
  * Phase 2.2b: the hidden Sortie prototype flies freely in every direction, so it hides
@@ -41,6 +42,9 @@ export function classicDistantBodies() {
   return classicBodies && { ...classicBodies, origin: CAM0.clone() };
 }
 
+/** Phase 2.3c-2: the scene's three lights, so the Sortie can light its world from one sun. Classic never calls this. */
+export function classicLights() { return lights; }
+
 export function initThree(onFrame) {
   frameHook = onFrame;
   const q = quality();
@@ -56,9 +60,10 @@ export function initThree(onFrame) {
   fitCamera(G.camera);
   G.clock = new THREE.Clock();
   // Lighting: cool sky fill, a warm key from a distant star, a teal rim from ahead.
-  G.scene.add(new THREE.HemisphereLight(0x5a7aa0, 0x0a0d12, 1.05));
+  const fill = new THREE.HemisphereLight(0x5a7aa0, 0x0a0d12, 1.05); G.scene.add(fill);
   const key = new THREE.DirectionalLight(0xffe2c0, 1.7); key.position.set(-8, 12, 9); G.scene.add(key);
   const rim = new THREE.PointLight(0x2fbfae, 2.4, 70); rim.position.set(10, 7, -14); G.scene.add(rim);
+  lights = { fill, key, rim };
   buildSky(q); buildWisps(q); buildDistantBodies(); buildStars(q); buildDust(q); buildArena();
   window.addEventListener('resize', () => {
     fitCamera(G.camera);

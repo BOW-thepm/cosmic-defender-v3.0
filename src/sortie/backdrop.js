@@ -13,12 +13,9 @@
 // Nothing here touches the simulation, and Classic never loads this module.
 import * as THREE from 'three';
 import { classicDistantBodies } from '../render/scene.js';
+import { dirOf, SUN } from './lighting.js';
 
 // Directions on the sky (heading 0 = −z, clockwise; elevation up). Fixed: the same sky every mission.
-const dirOf = (hDeg, eDeg) => {
-  const h = THREE.MathUtils.degToRad(hDeg), e = THREE.MathUtils.degToRad(eDeg);
-  return new THREE.Vector3(Math.sin(h) * Math.cos(e), Math.sin(e), -Math.cos(h) * Math.cos(e));
-};
 const BAND_N = new THREE.Vector3(.35, .88, -.32).normalize();   // pole of the tilted galactic plane
 const CORE = dirOf(120, -6);                                      // warm galactic core (in the band)
 const NEB = dirOf(150, 8);                                        // the one restrained nebula
@@ -26,7 +23,7 @@ const NEB = dirOf(150, 8);                                        // the one res
 // Cube face size per quality tier: 384² × 6 × 4 bytes ≈ 3.4 MB on low.
 const SKY_SIZE = { low: 384, medium: 512, high: 768 };
 
-const SKY_FRAG = `uniform vec3 uBandN, uNeb, uCore; varying vec3 vD;
+const SKY_FRAG = `uniform vec3 uBandN, uNeb, uCore, uSun; varying vec3 vD;
   float hash(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
   float noise(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
     return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
@@ -47,6 +44,11 @@ const SKY_FRAG = `uniform vec3 uBandN, uNeb, uCore; varying vec3 vD;
     c += mix(vec3(.08, .30, .33), vec3(.34, .12, .17), smoothstep(.3, .7, fbm(d * 3. + 1.))) * neb * .32;
     // Unresolved faint stars, baked (the bright stars stay crisp points in environment.js).
     c += vec3(.7, .78, .9) * pow(noise(d * 380.), 22.) * .5;
+    // The sun (2.3c-2): a small white-hot disc, a tight warm corona and a faint wide glow. No bloom pass.
+    float s = max(dot(d, uSun), 0.);
+    float disc = smoothstep(.99994, .99997, s);                       // about 0.45° across
+    c += vec3(1., .86, .68) * (pow(s, 900.) * .55 + pow(s, 90.) * .16 + pow(s, 10.) * .022);
+    c = mix(c, vec3(1., .97, .9), disc);
     gl_FragColor = vec4(c, 1.);
   }`;
 
@@ -59,7 +61,7 @@ function bakeSky(renderer, size) {
   const geo = new THREE.SphereGeometry(10, 64, 32);
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, depthTest: false,
-    uniforms: { uBandN: { value: BAND_N }, uNeb: { value: NEB }, uCore: { value: CORE } },
+    uniforms: { uBandN: { value: BAND_N }, uNeb: { value: NEB }, uCore: { value: CORE }, uSun: { value: SUN } },
     vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: SKY_FRAG,
   });
@@ -85,6 +87,7 @@ export function buildSortieBackdrop(renderer, scene, q) {
       offsets.push([m, m.position.clone().sub(bodies.origin)]);   // as seen from Classic's camera: same bearing, size and sky position
       const u = m.material.uniforms;
       if (u && u.uCam) u.uCam.value = camPos;                       // horizon fade relative to this camera (own uniform; Classic's CAM0 is untouched)
+      if (u && u.uSun) u.uSun.value = SUN;                          // 2.3c-2: day side and phase from the Sortie sun (Classic's SUN is untouched)
     }
   }
   info = { skySize: size, skyBytes: 6 * size * size * 4, bakeMs: +(tSky - t0).toFixed(1), totalMs: +(performance.now() - t0).toFixed(1), bodies: offsets.length };

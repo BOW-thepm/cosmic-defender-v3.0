@@ -1,0 +1,86 @@
+// Sortie lighting (Phase 2.3c-2, presentation only).
+//
+// One sun lights the whole Sortie. Its direction (SUN) is the single source for:
+//   • the key light on ships, rocks and everything else lit in the world;
+//   • the cockpit's own key light (cockpit3d), turned into cockpit space every frame;
+//   • the planet and moon shaders (day side, terminator, phase);
+//   • the sun disc and its faint glow baked into the sky (backdrop.js);
+//   • the reflection environment the ships' metal sees (warm where the sun is, deep navy elsewhere).
+// Fill is restrained: a cool, weak hemisphere light so shadow sides keep readable detail without
+// flattening the form. Classic's teal point light (fixed inside the arena, with no source) is
+// switched off. No light is added: the Sortie draws with one directional light and one hemisphere
+// light plus the shared pool for weapons and explosions. Classic never loads this module.
+import * as THREE from 'three';
+import { G } from '../core/state.js';
+import { classicLights } from '../render/scene.js';
+import { hangarEnvironment } from '../render/theme.js';
+
+/** Direction on the sky: heading 0 = −z (north), clockwise; elevation up. */
+export const dirOf = (hDeg, eDeg) => {
+  const h = THREE.MathUtils.degToRad(hDeg), e = THREE.MathUtils.degToRad(eDeg);
+  return new THREE.Vector3(Math.sin(h) * Math.cos(e), Math.sin(e), -Math.cos(h) * Math.cos(e));
+};
+
+/** The sun: heading 200° (south-south-west), 16° above the combat plane. Fixed for every mission. */
+export const SUN_HEADING = 200, SUN_ELEVATION = 16;
+export const SUN = dirOf(SUN_HEADING, SUN_ELEVATION);
+
+// Values (tuned against the before/after captures in docs/phase2_3c_2).
+const KEY = { color: 0xfff1de, intensity: 1.85 };                         // warm white, the only strong light
+const FILL = { sky: 0x34455e, ground: 0x0b0d12, intensity: .78 };         // was 0x5a7aa0 / 0x0a0d12 at 1.05
+const FOG = 0x070b13;                                                      // sky tone near the horizon (was Classic's 0x060c18)
+// Reflection environment for metal: [elevation stop, rgb] from straight down to straight up.
+const ENV_GRADIENT = [[-1, [6, 8, 12]], [-.15, [14, 20, 30]], [.1, [26, 37, 54]], [1, [32, 45, 64]]];
+const ENV_SUN = [255, 216, 168];
+
+let info = null;
+
+function lerpGradient(y) {
+  for (let i = 1; i < ENV_GRADIENT.length; i++) {
+    const [y1, c1] = ENV_GRADIENT[i];
+    if (y <= y1) { const [y0, c0] = ENV_GRADIENT[i - 1], t = (y - y0) / (y1 - y0); return c0.map((v, k) => v + (c1[k] - v) * t); }
+  }
+  return ENV_GRADIENT[ENV_GRADIENT.length - 1][1];
+}
+
+// Repaint the shared 64² reflection cube for the Sortie sun. Three.js samples a CubeTexture made from
+// images with x mirrored (world −x lives on the +x face), so each face pixel is painted with the world
+// direction (−gx, gy, gz) of its GL cube-map direction g.
+function relightEnvironment() {
+  const env = hangarEnvironment(), S = 64, faces = [];
+  const glDir = (f, sc, tc) => [[1, -tc, -sc], [-1, -tc, sc], [sc, 1, tc], [sc, -1, -tc], [sc, -tc, 1], [-sc, -tc, -1]][f];
+  const w = new THREE.Vector3();
+  for (let f = 0; f < 6; f++) {
+    const c = document.createElement('canvas'); c.width = c.height = S;
+    const x = c.getContext('2d'), img = x.createImageData(S, S);
+    for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+      const g = glDir(f, (i + .5) / S * 2 - 1, (j + .5) / S * 2 - 1);
+      w.set(-g[0], g[1], g[2]).normalize();
+      const base = lerpGradient(w.y), s = Math.max(w.dot(SUN), 0), glow = Math.pow(s, 28) * .95 + Math.pow(s, 4) * .16;
+      const o = (j * S + i) * 4;
+      for (let k = 0; k < 3; k++) img.data[o + k] = Math.min(255, base[k] + ENV_SUN[k] * glow);
+      img.data[o + 3] = 255;
+    }
+    x.putImageData(img, 0, 0); faces.push(c);
+  }
+  env.image = faces; env.needsUpdate = true;
+}
+
+/** Apply once, before the Sortie's shaders are compiled (Sortie pages only). */
+export function applySortieLighting() {
+  if (info || !G.scene) return info;
+  const L = classicLights();
+  if (L) {
+    L.key.color.set(KEY.color); L.key.intensity = KEY.intensity;
+    L.key.position.copy(SUN).multiplyScalar(100); L.key.target.position.set(0, 0, 0); // a directional light: only the direction matters
+    L.fill.color.set(FILL.sky); L.fill.groundColor.set(FILL.ground); L.fill.intensity = FILL.intensity;
+    L.rim.visible = false;                                                             // the sourceless teal arena light
+  }
+  if (G.scene.fog) G.scene.fog.color.set(FOG);
+  relightEnvironment();
+  info = { sun: [SUN_HEADING, SUN_ELEVATION], key: { ...KEY }, fill: { ...FILL }, fog: FOG, tealRimOff: !!L };
+  return info;
+}
+
+/** QA: the lighting as applied. */
+export function lightingInfo() { return info && JSON.parse(JSON.stringify(info)); }

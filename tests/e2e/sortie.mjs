@@ -1,4 +1,4 @@
-// Phase 2.2b Sortie prototype tests (S1–S9; S10 reduced motion added in 2.3a; S11 backdrop added in 2.3c-1). Everything runs locally: a preview-style
+// Phase 2.2b Sortie prototype tests (S1–S9; S10 reduced motion added in 2.3a; S11 backdrop added in 2.3c-1; S12 lighting added in 2.3c-2). Everything runs locally: a preview-style
 // build (VITE_SORTIE=1, local relay URL), a production build (no flag), the relay under
 // `wrangler dev --local` for the phone controller, and Chromium for desktop and phones.
 //   node tests/e2e/sortie.mjs          (env SORTIE_ONLY=S2,S8 to run some groups)
@@ -530,6 +530,53 @@ async function S11() {
   await c.ctx.close();
 }
 
+// ── S12 Lighting (Phase 2.3c-2): one sun drives the key light, the cockpit light, the bodies, the sky and reflections ──
+async function S12() {
+  const dirs = () => window.__CD__ && (() => {
+    const G = window.__CD__.G, deg = v => { const n = v.clone().normalize(); return [Math.atan2(n.x, -n.z) * 57.29578, Math.asin(n.y) * 57.29578]; };
+    const L = { dir: [], hemi: [], point: [], spot: 0 };
+    G.scene.traverse(o => { if (!o.isLight) return;
+      if (o.isDirectionalLight) L.dir.push({ visible: o.visible, i: o.intensity, d: deg(o.position.clone().sub(o.target.position)) });
+      else if (o.isHemisphereLight) L.hemi.push({ visible: o.visible, i: o.intensity, sky: o.color.getHexString(), ground: o.groundColor.getHexString() });
+      else if (o.isPointLight) L.point.push({ visible: o.visible, i: o.intensity, dist: o.distance, col: o.color.getHexString() }); });
+    const bodies = []; G.scene.traverse(o => { if (o.isMesh && o.material && o.material.uniforms && o.material.uniforms.uSun) bodies.push(deg(o.material.uniforms.uSun.value)); });
+    return { L, bodies, fog: G.scene.fog && G.scene.fog.color.getHexString(), lighting: window.__CD__.sortie ? window.__CD__.sortie.lighting() : null };
+  })();
+  const near = (a, b, tol = .05) => Math.abs(((a[0] - b[0]) % 360 + 540) % 360 - 180) < tol && Math.abs(a[1] - b[1]) < tol; // headings compared modulo 360°
+  const { ctx, page } = await open(PRE + '/?sortie=1&quality=high&cockpit=on');
+  await sortieReady(page);
+  await page.evaluate(() => window.__CD__.sortie.launch(31, 0));
+  await sleep(500);
+  const s = await page.evaluate(dirs);
+  // The cockpit key light, back in world space, for three headings.
+  const ck = [];
+  for (const h of [0, 120, 250]) {
+    ck.push(await page.evaluate(async hDeg => { const C = window.__CD__, G = C.G; C.sortie.hold(true); G.sortie.flight.heading = hDeg * Math.PI / 180;
+      C.step({ mx: 0, my: 0, sx: 0, sy: 0, fire: false, taps: 0, spc: 0, sec: 0, dx: 0, dy: 0 });
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const v = new G.camera.position.constructor(...C.sortie.cockpit.light()).transformDirection(G.camera.matrixWorld).normalize();
+      return [Math.atan2(v.x, -v.z) * 57.29578, Math.asin(v.y) * 57.29578]; }, h));
+  }
+  await ctx.close();
+  const sun = s.lighting && s.lighting.sun, key = s.L.dir.filter(d => d.visible && d.i > 0);
+  const teal = s.L.point.filter(p => p.visible && p.dist === 70);
+  metrics.lighting = { sun, key: key.map(k => k.d), cockpit: ck, bodies: s.bodies, fill: s.L.hemi, fog: s.fog, pointLights: s.L.point.length };
+  record('S12a', 'One sun: the key light, the planet and moon shaders and the cockpit key light (at 3 headings) all point at the same sun direction',
+    !!sun && key.length === 1 && near(key[0].d, sun) && s.bodies.length >= 2 && s.bodies.every(b => near(b, sun)) && ck.every(c => near(c, sun, .25)),
+    `sun ${sun}; key ${key.map(k => k.d.map(v => v.toFixed(2)))}; bodies ${s.bodies.map(b => b.map(v => v.toFixed(1)))}; cockpit ${ck.map(c => c.map(v => v.toFixed(1)))}`);
+  record('S12b', 'Teal arena light off, fill restrained (hemisphere < 0.9, was 1.05), one directional and one hemisphere light (none added)',
+    teal.length === 0 && s.L.hemi.length === 1 && s.L.hemi[0].i < .9 && s.L.dir.length === 1 && !s.L.spot,
+    `teal ${teal.length}; hemi ${JSON.stringify(s.L.hemi)}; directional ${s.L.dir.length}; point lights ${s.L.point.length} (the shared pool and the switched-off teal light)`);
+  // Classic keeps its lighting.
+  const c = await open(PRE + '/');
+  await sleep(800);
+  const k = await c.page.evaluate(dirs);
+  await c.ctx.close();
+  const kd = k.L.dir[0], kt = k.L.point.filter(p => p.visible && p.dist === 70 && p.col === '2fbfae' && p.i === 2.4);
+  record('S12c', 'Classic page keeps its own lighting: key light, teal light, hemisphere 1.05, fog colour',
+    !k.lighting && kd && Math.abs(kd.i - 1.7) < 1e-6 && kt.length === 1 && k.L.hemi[0].i === 1.05 && k.L.hemi[0].sky === '5a7aa0' && k.fog === '060c18', JSON.stringify({ key: kd, teal: kt.length, hemi: k.L.hemi, fog: k.fog }));
+}
+
 // ── Run ──
 try {
   console.log('Building preview (VITE_SORTIE=1) and production bundles…');
@@ -537,7 +584,7 @@ try {
   build('dist-sortie-prod', { VITE_RELAY_URL: `ws://127.0.0.1:${RELAY_PORT}` });
   await serve('dist-sortie', PRE_PORT); await serve('dist-sortie-prod', PROD_PORT);
   browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
-  for (const [id, fn] of [['S1', S1], ['S2', S2], ['S3', S3], ['S4', S4], ['S5', S5], ['S6', S6], ['S7', S7], ['S8', S8], ['S9', S9], ['S10', S10], ['S11', S11]]) {
+  for (const [id, fn] of [['S1', S1], ['S2', S2], ['S3', S3], ['S4', S4], ['S5', S5], ['S6', S6], ['S7', S7], ['S8', S8], ['S9', S9], ['S10', S10], ['S11', S11], ['S12', S12]]) {
     if (!want(id)) continue;
     try { await fn(); } catch (e) { record(id, 'group threw', false, String(e && e.stack || e).split('\n').slice(0, 3).join(' | ')); }
   }
