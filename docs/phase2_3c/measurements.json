@@ -1,0 +1,1943 @@
+{
+ "current_audit": {
+  "views": [
+   {
+    "tag": "off",
+    "h": 0,
+    "calls": 16,
+    "tris": 4834,
+    "cam": [
+     0,
+     0.7,
+     -0.4
+    ]
+   },
+   {
+    "tag": "off",
+    "h": 45,
+    "calls": 13,
+    "tris": 2848,
+    "cam": [
+     0.28,
+     0.7,
+     -0.28
+    ]
+   },
+   {
+    "tag": "off",
+    "h": 90,
+    "calls": 11,
+    "tris": 2126,
+    "cam": [
+     0.4,
+     0.7,
+     0
+    ]
+   },
+   {
+    "tag": "off",
+    "h": 135,
+    "calls": 9,
+    "tris": 2122,
+    "cam": [
+     0.28,
+     0.7,
+     0.28
+    ]
+   },
+   {
+    "tag": "off",
+    "h": 180,
+    "calls": 9,
+    "tris": 2122,
+    "cam": [
+     0,
+     0.7,
+     0.4
+    ]
+   },
+   {
+    "tag": "off",
+    "h": 225,
+    "calls": 9,
+    "tris": 2122,
+    "cam": [
+     -0.28,
+     0.7,
+     0.28
+    ]
+   },
+   {
+    "tag": "off",
+    "h": 270,
+    "calls": 10,
+    "tris": 2124,
+    "cam": [
+     -0.4,
+     0.7,
+     0
+    ]
+   },
+   {
+    "tag": "off",
+    "h": 315,
+    "calls": 13,
+    "tris": 4110,
+    "cam": [
+     -0.28,
+     0.7,
+     -0.28
+    ]
+   },
+   {
+    "tag": "on",
+    "h": 0,
+    "calls": 19,
+    "tris": 5284,
+    "cam": [
+     0,
+     0.7,
+     -0.4
+    ]
+   },
+   {
+    "tag": "on",
+    "h": 45,
+    "calls": 16,
+    "tris": 3298,
+    "cam": [
+     0.28,
+     0.7,
+     -0.28
+    ]
+   },
+   {
+    "tag": "on",
+    "h": 90,
+    "calls": 14,
+    "tris": 2576,
+    "cam": [
+     0.4,
+     0.7,
+     0
+    ]
+   },
+   {
+    "tag": "on",
+    "h": 135,
+    "calls": 12,
+    "tris": 2572,
+    "cam": [
+     0.28,
+     0.7,
+     0.28
+    ]
+   },
+   {
+    "tag": "on",
+    "h": 180,
+    "calls": 12,
+    "tris": 2572,
+    "cam": [
+     0,
+     0.7,
+     0.4
+    ]
+   },
+   {
+    "tag": "on",
+    "h": 225,
+    "calls": 12,
+    "tris": 2572,
+    "cam": [
+     -0.28,
+     0.7,
+     0.28
+    ]
+   },
+   {
+    "tag": "on",
+    "h": 270,
+    "calls": 13,
+    "tris": 2574,
+    "cam": [
+     -0.4,
+     0.7,
+     0
+    ]
+   },
+   {
+    "tag": "on",
+    "h": 315,
+    "calls": 16,
+    "tris": 4560,
+    "cam": [
+     -0.28,
+     0.7,
+     -0.28
+    ]
+   },
+   {
+    "tag": "phone-low",
+    "h": 0,
+    "calls": 16,
+    "tris": 4758,
+    "cam": [
+     0,
+     0.7,
+     -0.4
+    ]
+   },
+   {
+    "tag": "phone-low",
+    "h": 90,
+    "calls": 12,
+    "tris": 2052,
+    "cam": [
+     0.4,
+     0.7,
+     0
+    ]
+   },
+   {
+    "tag": "phone-low",
+    "h": 180,
+    "calls": 11,
+    "tris": 2050,
+    "cam": [
+     0,
+     0.7,
+     0.4
+    ]
+   },
+   {
+    "tag": "phone-low",
+    "h": 270,
+    "calls": 12,
+    "tris": 2052,
+    "cam": [
+     -0.4,
+     0.7,
+     0
+    ]
+   }
+  ],
+  "inventory": {
+   "rows": [
+    {
+     "type": "HemisphereLight",
+     "visible": true,
+     "count": 1,
+     "prims": 0,
+     "dist": 1,
+     "pos": [
+      0,
+      1,
+      0
+     ],
+     "ro": 0,
+     "light": {
+      "color": "5a7aa0",
+      "i": 1.05
+     }
+    },
+    {
+     "type": "DirectionalLight",
+     "visible": true,
+     "count": 1,
+     "prims": 0,
+     "dist": 17,
+     "pos": [
+      -8,
+      12,
+      9
+     ],
+     "ro": 0,
+     "light": {
+      "color": "ffe2c0",
+      "i": 1.7
+     }
+    },
+    {
+     "type": "PointLight",
+     "visible": true,
+     "count": 1,
+     "prims": 0,
+     "dist": 18.6,
+     "pos": [
+      10,
+      7,
+      -14
+     ],
+     "ro": 0,
+     "light": {
+      "color": "2fbfae",
+      "i": 2.4,
+      "d": 70
+     }
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 1520,
+     "dist": 0,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "ro": -10,
+     "fog": false
+    },
+    {
+     "type": "Sprite",
+     "visible": true,
+     "mat": "SpriteMaterial",
+     "count": 1,
+     "prims": 6,
+     "dist": 349.2,
+     "pos": [
+      -211.1,
+      30.1,
+      -276.5
+     ],
+     "ro": -9,
+     "fog": false
+    },
+    {
+     "type": "Sprite",
+     "visible": true,
+     "mat": "SpriteMaterial",
+     "count": 1,
+     "prims": 6,
+     "dist": 348.2,
+     "pos": [
+      168.4,
+      36.4,
+      -302.7
+     ],
+     "ro": -9,
+     "fog": false
+    },
+    {
+     "type": "Sprite",
+     "visible": true,
+     "mat": "SpriteMaterial",
+     "count": 1,
+     "prims": 6,
+     "dist": 347,
+     "pos": [
+      -49.6,
+      55.1,
+      -339
+     ],
+     "ro": -9,
+     "fog": false
+    },
+    {
+     "type": "Sprite",
+     "visible": true,
+     "mat": "SpriteMaterial",
+     "count": 1,
+     "prims": 6,
+     "dist": 351.5,
+     "pos": [
+      275.4,
+      23.8,
+      -217.1
+     ],
+     "ro": -9,
+     "fog": false
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "ShaderMaterial",
+     "count": 1,
+     "prims": 1840,
+     "dist": 277,
+     "pos": [
+      -94.4,
+      12.6,
+      -260.1
+     ],
+     "ro": -9,
+     "fog": false
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "ShaderMaterial",
+     "count": 1,
+     "prims": 144,
+     "dist": 277,
+     "pos": [
+      -94.4,
+      12.6,
+      -260.1
+     ],
+     "ro": -8,
+     "fog": false
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "ShaderMaterial",
+     "count": 1,
+     "prims": 720,
+     "dist": 286.9,
+     "pos": [
+      77.5,
+      21.7,
+      -275.3
+     ],
+     "ro": -9,
+     "fog": false
+    },
+    {
+     "type": "Points",
+     "visible": true,
+     "mat": "PointsMaterial",
+     "count": 1,
+     "prims": 2200,
+     "dist": 0,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "ro": -8,
+     "fog": false
+    },
+    {
+     "type": "Points",
+     "visible": true,
+     "mat": "PointsMaterial",
+     "count": 1,
+     "prims": 110,
+     "dist": 0,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "ro": -8,
+     "fog": false
+    },
+    {
+     "type": "Points",
+     "visible": true,
+     "mat": "PointsMaterial",
+     "count": 1,
+     "prims": 700,
+     "dist": 0,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Points",
+     "visible": false,
+     "mat": "ShaderMaterial",
+     "count": 1,
+     "prims": 260,
+     "dist": 0,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "ro": 0,
+     "fog": false
+    },
+    {
+     "type": "Mesh",
+     "visible": false,
+     "mat": "ShaderMaterial",
+     "count": 1,
+     "prims": 2,
+     "dist": 5.5,
+     "pos": [
+      0,
+      -5.5,
+      0
+     ],
+     "ro": 0,
+     "fog": false
+    },
+    {
+     "type": "PointLight",
+     "visible": true,
+     "count": 1,
+     "prims": 0,
+     "dist": 0,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "ro": 0,
+     "light": {
+      "color": "ffffff",
+      "i": 0,
+      "d": 1
+     }
+    },
+    {
+     "type": "PointLight",
+     "visible": true,
+     "count": 1,
+     "prims": 0,
+     "dist": 0,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "ro": 0,
+     "light": {
+      "color": "ffffff",
+      "i": 0,
+      "d": 1
+     }
+    },
+    {
+     "type": "PointLight",
+     "visible": true,
+     "count": 1,
+     "prims": 0,
+     "dist": 0,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "ro": 0,
+     "light": {
+      "color": "ffffff",
+      "i": 0,
+      "d": 1
+     }
+    },
+    {
+     "type": "PointLight",
+     "visible": true,
+     "count": 1,
+     "prims": 0,
+     "dist": 0,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "ro": 0,
+     "light": {
+      "color": "ffffff",
+      "i": 0,
+      "d": 1
+     }
+    },
+    {
+     "type": "PointLight",
+     "visible": true,
+     "count": 1,
+     "prims": 0,
+     "dist": 0,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "ro": 0,
+     "light": {
+      "color": "ffffff",
+      "i": 0,
+      "d": 1
+     }
+    },
+    {
+     "type": "PointLight",
+     "visible": true,
+     "count": 1,
+     "prims": 0,
+     "dist": 0,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "ro": 0,
+     "light": {
+      "color": "ffffff",
+      "i": 0,
+      "d": 1
+     }
+    },
+    {
+     "type": "PointLight",
+     "visible": true,
+     "count": 1,
+     "prims": 0,
+     "dist": 0,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "ro": 0,
+     "light": {
+      "color": "ffffff",
+      "i": 0,
+      "d": 1
+     }
+    },
+    {
+     "type": "PointLight",
+     "visible": true,
+     "count": 1,
+     "prims": 0,
+     "dist": 0,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "ro": 0,
+     "light": {
+      "color": "ffffff",
+      "i": 0,
+      "d": 1
+     }
+    },
+    {
+     "type": "PointLight",
+     "visible": true,
+     "count": 1,
+     "prims": 0,
+     "dist": 0,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "ro": 0,
+     "light": {
+      "color": "ffffff",
+      "i": 0,
+      "d": 1
+     }
+    },
+    {
+     "type": "PointLight",
+     "visible": true,
+     "count": 1,
+     "prims": 0,
+     "dist": 0,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "ro": 0,
+     "light": {
+      "color": "ffffff",
+      "i": 0,
+      "d": 1
+     }
+    },
+    {
+     "type": "PointLight",
+     "visible": true,
+     "count": 1,
+     "prims": 0,
+     "dist": 0,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "ro": 0,
+     "light": {
+      "color": "ffffff",
+      "i": 0,
+      "d": 1
+     }
+    },
+    {
+     "type": "PointLight",
+     "visible": true,
+     "count": 1,
+     "prims": 0,
+     "dist": 0,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "ro": 0,
+     "light": {
+      "color": "ffffff",
+      "i": 0,
+      "d": 1
+     }
+    },
+    {
+     "type": "PointLight",
+     "visible": true,
+     "count": 1,
+     "prims": 0,
+     "dist": 0,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "ro": 0,
+     "light": {
+      "color": "9fe6ff",
+      "i": 0,
+      "d": 8
+     }
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "MeshStandardMaterial",
+     "count": 1,
+     "prims": 128,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 116,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Points",
+     "visible": true,
+     "mat": "PointsMaterial",
+     "count": 1,
+     "prims": 1,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": false,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 80,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 140,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "MeshStandardMaterial",
+     "count": 1,
+     "prims": 232,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 128,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Points",
+     "visible": true,
+     "mat": "PointsMaterial",
+     "count": 1,
+     "prims": 2,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": false,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 80,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 140,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "MeshStandardMaterial",
+     "count": 1,
+     "prims": 248,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 140,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Points",
+     "visible": true,
+     "mat": "PointsMaterial",
+     "count": 1,
+     "prims": 2,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": false,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 80,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 140,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "MeshStandardMaterial",
+     "count": 1,
+     "prims": 428,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 384,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Points",
+     "visible": true,
+     "mat": "PointsMaterial",
+     "count": 1,
+     "prims": 4,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 768,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": false,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 80,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 140,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": false,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 24,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 32,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": false,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 512,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 8,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 168,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": false,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 512,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 8,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 168,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": false,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 512,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 8,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 168,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": false,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 512,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 8,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 168,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": false,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 512,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 8,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 168,
+     "dist": 999,
+     "pos": [
+      0,
+      -999,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": false,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 168,
+     "dist": 0,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": false,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 8,
+     "dist": 0,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": false,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 4,
+     "dist": 0,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": false,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 36,
+     "dist": 0,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": false,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 8,
+     "dist": 0,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": false,
+     "mat": "MeshBasicMaterial",
+     "count": 1,
+     "prims": 80,
+     "dist": 0,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    },
+    {
+     "type": "Mesh",
+     "visible": false,
+     "mat": "ShaderMaterial",
+     "count": 1,
+     "prims": 720,
+     "dist": 0,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "ro": 0,
+     "fog": false
+    },
+    {
+     "type": "Mesh",
+     "visible": true,
+     "mat": "ShaderMaterial",
+     "count": 1,
+     "prims": 2,
+     "dist": 4,
+     "pos": [
+      0,
+      -4,
+      0
+     ],
+     "ro": -1,
+     "fog": false
+    },
+    {
+     "type": "Points",
+     "visible": true,
+     "mat": "ShaderMaterial",
+     "count": 1,
+     "prims": 64,
+     "dist": 0,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "ro": 0,
+     "fog": false
+    },
+    {
+     "type": "Points",
+     "visible": true,
+     "mat": "ShaderMaterial",
+     "count": 1,
+     "prims": 420,
+     "dist": 0,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "ro": 0,
+     "fog": false
+    },
+    {
+     "type": "Points",
+     "visible": true,
+     "mat": "PointsMaterial",
+     "count": 1,
+     "prims": 1600,
+     "dist": 0.8,
+     "pos": [
+      -0.3,
+      0.7,
+      -0.3
+     ],
+     "ro": 0,
+     "fog": false
+    },
+    {
+     "type": "InstancedMesh",
+     "visible": true,
+     "mat": "MeshStandardMaterial",
+     "count": 30,
+     "prims": 20,
+     "dist": 0,
+     "pos": [
+      0,
+      0,
+      0
+     ],
+     "ro": 0,
+     "fog": true
+    }
+   ],
+   "fog": {
+    "color": "060c18",
+    "density": 0.0058
+   },
+   "far": 700,
+   "near": 0.1,
+   "fov": 60.4
+  },
+  "giant": {
+   "pos": [
+    -94.38241121074239,
+    12.591315009283214,
+    -260.1064252995106
+   ],
+   "r": 13.16882294164045
+  },
+  "parallax": [
+   {
+    "x": 0,
+    "z": 0,
+    "heading": -19.9,
+    "dist": 276.7,
+    "angDiamDeg": 5.45
+   },
+   {
+    "x": 60,
+    "z": 0,
+    "heading": -30.7,
+    "dist": 302.5,
+    "angDiamDeg": 4.99
+   },
+   {
+    "x": -60,
+    "z": 0,
+    "heading": -7.5,
+    "dist": 262.4,
+    "angDiamDeg": 5.75
+   },
+   {
+    "x": 0,
+    "z": 60,
+    "heading": -16.4,
+    "dist": 333.7,
+    "angDiamDeg": 4.52
+   },
+   {
+    "x": 0,
+    "z": -60,
+    "heading": -25.3,
+    "dist": 221.2,
+    "angDiamDeg": 6.81
+   }
+  ]
+ },
+ "concept_measurements": {
+  "views": [
+   {
+    "variant": "current",
+    "cockpit": "off",
+    "tier": "high",
+    "h": 0,
+    "calls": 16,
+    "tris": 4834
+   },
+   {
+    "variant": "current",
+    "cockpit": "off",
+    "tier": "high",
+    "h": 45,
+    "calls": 13,
+    "tris": 2848
+   },
+   {
+    "variant": "current",
+    "cockpit": "off",
+    "tier": "high",
+    "h": 90,
+    "calls": 11,
+    "tris": 2126
+   },
+   {
+    "variant": "current",
+    "cockpit": "off",
+    "tier": "high",
+    "h": 135,
+    "calls": 9,
+    "tris": 2122
+   },
+   {
+    "variant": "current",
+    "cockpit": "off",
+    "tier": "high",
+    "h": 180,
+    "calls": 9,
+    "tris": 2122
+   },
+   {
+    "variant": "current",
+    "cockpit": "off",
+    "tier": "high",
+    "h": 225,
+    "calls": 9,
+    "tris": 2122
+   },
+   {
+    "variant": "current",
+    "cockpit": "off",
+    "tier": "high",
+    "h": 270,
+    "calls": 10,
+    "tris": 2124
+   },
+   {
+    "variant": "current",
+    "cockpit": "off",
+    "tier": "high",
+    "h": 315,
+    "calls": 13,
+    "tris": 4110
+   },
+   {
+    "variant": "concept",
+    "cockpit": "off",
+    "tier": "high",
+    "h": 0,
+    "calls": 13,
+    "tris": 28224
+   },
+   {
+    "variant": "concept",
+    "cockpit": "off",
+    "tier": "high",
+    "h": 45,
+    "calls": 15,
+    "tris": 29676
+   },
+   {
+    "variant": "concept",
+    "cockpit": "off",
+    "tier": "high",
+    "h": 90,
+    "calls": 15,
+    "tris": 29676
+   },
+   {
+    "variant": "concept",
+    "cockpit": "off",
+    "tier": "high",
+    "h": 135,
+    "calls": 13,
+    "tris": 28224
+   },
+   {
+    "variant": "concept",
+    "cockpit": "off",
+    "tier": "high",
+    "h": 180,
+    "calls": 13,
+    "tris": 28224
+   },
+   {
+    "variant": "concept",
+    "cockpit": "off",
+    "tier": "high",
+    "h": 225,
+    "calls": 13,
+    "tris": 28224
+   },
+   {
+    "variant": "concept",
+    "cockpit": "off",
+    "tier": "high",
+    "h": 270,
+    "calls": 13,
+    "tris": 28224
+   },
+   {
+    "variant": "concept",
+    "cockpit": "off",
+    "tier": "high",
+    "h": 315,
+    "calls": 13,
+    "tris": 28224
+   },
+   {
+    "variant": "current",
+    "cockpit": "on",
+    "tier": "high",
+    "h": 0,
+    "calls": 19,
+    "tris": 5284
+   },
+   {
+    "variant": "current",
+    "cockpit": "on",
+    "tier": "high",
+    "h": 45,
+    "calls": 16,
+    "tris": 3298
+   },
+   {
+    "variant": "current",
+    "cockpit": "on",
+    "tier": "high",
+    "h": 90,
+    "calls": 14,
+    "tris": 2576
+   },
+   {
+    "variant": "current",
+    "cockpit": "on",
+    "tier": "high",
+    "h": 135,
+    "calls": 12,
+    "tris": 2572
+   },
+   {
+    "variant": "current",
+    "cockpit": "on",
+    "tier": "high",
+    "h": 180,
+    "calls": 12,
+    "tris": 2572
+   },
+   {
+    "variant": "current",
+    "cockpit": "on",
+    "tier": "high",
+    "h": 225,
+    "calls": 12,
+    "tris": 2572
+   },
+   {
+    "variant": "current",
+    "cockpit": "on",
+    "tier": "high",
+    "h": 270,
+    "calls": 13,
+    "tris": 2574
+   },
+   {
+    "variant": "current",
+    "cockpit": "on",
+    "tier": "high",
+    "h": 315,
+    "calls": 16,
+    "tris": 4560
+   },
+   {
+    "variant": "concept",
+    "cockpit": "on",
+    "tier": "high",
+    "h": 0,
+    "calls": 16,
+    "tris": 28674
+   },
+   {
+    "variant": "concept",
+    "cockpit": "on",
+    "tier": "high",
+    "h": 45,
+    "calls": 18,
+    "tris": 30126
+   },
+   {
+    "variant": "concept",
+    "cockpit": "on",
+    "tier": "high",
+    "h": 90,
+    "calls": 18,
+    "tris": 30126
+   },
+   {
+    "variant": "concept",
+    "cockpit": "on",
+    "tier": "high",
+    "h": 135,
+    "calls": 16,
+    "tris": 28674
+   },
+   {
+    "variant": "concept",
+    "cockpit": "on",
+    "tier": "high",
+    "h": 180,
+    "calls": 16,
+    "tris": 28674
+   },
+   {
+    "variant": "concept",
+    "cockpit": "on",
+    "tier": "high",
+    "h": 225,
+    "calls": 16,
+    "tris": 28674
+   },
+   {
+    "variant": "concept",
+    "cockpit": "on",
+    "tier": "high",
+    "h": 270,
+    "calls": 16,
+    "tris": 28674
+   },
+   {
+    "variant": "concept",
+    "cockpit": "on",
+    "tier": "high",
+    "h": 315,
+    "calls": 16,
+    "tris": 28674
+   },
+   {
+    "variant": "current",
+    "cockpit": "on",
+    "tier": "low",
+    "h": 0,
+    "calls": 16,
+    "tris": 4758
+   },
+   {
+    "variant": "current",
+    "cockpit": "on",
+    "tier": "low",
+    "h": 90,
+    "calls": 12,
+    "tris": 2052
+   },
+   {
+    "variant": "current",
+    "cockpit": "on",
+    "tier": "low",
+    "h": 180,
+    "calls": 11,
+    "tris": 2050
+   },
+   {
+    "variant": "current",
+    "cockpit": "on",
+    "tier": "low",
+    "h": 270,
+    "calls": 12,
+    "tris": 2052
+   },
+   {
+    "variant": "concept",
+    "cockpit": "on",
+    "tier": "low",
+    "h": 0,
+    "calls": 15,
+    "tris": 14660
+   },
+   {
+    "variant": "concept",
+    "cockpit": "on",
+    "tier": "low",
+    "h": 90,
+    "calls": 17,
+    "tris": 16112
+   },
+   {
+    "variant": "concept",
+    "cockpit": "on",
+    "tier": "low",
+    "h": 180,
+    "calls": 15,
+    "tris": 14660
+   },
+   {
+    "variant": "concept",
+    "cockpit": "on",
+    "tier": "low",
+    "h": 270,
+    "calls": 15,
+    "tris": 14660
+   }
+  ],
+  "bake": {
+   "high": {
+    "hidden": [
+     "Mesh:SphereGeometry",
+     "Sprite:BufferGeometry",
+     "Sprite:BufferGeometry",
+     "Sprite:BufferGeometry",
+     "Sprite:BufferGeometry",
+     "Mesh:SphereGeometry",
+     "Mesh:RingGeometry",
+     "Mesh:SphereGeometry",
+     "Points:BufferGeometry",
+     "Points:BufferGeometry",
+     "Points:BufferGeometry",
+     "Mesh:IcosahedronGeometry"
+    ],
+    "skyMs": 11.8,
+    "bakeMs": 71.3,
+    "totalMs": 99.7,
+    "rocks": [
+     36,
+     28,
+     29,
+     40
+    ],
+    "rockTris": 17040,
+    "stationTris": 1452,
+    "planetTris": 6240,
+    "texMB": 21.5,
+    "skySize": 768
+   },
+   "low": {
+    "hidden": [
+     "Mesh:SphereGeometry",
+     "Sprite:BufferGeometry",
+     "Sprite:BufferGeometry",
+     "Mesh:SphereGeometry",
+     "Mesh:RingGeometry",
+     "Mesh:SphereGeometry",
+     "Points:BufferGeometry",
+     "Points:BufferGeometry",
+     "Points:BufferGeometry",
+     "Mesh:IcosahedronGeometry"
+    ],
+    "skyMs": 6.3,
+    "bakeMs": 70.4,
+    "totalMs": 91,
+    "rocks": [
+     20,
+     17,
+     11,
+     21
+    ],
+    "rockTris": 5520,
+    "stationTris": 1452,
+    "planetTris": 3968,
+    "texMB": 5.9,
+    "skySize": 384
+   }
+  },
+  "perf": [
+   {
+    "variant": "current",
+    "frames": 475,
+    "avg": 21.09,
+    "p50": 16.7,
+    "p95": 33.4,
+    "calls": 22,
+    "tris": 2682,
+    "dpr": 1.25,
+    "check": null
+   },
+   {
+    "variant": "concept",
+    "frames": 522,
+    "avg": 19.19,
+    "p50": 16.7,
+    "p95": 33.4,
+    "calls": 24,
+    "tris": 15236,
+    "dpr": 1.25,
+    "check": null
+   },
+   {
+    "variant": "current",
+    "frames": 492,
+    "avg": 20.36,
+    "p50": 16.7,
+    "p95": 33.4,
+    "calls": 23,
+    "tris": 2690,
+    "dpr": 1.25,
+    "check": null
+   },
+   {
+    "variant": "concept",
+    "frames": 553,
+    "avg": 18.11,
+    "p50": 16.7,
+    "p95": 33.3,
+    "calls": 27,
+    "tris": 15300,
+    "dpr": 1.25,
+    "check": null
+   }
+  ]
+ }
+}
