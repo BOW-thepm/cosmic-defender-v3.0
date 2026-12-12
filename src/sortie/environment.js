@@ -7,13 +7,18 @@
 //   • boundary beacons on the combat plane at the hard edge;
 //   • space dust that wraps around the camera (parallax sells speed and turning);
 //   • a full star sphere that travels with the camera (stars in every direction);
-//   • a ring of slow-tumbling rocks far outside the arena as turning landmarks.
+//   • a ring of rocks far outside the arena as turning landmarks (fixed in the world since 2.3c-1:
+//     a landmark that orbits the arena is no landmark);
+//   • the backdrop (backdrop.js, 2.3c-1): a baked full-circle sky and the distant bodies, carried with
+//     the camera so they show no parallax and no drift. Classic's own backdrop is hidden.
 // Counts scale with the quality tier. Everything is built once.
 import * as THREE from 'three';
 import { G } from '../core/state.js';
 import { ARENA, PLANE_Y } from '../data/sortie.js';
 import { quality } from '../render/quality.js';
 import { glowTexture } from '../render/theme.js';
+import { setClassicBackdrop } from '../render/scene.js';
+import { buildSortieBackdrop, updateSortieBackdrop } from './backdrop.js';
 
 const uni = { uCam: { value: new THREE.Vector3() }, uT: { value: 0 } };
 let stars = null, rocks = null, built = false;
@@ -130,6 +135,8 @@ export function buildSortieEnvironment() {
   const grid = buildGrid(), beacons = buildBeacons(), dust = buildDust(q);
   stars = buildStars(q); rocks = buildRocks(q);
   G.scene.add(grid, beacons, dust, stars, rocks);
+  setClassicBackdrop(false);
+  buildSortieBackdrop(G.renderer, G.scene, q);
   // A Sortie looks further than Classic's corridor: thinner fog so rocks and the arena edge read.
   if (G.scene.fog) G.scene.fog.density = .0058;
 }
@@ -140,5 +147,5 @@ export function updateSortieEnvironment(camera, t) {
   uni.uCam.value.copy(camera.position);
   uni.uT.value = t;
   stars.position.copy(camera.position);
-  rocks.rotation.y = t * .004;
+  updateSortieBackdrop(camera);
 }

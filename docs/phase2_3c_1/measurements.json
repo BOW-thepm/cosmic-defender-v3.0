@@ -1,0 +1,1216 @@
+{
+ "before_a18edb7": {
+  "tag": "before",
+  "views": [
+   {
+    "tag": "high-off",
+    "h": 0,
+    "calls": 16,
+    "tris": 4834,
+    "textures": 8,
+    "geometries": 15,
+    "cam": [
+     0,
+     0.7,
+     -0.4
+    ],
+    "body": {
+     "diamDeg": 5.46,
+     "bearingDeg": -19.97,
+     "elevDeg": 2.46
+    }
+   },
+   {
+    "tag": "high-off",
+    "h": 45,
+    "calls": 13,
+    "tris": 2848,
+    "textures": 8,
+    "geometries": 15,
+    "cam": [
+     0.28,
+     0.7,
+     -0.28
+    ],
+    "body": {
+     "diamDeg": 5.45,
+     "bearingDeg": -20.02,
+     "elevDeg": 2.46
+    }
+   },
+   {
+    "tag": "high-off",
+    "h": 90,
+    "calls": 11,
+    "tris": 2126,
+    "textures": 8,
+    "geometries": 15,
+    "cam": [
+     0.4,
+     0.7,
+     0
+    ],
+    "body": {
+     "diamDeg": 5.45,
+     "bearingDeg": -20.02,
+     "elevDeg": 2.46
+    }
+   },
+   {
+    "tag": "high-off",
+    "h": 135,
+    "calls": 9,
+    "tris": 2122,
+    "textures": 8,
+    "geometries": 15,
+    "cam": [
+     0.28,
+     0.7,
+     0.28
+    ],
+    "body": {
+     "diamDeg": 5.44,
+     "bearingDeg": -19.98,
+     "elevDeg": 2.46
+    }
+   },
+   {
+    "tag": "high-off",
+    "h": 180,
+    "calls": 9,
+    "tris": 2122,
+    "textures": 8,
+    "geometries": 15,
+    "cam": [
+     0,
+     0.7,
+     0.4
+    ],
+    "body": {
+     "diamDeg": 5.44,
+     "bearingDeg": -19.92,
+     "elevDeg": 2.46
+    }
+   },
+   {
+    "tag": "high-off",
+    "h": 225,
+    "calls": 9,
+    "tris": 2122,
+    "textures": 8,
+    "geometries": 15,
+    "cam": [
+     -0.28,
+     0.7,
+     0.28
+    ],
+    "body": {
+     "diamDeg": 5.45,
+     "bearingDeg": -19.87,
+     "elevDeg": 2.46
+    }
+   },
+   {
+    "tag": "high-off",
+    "h": 270,
+    "calls": 10,
+    "tris": 2124,
+    "textures": 8,
+    "geometries": 15,
+    "cam": [
+     -0.4,
+     0.7,
+     0
+    ],
+    "body": {
+     "diamDeg": 5.45,
+     "bearingDeg": -19.87,
+     "elevDeg": 2.46
+    }
+   },
+   {
+    "tag": "high-off",
+    "h": 315,
+    "calls": 13,
+    "tris": 4110,
+    "textures": 8,
+    "geometries": 15,
+    "cam": [
+     -0.28,
+     0.7,
+     -0.28
+    ],
+    "body": {
+     "diamDeg": 5.46,
+     "bearingDeg": -19.91,
+     "elevDeg": 2.46
+    }
+   },
+   {
+    "tag": "high-on",
+    "h": 0,
+    "calls": 19,
+    "tris": 5284,
+    "textures": 9,
+    "geometries": 18,
+    "cam": [
+     0,
+     0.7,
+     -0.4
+    ],
+    "body": {
+     "diamDeg": 5.46,
+     "bearingDeg": -19.97,
+     "elevDeg": 2.46
+    }
+   },
+   {
+    "tag": "high-on",
+    "h": 45,
+    "calls": 16,
+    "tris": 3298,
+    "textures": 9,
+    "geometries": 18,
+    "cam": [
+     0.28,
+     0.7,
+     -0.28
+    ],
+    "body": {
+     "diamDeg": 5.45,
+     "bearingDeg": -20.02,
+     "elevDeg": 2.46
+    }
+   },
+   {
+    "tag": "high-on",
+    "h": 90,
+    "calls": 14,
+    "tris": 2576,
+    "textures": 9,
+    "geometries": 18,
+    "cam": [
+     0.4,
+     0.7,
+     0
+    ],
+    "body": {
+     "diamDeg": 5.45,
+     "bearingDeg": -20.02,
+     "elevDeg": 2.46
+    }
+   },
+   {
+    "tag": "high-on",
+    "h": 135,
+    "calls": 12,
+    "tris": 2572,
+    "textures": 9,
+    "geometries": 18,
+    "cam": [
+     0.28,
+     0.7,
+     0.28
+    ],
+    "body": {
+     "diamDeg": 5.44,
+     "bearingDeg": -19.98,
+     "elevDeg": 2.46
+    }
+   },
+   {
+    "tag": "high-on",
+    "h": 180,
+    "calls": 12,
+    "tris": 2572,
+    "textures": 9,
+    "geometries": 18,
+    "cam": [
+     0,
+     0.7,
+     0.4
+    ],
+    "body": {
+     "diamDeg": 5.44,
+     "bearingDeg": -19.92,
+     "elevDeg": 2.46
+    }
+   },
+   {
+    "tag": "high-on",
+    "h": 225,
+    "calls": 12,
+    "tris": 2572,
+    "textures": 9,
+    "geometries": 18,
+    "cam": [
+     -0.28,
+     0.7,
+     0.28
+    ],
+    "body": {
+     "diamDeg": 5.45,
+     "bearingDeg": -19.87,
+     "elevDeg": 2.46
+    }
+   },
+   {
+    "tag": "high-on",
+    "h": 270,
+    "calls": 13,
+    "tris": 2574,
+    "textures": 9,
+    "geometries": 18,
+    "cam": [
+     -0.4,
+     0.7,
+     0
+    ],
+    "body": {
+     "diamDeg": 5.45,
+     "bearingDeg": -19.87,
+     "elevDeg": 2.46
+    }
+   },
+   {
+    "tag": "high-on",
+    "h": 315,
+    "calls": 16,
+    "tris": 4560,
+    "textures": 9,
+    "geometries": 18,
+    "cam": [
+     -0.28,
+     0.7,
+     -0.28
+    ],
+    "body": {
+     "diamDeg": 5.46,
+     "bearingDeg": -19.91,
+     "elevDeg": 2.46
+    }
+   },
+   {
+    "tag": "low-land",
+    "h": 0,
+    "calls": 16,
+    "tris": 4758,
+    "textures": 6,
+    "geometries": 17,
+    "cam": [
+     0,
+     0.7,
+     -0.4
+    ],
+    "body": {
+     "diamDeg": 5.46,
+     "bearingDeg": -19.97,
+     "elevDeg": 2.46
+    }
+   },
+   {
+    "tag": "low-land",
+    "h": 90,
+    "calls": 12,
+    "tris": 2052,
+    "textures": 6,
+    "geometries": 17,
+    "cam": [
+     0.4,
+     0.7,
+     0
+    ],
+    "body": {
+     "diamDeg": 5.45,
+     "bearingDeg": -20.02,
+     "elevDeg": 2.46
+    }
+   },
+   {
+    "tag": "low-land",
+    "h": 180,
+    "calls": 11,
+    "tris": 2050,
+    "textures": 6,
+    "geometries": 17,
+    "cam": [
+     0,
+     0.7,
+     0.4
+    ],
+    "body": {
+     "diamDeg": 5.44,
+     "bearingDeg": -19.92,
+     "elevDeg": 2.46
+    }
+   },
+   {
+    "tag": "low-land",
+    "h": 270,
+    "calls": 12,
+    "tris": 2052,
+    "textures": 6,
+    "geometries": 17,
+    "cam": [
+     -0.4,
+     0.7,
+     0
+    ],
+    "body": {
+     "diamDeg": 5.45,
+     "bearingDeg": -19.87,
+     "elevDeg": 2.46
+    }
+   },
+   {
+    "tag": "low-port",
+    "h": 0,
+    "calls": 16,
+    "tris": 4710,
+    "textures": 6,
+    "geometries": 17,
+    "cam": [
+     0,
+     0.7,
+     -0.4
+    ],
+    "body": {
+     "diamDeg": 5.46,
+     "bearingDeg": -19.97,
+     "elevDeg": 2.46
+    }
+   },
+   {
+    "tag": "low-port",
+    "h": 90,
+    "calls": 11,
+    "tris": 2002,
+    "textures": 6,
+    "geometries": 17,
+    "cam": [
+     0.4,
+     0.7,
+     0
+    ],
+    "body": {
+     "diamDeg": 5.45,
+     "bearingDeg": -20.02,
+     "elevDeg": 2.46
+    }
+   },
+   {
+    "tag": "low-port",
+    "h": 180,
+    "calls": 11,
+    "tris": 2002,
+    "textures": 6,
+    "geometries": 17,
+    "cam": [
+     0,
+     0.7,
+     0.4
+    ],
+    "body": {
+     "diamDeg": 5.44,
+     "bearingDeg": -19.92,
+     "elevDeg": 2.46
+    }
+   },
+   {
+    "tag": "low-port",
+    "h": 270,
+    "calls": 12,
+    "tris": 2004,
+    "textures": 6,
+    "geometries": 17,
+    "cam": [
+     -0.4,
+     0.7,
+     0
+    ],
+    "body": {
+     "diamDeg": 5.45,
+     "bearingDeg": -19.87,
+     "elevDeg": 2.46
+    }
+   }
+  ],
+  "positions": [
+   {
+    "x": 0,
+    "z": 0,
+    "calls": 15,
+    "tris": 4832,
+    "textures": 8,
+    "geometries": 15,
+    "cam": [
+     -0.14,
+     0.7,
+     -0.38
+    ],
+    "body": {
+     "diamDeg": 5.46,
+     "bearingDeg": -19.94,
+     "elevDeg": 2.46
+    }
+   },
+   {
+    "x": 60,
+    "z": 0,
+    "calls": 16,
+    "tris": 4834,
+    "textures": 8,
+    "geometries": 15,
+    "cam": [
+     59.86,
+     0.7,
+     -0.38
+    ],
+    "body": {
+     "diamDeg": 4.99,
+     "bearingDeg": -30.7,
+     "elevDeg": 2.25
+    }
+   },
+   {
+    "x": -60,
+    "z": 0,
+    "calls": 15,
+    "tris": 4832,
+    "textures": 8,
+    "geometries": 15,
+    "cam": [
+     -60.14,
+     0.7,
+     -0.38
+    ],
+    "body": {
+     "diamDeg": 5.76,
+     "bearingDeg": -7.51,
+     "elevDeg": 2.6
+    }
+   },
+   {
+    "x": 0,
+    "z": 60,
+    "calls": 15,
+    "tris": 4832,
+    "textures": 8,
+    "geometries": 15,
+    "cam": [
+     -0.14,
+     0.7,
+     59.62
+    ],
+    "body": {
+     "diamDeg": 4.53,
+     "bearingDeg": -16.42,
+     "elevDeg": 2.04
+    }
+   },
+   {
+    "x": 0,
+    "z": -60,
+    "calls": 15,
+    "tris": 4832,
+    "textures": 8,
+    "geometries": 15,
+    "cam": [
+     -0.14,
+     0.7,
+     -60.38
+    ],
+    "body": {
+     "diamDeg": 6.83,
+     "bearingDeg": -25.26,
+     "elevDeg": 3.08
+    }
+   }
+  ],
+  "drift": null,
+  "env": {
+   "high": null,
+   "low": null
+  },
+  "perf": [
+   {
+    "cockpit": "on",
+    "orientation": "landscape",
+    "seed": 4242,
+    "check": {
+     "tick": 1800,
+     "hash": "e2e86078"
+    },
+    "hits": 2,
+    "frames": 1394,
+    "avg": 20.79,
+    "p50": 16.700000000000728,
+    "p95": 33.399999999999636,
+    "calls": 22,
+    "tris": 4926
+   },
+   {
+    "cockpit": "on",
+    "orientation": "portrait",
+    "seed": 4242,
+    "check": {
+     "tick": 1800,
+     "hash": "e2e86078"
+    },
+    "hits": 2,
+    "frames": 1373,
+    "avg": 21,
+    "p50": 16.700000000000728,
+    "p95": 33.399999999999636,
+    "calls": 20,
+    "tris": 2894
+   },
+   {
+    "cockpit": "off",
+    "orientation": "landscape",
+    "seed": 4242,
+    "check": {
+     "tick": 1800,
+     "hash": "e2e86078"
+    },
+    "hits": 2,
+    "frames": 1486,
+    "avg": 19.58,
+    "p50": 16.700000000000728,
+    "p95": 33.399999999999636,
+    "calls": 20,
+    "tris": 4698
+   },
+   {
+    "cockpit": "off",
+    "orientation": "portrait",
+    "seed": 4242,
+    "check": {
+     "tick": 1800,
+     "hash": "e2e86078"
+    },
+    "hits": 2,
+    "frames": 1481,
+    "avg": 19.63,
+    "p50": 16.700000000000728,
+    "p95": 33.399999999999636,
+    "calls": 18,
+    "tris": 2714
+   }
+  ],
+  "errors": []
+ },
+ "after_2_3c_1": {
+  "tag": "final",
+  "views": [
+   {
+    "tag": "high-off",
+    "h": 0,
+    "calls": 9,
+    "tris": 3318,
+    "textures": 9,
+    "geometries": 16,
+    "cam": [
+     0,
+     0.7,
+     -0.4
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   },
+   {
+    "tag": "high-off",
+    "h": 45,
+    "calls": 7,
+    "tris": 1334,
+    "textures": 9,
+    "geometries": 16,
+    "cam": [
+     0.28,
+     0.7,
+     -0.28
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   },
+   {
+    "tag": "high-off",
+    "h": 90,
+    "calls": 6,
+    "tris": 614,
+    "textures": 9,
+    "geometries": 16,
+    "cam": [
+     0.4,
+     0.7,
+     0
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   },
+   {
+    "tag": "high-off",
+    "h": 135,
+    "calls": 6,
+    "tris": 614,
+    "textures": 9,
+    "geometries": 16,
+    "cam": [
+     0.28,
+     0.7,
+     0.28
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   },
+   {
+    "tag": "high-off",
+    "h": 180,
+    "calls": 6,
+    "tris": 614,
+    "textures": 9,
+    "geometries": 16,
+    "cam": [
+     0,
+     0.7,
+     0.4
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   },
+   {
+    "tag": "high-off",
+    "h": 225,
+    "calls": 6,
+    "tris": 614,
+    "textures": 9,
+    "geometries": 16,
+    "cam": [
+     -0.28,
+     0.7,
+     0.28
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   },
+   {
+    "tag": "high-off",
+    "h": 270,
+    "calls": 6,
+    "tris": 614,
+    "textures": 9,
+    "geometries": 16,
+    "cam": [
+     -0.4,
+     0.7,
+     0
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   },
+   {
+    "tag": "high-off",
+    "h": 315,
+    "calls": 8,
+    "tris": 2598,
+    "textures": 9,
+    "geometries": 16,
+    "cam": [
+     -0.28,
+     0.7,
+     -0.28
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   },
+   {
+    "tag": "high-on",
+    "h": 0,
+    "calls": 12,
+    "tris": 3768,
+    "textures": 10,
+    "geometries": 19,
+    "cam": [
+     0,
+     0.7,
+     -0.4
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   },
+   {
+    "tag": "high-on",
+    "h": 45,
+    "calls": 10,
+    "tris": 1784,
+    "textures": 10,
+    "geometries": 19,
+    "cam": [
+     0.28,
+     0.7,
+     -0.28
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   },
+   {
+    "tag": "high-on",
+    "h": 90,
+    "calls": 9,
+    "tris": 1064,
+    "textures": 10,
+    "geometries": 19,
+    "cam": [
+     0.4,
+     0.7,
+     0
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   },
+   {
+    "tag": "high-on",
+    "h": 135,
+    "calls": 9,
+    "tris": 1064,
+    "textures": 10,
+    "geometries": 19,
+    "cam": [
+     0.28,
+     0.7,
+     0.28
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   },
+   {
+    "tag": "high-on",
+    "h": 180,
+    "calls": 9,
+    "tris": 1064,
+    "textures": 10,
+    "geometries": 19,
+    "cam": [
+     0,
+     0.7,
+     0.4
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   },
+   {
+    "tag": "high-on",
+    "h": 225,
+    "calls": 9,
+    "tris": 1064,
+    "textures": 10,
+    "geometries": 19,
+    "cam": [
+     -0.28,
+     0.7,
+     0.28
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   },
+   {
+    "tag": "high-on",
+    "h": 270,
+    "calls": 9,
+    "tris": 1064,
+    "textures": 10,
+    "geometries": 19,
+    "cam": [
+     -0.4,
+     0.7,
+     0
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   },
+   {
+    "tag": "high-on",
+    "h": 315,
+    "calls": 11,
+    "tris": 3048,
+    "textures": 10,
+    "geometries": 19,
+    "cam": [
+     -0.28,
+     0.7,
+     -0.28
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   },
+   {
+    "tag": "low-land",
+    "h": 0,
+    "calls": 11,
+    "tris": 3246,
+    "textures": 7,
+    "geometries": 18,
+    "cam": [
+     0,
+     0.7,
+     -0.4
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   },
+   {
+    "tag": "low-land",
+    "h": 90,
+    "calls": 8,
+    "tris": 542,
+    "textures": 7,
+    "geometries": 18,
+    "cam": [
+     0.4,
+     0.7,
+     0
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   },
+   {
+    "tag": "low-land",
+    "h": 180,
+    "calls": 8,
+    "tris": 542,
+    "textures": 7,
+    "geometries": 18,
+    "cam": [
+     0,
+     0.7,
+     0.4
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   },
+   {
+    "tag": "low-land",
+    "h": 270,
+    "calls": 8,
+    "tris": 542,
+    "textures": 7,
+    "geometries": 18,
+    "cam": [
+     -0.4,
+     0.7,
+     0
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   },
+   {
+    "tag": "low-port",
+    "h": 0,
+    "calls": 11,
+    "tris": 3198,
+    "textures": 7,
+    "geometries": 18,
+    "cam": [
+     0,
+     0.7,
+     -0.4
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   },
+   {
+    "tag": "low-port",
+    "h": 90,
+    "calls": 8,
+    "tris": 494,
+    "textures": 7,
+    "geometries": 18,
+    "cam": [
+     0.4,
+     0.7,
+     0
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   },
+   {
+    "tag": "low-port",
+    "h": 180,
+    "calls": 8,
+    "tris": 494,
+    "textures": 7,
+    "geometries": 18,
+    "cam": [
+     0,
+     0.7,
+     0.4
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   },
+   {
+    "tag": "low-port",
+    "h": 270,
+    "calls": 8,
+    "tris": 494,
+    "textures": 7,
+    "geometries": 18,
+    "cam": [
+     -0.4,
+     0.7,
+     0
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   }
+  ],
+  "positions": [
+   {
+    "x": 0,
+    "z": 0,
+    "calls": 9,
+    "tris": 3318,
+    "textures": 9,
+    "geometries": 16,
+    "cam": [
+     -0.14,
+     0.7,
+     -0.38
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   },
+   {
+    "x": 60,
+    "z": 0,
+    "calls": 9,
+    "tris": 3318,
+    "textures": 9,
+    "geometries": 16,
+    "cam": [
+     59.86,
+     0.7,
+     -0.38
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   },
+   {
+    "x": -60,
+    "z": 0,
+    "calls": 9,
+    "tris": 3318,
+    "textures": 9,
+    "geometries": 16,
+    "cam": [
+     -60.14,
+     0.7,
+     -0.38
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   },
+   {
+    "x": 0,
+    "z": 60,
+    "calls": 9,
+    "tris": 3318,
+    "textures": 9,
+    "geometries": 16,
+    "cam": [
+     -0.14,
+     0.7,
+     59.62
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   },
+   {
+    "x": 0,
+    "z": -60,
+    "calls": 9,
+    "tris": 3318,
+    "textures": 9,
+    "geometries": 16,
+    "cam": [
+     -0.14,
+     0.7,
+     -60.38
+    ],
+    "body": {
+     "diamDeg": 5.21,
+     "bearingDeg": -19,
+     "elevDeg": 1.5
+    }
+   }
+  ],
+  "drift": null,
+  "env": {
+   "high": {
+    "skySize": 768,
+    "skyBytes": 14155776,
+    "bakeMs": 18.6,
+    "totalMs": 18.7,
+    "bodies": 3
+   },
+   "low": {
+    "skySize": 384,
+    "skyBytes": 3538944,
+    "bakeMs": 17.9,
+    "totalMs": 17.9,
+    "bodies": 3
+   }
+  },
+  "perf": [
+   {
+    "cockpit": "on",
+    "orientation": "landscape",
+    "seed": 4242,
+    "check": {
+     "tick": 1800,
+     "hash": "e2e86078"
+    },
+    "hits": 2,
+    "frames": 1741,
+    "avg": 16.78,
+    "p50": 16.69999999999891,
+    "p95": 16.799999999999272,
+    "calls": 17,
+    "tris": 3414
+   },
+   {
+    "cockpit": "on",
+    "orientation": "portrait",
+    "seed": 4242,
+    "check": {
+     "tick": 1800,
+     "hash": "e2e86078"
+    },
+    "hits": 2,
+    "frames": 1752,
+    "avg": 16.72,
+    "p50": 16.69999999999891,
+    "p95": 16.799999999999272,
+    "calls": 17,
+    "tris": 3366
+   },
+   {
+    "cockpit": "off",
+    "orientation": "landscape",
+    "seed": 4242,
+    "check": {
+     "tick": 1800,
+     "hash": "e2e86078"
+    },
+    "hits": 2,
+    "frames": 1755,
+    "avg": 16.71,
+    "p50": 16.69999999999891,
+    "p95": 16.799999999999272,
+    "calls": 15,
+    "tris": 3186
+   },
+   {
+    "cockpit": "off",
+    "orientation": "portrait",
+    "seed": 4242,
+    "check": {
+     "tick": 1800,
+     "hash": "e2e86078"
+    },
+    "hits": 2,
+    "frames": 1763,
+    "avg": 16.68,
+    "p50": 16.69999999999891,
+    "p95": 16.700000000000728,
+    "calls": 14,
+    "tris": 1346
+   }
+  ],
+  "errors": []
+ }
+}

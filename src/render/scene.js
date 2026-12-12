@@ -15,6 +15,8 @@ let frameHook = null;
 const uniforms = { uT: { value: 0 }, uMove: { value: 1 } };
 let governor = null, lastFrame = 0;
 let classicGrid = null, classicDust = null;
+const classicBackdrop = [];          // sky dome, wisps, star shells, near stars (hidden by the Sortie)
+let classicBodies = null;            // { giant, ring, moon }
 
 /**
  * Phase 2.2b: the hidden Sortie prototype flies freely in every direction, so it hides
@@ -24,6 +26,19 @@ let classicGrid = null, classicDust = null;
 export function setClassicEnvironment(on) {
   if (classicGrid) classicGrid.visible = on;
   if (classicDust) classicDust.visible = on;
+}
+
+/**
+ * Phase 2.3c-1: the Sortie draws its own full-circle backdrop, so it hides Classic's sky dome,
+ * nebula wisps and star layers (all placed for Classic's fixed camera). Classic never calls this.
+ */
+export function setClassicBackdrop(on) {
+  classicBackdrop.forEach(o => { o.visible = on; });
+}
+
+/** Phase 2.3c-1: Classic's gas giant, ring and moon, and the camera rest position they were placed for. */
+export function classicDistantBodies() {
+  return classicBodies && { ...classicBodies, origin: CAM0.clone() };
 }
 
 export function initThree(onFrame) {
@@ -98,7 +113,7 @@ function buildSky(q) {
   const dome = new THREE.Mesh(new THREE.SphereGeometry(420, 40, 20),
     new THREE.MeshBasicMaterial({ map: nebulaTexture(q.nebula), side: THREE.BackSide, fog: false, depthWrite: false }));
   dome.renderOrder = -10;
-  G.nebulas.push(dome); G.scene.add(dome);
+  G.nebulas.push(dome); G.scene.add(dome); classicBackdrop.push(dome);
 }
 
 // ── Distant bodies: a ringed gas giant and a small moon on the horizon ──
@@ -191,6 +206,7 @@ function buildDistantBodies() {
   const moon = new THREE.Mesh(new THREE.SphereGeometry(mRad, 24, 16), bodyMaterial(craterTexture(), 0x8f99a3, 0x9fe6ff, .1));
   moon.position.copy(skyPoint(15, 3.2, mDist)); moon.renderOrder = -9;
   G.scene.add(giant, ring, moon);
+  classicBodies = { giant, ring, moon };
 }
 
 // ── Nebula depth: a few faint wisps between the planets and the sky dome ──
@@ -216,7 +232,7 @@ function buildWisps(q) {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: wispTexture(seed), transparent: true, opacity: .45,
       blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     sp.position.copy(skyPoint(az, el, d)); sp.scale.set(w, w / 2, 1); sp.renderOrder = -9;
-    G.nebulas.push(sp); G.scene.add(sp);
+    G.nebulas.push(sp); G.scene.add(sp); classicBackdrop.push(sp);
   });
 }
 
@@ -241,16 +257,16 @@ function buildStars(q) {
     p.set([R * s * Math.cos(a), R * u, R * s * Math.sin(a)], i * 3);
   }, 1.6, false);
   far.renderOrder = -8;
-  G.scene.add(far);
+  G.scene.add(far); classicBackdrop.push(far);
   // A sparse layer of brighter stars on the same shell gives the field depth.
   const bright = starLayer(Math.round(110 * q.stars), (p, i) => {
     const u = Math.random() * 1.3 - .3, a = Math.random() * Math.PI * 2, R = 335 + Math.random() * 40, s = Math.sqrt(1 - u * u);
     p.set([R * s * Math.cos(a), R * u, R * s * Math.sin(a)], i * 3);
   }, 3.4, false);
   bright.renderOrder = -8;
-  G.scene.add(bright);
+  G.scene.add(bright); classicBackdrop.push(bright);
   G.bgStars = starLayer(Math.round(700 * q.stars), (p, i) => p.set([THREE.MathUtils.randFloatSpread(300), THREE.MathUtils.randFloatSpread(180), THREE.MathUtils.randFloat(-140, -20)], i * 3), .16, true);
-  G.scene.add(G.bgStars);
+  G.scene.add(G.bgStars); classicBackdrop.push(G.bgStars);
 }
 
 // ── Space dust: faint motes streaming past the camera ──

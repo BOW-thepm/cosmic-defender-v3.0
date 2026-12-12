@@ -1,4 +1,4 @@
-// Phase 2.2b Sortie prototype tests (S1–S9; S10 reduced motion added in 2.3a). Everything runs locally: a preview-style
+// Phase 2.2b Sortie prototype tests (S1–S9; S10 reduced motion added in 2.3a; S11 backdrop added in 2.3c-1). Everything runs locally: a preview-style
 // build (VITE_SORTIE=1, local relay URL), a production build (no flag), the relay under
 // `wrangler dev --local` for the phone controller, and Chromium for desktop and phones.
 //   node tests/e2e/sortie.mjs          (env SORTIE_ONLY=S2,S8 to run some groups)
@@ -478,6 +478,58 @@ async function S10() {
     r.maxRoll < 1e-4 && r.maxDy < 1e-4 && r.dmg > 0 && n.maxRoll > .01 && n.maxDy > .005 && n.dmg > 0, JSON.stringify(rows));
 }
 
+// ── S11 Backdrop (Phase 2.3c-1): a full-circle baked sky and distant bodies that never drift or show parallax ──
+async function S11() {
+  const idle = "{ mx: 0, my: 0, sx: 0, sy: 0, fire: false, taps: 0, spc: 0, sec: 0, dx: 0, dy: 0 }";
+  const pose = (page, x, z, h) => page.evaluate(new Function('a', `return (async () => { const [x, z, hDeg] = a, C = window.__CD__, G = C.G, idle = ${idle};
+    G.enemies.forEach(e => { e.pos.y = -999; });
+    for (let k = 0; k < 2; k++) { G.sortie.flight.heading = hDeg * Math.PI / 180; G.ship.pos.x = x; G.ship.pos.z = z; G.sortie.flight.vx = 0; G.sortie.flight.vz = 0; C.step(idle); }
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const cam = G.camera.position, out = [];
+    G.scene.traverseVisible(o => { if (o.isMesh && o.geometry && o.geometry.type === 'SphereGeometry' && o.renderOrder === -9) {
+      const d = o.position.clone().sub(cam), n = d.length();
+      out.push([Math.atan2(d.x, -d.z) * 57.2958, Math.asin(d.y / n) * 57.2958, 2 * Math.asin(o.geometry.parameters.radius / n) * 57.2958]); } });
+    return out; })()`), [x, z, h]);
+  const rows = {};
+  for (const tier of ['low', 'high']) {
+    const { ctx, page } = await open(PRE + `/?sortie=1&quality=${tier}`);
+    await sortieReady(page);
+    await page.evaluate(() => { const C = window.__CD__; C.sortie.launch(31, 0); C.sortie.hold(true); document.querySelectorAll('#sx-banner,#sx-msg').forEach(e => { e.style.display = 'none'; }); });
+    const s = await page.evaluate(() => {
+      const G = window.__CD__.G, bg = G.scene.background; let dome = 0, classicStars = 0;
+      G.scene.traverseVisible(o => { if (o.isMesh && o.renderOrder === -10) dome++; if (o.isPoints && (o.renderOrder === -8 || o === G.bgStars)) classicStars++; });
+      return { cube: !!(bg && bg.isTexture && (bg.isCubeTexture || bg.image && bg.image.length === 6 || bg.mapping === 301)), dome, classicStars, wisps: G.nebulas.filter(n => n.visible).length, env: window.__CD__.sortie.env() };
+    });
+    // The distant bodies from 5 arena positions × 4 headings: bearing, elevation and size must not change.
+    const seen = [];
+    for (const [x, z] of [[0, 0], [60, 0], [-60, 0], [0, 60], [0, -60]]) for (const h of [0, 90, 180, 270]) seen.push(await pose(page, x, z, h));
+    const all = seen.filter(v => v.length), ref = all[0] || [];
+    const spread = ref.map((_, i) => Math.max(...[0, 1, 2].map(k => Math.max(...all.map(v => v[i][k])) - Math.min(...all.map(v => v[i][k])))));
+    // Drift: the same view 3 s apart (simulation held): the sky must be pixel-identical above the instruments.
+    await pose(page, 0, 0, 340);
+    const clip = { x: 0, y: 60, width: 1280, height: 180 };
+    const a = await page.screenshot({ clip }); await sleep(3000); const b = await page.screenshot({ clip });
+    rows[tier] = { ...s, bodies: ref.length, views: all.length, maxSpreadDeg: +Math.max(0, ...spread).toFixed(4), still: Buffer.compare(a, b) === 0 };
+    await ctx.close();
+  }
+  metrics.backdrop = rows;
+  const L = rows.low, H = rows.high;
+  record('S11a', 'Sortie backdrop: baked cube-map sky as background; Classic dome, wisps and star layers hidden; low tier ≤ 6 MB and ≤ 100 ms',
+    [L, H].every(r => r.cube && !r.dome && !r.classicStars && !r.wisps && r.env) && L.env.skyBytes <= 6 * 1048576 && L.env.totalMs <= 100, JSON.stringify({ low: L.env, high: H.env }));
+  record('S11b', 'Distant bodies keep bearing, elevation and size from 5 arena positions × 4 headings (no parallax)',
+    [L, H].every(r => r.bodies >= 2 && r.maxSpreadDeg < .01), `low ${L.bodies} bodies in ${L.views} views, spread ${L.maxSpreadDeg}°; high ${H.maxSpreadDeg}°`);
+  record('S11c', 'No background drift: the sky is pixel-identical 3 s apart', L.still && H.still, `low ${L.still}, high ${H.still}`);
+  // Classic is untouched: its dome, wisps, star layers and bodies are still drawn, and its background is still a colour.
+  const c = await open(PRE + '/');
+  await sleep(800);
+  const k = await c.page.evaluate(() => { const G = window.__CD__.G; let dome = 0, bodies = 0, stars = 0;
+    G.scene.traverseVisible(o => { if (o.isMesh && o.renderOrder === -10) dome++; if (o.isMesh && o.renderOrder === -9) bodies++; if (o.isPoints && o.renderOrder === -8) stars++; });
+    return { sortie: !!window.__CD__.sortie, bgColour: !!(G.scene.background && G.scene.background.isColor), dome, bodies, stars, wisps: G.nebulas.filter(n => n.visible).length, bgStars: !!(G.bgStars && G.bgStars.visible) }; });
+  record('S11d', 'Classic page keeps its own backdrop (dome, wisps, bodies, star layers, colour background)',
+    !k.sortie && k.bgColour && k.dome === 1 && k.bodies >= 2 && k.stars === 2 && k.wisps >= 2 && k.bgStars, JSON.stringify(k));
+  await c.ctx.close();
+}
+
 // ── Run ──
 try {
   console.log('Building preview (VITE_SORTIE=1) and production bundles…');
@@ -485,7 +537,7 @@ try {
   build('dist-sortie-prod', { VITE_RELAY_URL: `ws://127.0.0.1:${RELAY_PORT}` });
   await serve('dist-sortie', PRE_PORT); await serve('dist-sortie-prod', PROD_PORT);
   browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
-  for (const [id, fn] of [['S1', S1], ['S2', S2], ['S3', S3], ['S4', S4], ['S5', S5], ['S6', S6], ['S7', S7], ['S8', S8], ['S9', S9], ['S10', S10]]) {
+  for (const [id, fn] of [['S1', S1], ['S2', S2], ['S3', S3], ['S4', S4], ['S5', S5], ['S6', S6], ['S7', S7], ['S8', S8], ['S9', S9], ['S10', S10], ['S11', S11]]) {
     if (!want(id)) continue;
     try { await fn(); } catch (e) { record(id, 'group threw', false, String(e && e.stack || e).split('\n').slice(0, 3).join(' | ')); }
   }
