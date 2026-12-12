@@ -6,12 +6,15 @@
 //     arena boundary drawn on it;
 //   • boundary beacons on the combat plane at the hard edge;
 //   • space dust that wraps around the camera (parallax sells speed and turning);
-//   • a full star sphere that travels with the camera (stars in every direction);
+//   • stars (2.3c-3): drawn from astronomical distributions, baked into the sky with the brightest
+//     kept as live points (backdrop.js);
 //   • a ring of rocks far outside the arena as turning landmarks (fixed in the world since 2.3c-1:
-//     a landmark that orbits the arena is no landmark);
+//     a landmark that orbits the arena is no landmark; sculpted and tumbling since 2.3c-3, world/asteroids.js);
 //   • the backdrop (backdrop.js, 2.3c-1): a baked full-circle sky and the distant bodies, carried with
 //     the camera so they show no parallax and no drift. Classic's own backdrop is hidden;
-//   • the lighting (lighting.js, 2.3c-2): one sun drives the key light, the bodies, the sky and reflections.
+//   • the lighting (lighting.js, 2.3c-2): one sun drives the key light, the bodies, the sky and reflections;
+//   • the world (world/, 2.3c-3): the active world's celestial bodies and its regional infrastructure
+//     and traffic, animated by world time.
 // Counts scale with the quality tier. Everything is built once.
 import * as THREE from 'three';
 import { G } from '../core/state.js';
@@ -20,10 +23,11 @@ import { quality } from '../render/quality.js';
 import { glowTexture } from '../render/theme.js';
 import { setClassicBackdrop } from '../render/scene.js';
 import { buildSortieBackdrop, updateSortieBackdrop } from './backdrop.js';
-import { applySortieLighting } from './lighting.js';
+import { applySortieLighting, ACTIVE_WORLD } from './lighting.js';
+import { buildWorld, updateWorld } from './world/index.js';
 
 const uni = { uCam: { value: new THREE.Vector3() }, uT: { value: 0 } };
-let stars = null, rocks = null, built = false;
+let built = false;
 
 function seeded(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 
@@ -97,58 +101,26 @@ function buildDust(q) {
   return dust;
 }
 
-function buildStars(q) {
-  const n = Math.round(1600 * q.stars), p = new Float32Array(n * 3), c = new Float32Array(n * 3), r = seeded(1234);
-  const col = new THREE.Color();
-  for (let i = 0; i < n; i++) {
-    const u = r() * 2 - 1, a = r() * Math.PI * 2, s = Math.sqrt(1 - u * u);
-    p.set([Math.cos(a) * s * 380, u * 380, Math.sin(a) * s * 380], i * 3);
-    const k = r(); col.setRGB(.75 + k * .25, .82 + k * .15, 1).multiplyScalar(.45 + r() * .55);
-    c.set([col.r, col.g, col.b], i * 3);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(p, 3)); geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
-  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, fog: false, transparent: true, opacity: .9, depthWrite: false }));
-  pts.frustumCulled = false;
-  return pts;
-}
-
-function buildRocks(q) {
-  const n = Math.max(10, Math.round(30 * (q.name === 'low' ? .5 : q.name === 'medium' ? .75 : 1)));
-  const mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0),
-    new THREE.MeshStandardMaterial({ color: 0x5a6270, roughness: .95, metalness: .05, flatShading: true }), n);
-  const r = seeded(777), m = new THREE.Matrix4(), qn = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), t = new THREE.Vector3();
-  for (let i = 0; i < n; i++) {
-    const a = r() * Math.PI * 2, d = 95 + r() * 70, sc = 1.5 + Math.pow(r(), 2) * 9;
-    t.set(Math.cos(a) * d, -8 + r() * 22, Math.sin(a) * d);
-    e.set(r() * 6, r() * 6, r() * 6); qn.setFromEuler(e);
-    s.set(sc, sc * (.6 + r() * .5), sc * (.7 + r() * .4));
-    mesh.setMatrixAt(i, m.compose(t, qn, s));
-  }
-  mesh.instanceMatrix.needsUpdate = true;
-  return mesh;
-}
-
 /** Build the Sortie world once (Sortie pages only). */
 export function buildSortieEnvironment() {
   if (built || !G.scene) return;
   built = true;
   const q = quality();
   const grid = buildGrid(), beacons = buildBeacons(), dust = buildDust(q);
-  stars = buildStars(q); rocks = buildRocks(q);
-  G.scene.add(grid, beacons, dust, stars, rocks);
+  G.scene.add(grid, beacons, dust);
   setClassicBackdrop(false);
   applySortieLighting();
-  buildSortieBackdrop(G.renderer, G.scene, q);
+  buildSortieBackdrop(G.renderer, G.scene, q, ACTIVE_WORLD);
+  buildWorld(G.renderer, G.scene, q);
   // A Sortie looks further than Classic's corridor: thinner fog so rocks and the arena edge read.
   if (G.scene.fog) G.scene.fog.density = .0058;
 }
 
-/** Per frame: follow the camera (dust wrap, star sphere) and animate. */
-export function updateSortieEnvironment(camera, t) {
+/** Per frame: follow the camera (dust wrap, live stars, world) and animate. `alpha`: render interpolation fraction. */
+export function updateSortieEnvironment(camera, t, alpha = 1) {
   if (!built) return;
   uni.uCam.value.copy(camera.position);
   uni.uT.value = t;
-  stars.position.copy(camera.position);
   updateSortieBackdrop(camera);
+  updateWorld(camera, alpha);
 }

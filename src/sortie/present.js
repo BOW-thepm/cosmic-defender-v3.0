@@ -156,7 +156,7 @@ export function render(alpha = 1, ran = 1, dt = 0) {
   if (prev.size > views.size) for (const id of prev.keys()) if (!views.has(id)) prev.delete(id);
   const pose = pilotPose(alpha);
   placeCamera(pose, dt);
-  updateSortieEnvironment(G.camera, now / 1000);
+  updateSortieEnvironment(G.camera, now / 1000, interp ? alpha : 1);
   syncEntityLights(live);
   updateCockpit(pose, G.camera, now);
 }

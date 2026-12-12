@@ -27,6 +27,7 @@ import { clearEvents } from '../sim/sortie/events.js';
 import { buildSortieEnvironment } from './environment.js';
 import { backdropInfo } from './backdrop.js';
 import { lightingInfo } from './lighting.js';
+import { worldInfo } from './world/index.js';
 import { capture, render, renderIdle, clearSortiePresentation, setEventHandler, sortieViewStats } from './present.js';
 import { cockpitFov } from '../render/sortieCamera.js';
 import { mountCockpit, showPanel, clearMarks, hudState, setAmmoPips, setInstrumentMode, hitFlash } from './cockpit.js';
@@ -225,7 +226,7 @@ export function bootSortie() {
       launch, restore: restoreSortie, rules: RULES, classicUrl,
       state: () => G.sortie, phase: () => phase, hud: () => ({ ...hudState }), views: sortieViewStats,
       hash: () => stateHash(snapshot(), ['runId']), hold: on => { loopControl.hold = !!on; },
-      pause: pauseGame, resume: resumeGame, seed: () => lastSeed, cockpit: cockpitQA, hitFlash, perf: perfInfo, env: backdropInfo, lighting: lightingInfo,
+      pause: pauseGame, resume: resumeGame, seed: () => lastSeed, cockpit: cockpitQA, hitFlash, perf: perfInfo, env: backdropInfo, lighting: lightingInfo, world: worldInfo,
     };
   }
   // Phase 2.3b: on-device frame timing (?perf=1), loaded only when asked for.

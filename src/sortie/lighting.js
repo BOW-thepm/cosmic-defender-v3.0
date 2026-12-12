@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { G } from '../core/state.js';
 import { classicLights } from '../render/scene.js';
 import { hangarEnvironment } from '../render/theme.js';
+import WORLD from '../data/worlds/gasGiantFrontier.js';
 
 /** Direction on the sky: heading 0 = −z (north), clockwise; elevation up. */
 export const dirOf = (hDeg, eDeg) => {
@@ -21,17 +22,21 @@ export const dirOf = (hDeg, eDeg) => {
   return new THREE.Vector3(Math.sin(h) * Math.cos(e), Math.sin(e), -Math.cos(h) * Math.cos(e));
 };
 
-/** The sun: heading 200° (south-south-west), 16° above the combat plane. Fixed for every mission. */
-export const SUN_HEADING = 200, SUN_ELEVATION = 16;
+/** The active world (2.3c-3): the Gas Giant Frontier. Its sun is the one sun of the Sortie. */
+export const ACTIVE_WORLD = WORLD;
+export const SUN_HEADING = WORLD.sun.heading, SUN_ELEVATION = WORLD.sun.elevation;
 export const SUN = dirOf(SUN_HEADING, SUN_ELEVATION);
 
-// Values (tuned against the before/after captures in docs/phase2_3c_2).
-const KEY = { color: 0xfff1de, intensity: 1.85 };                         // warm white, the only strong light
-const FILL = { sky: 0x34455e, ground: 0x0b0d12, intensity: .78 };         // was 0x5a7aa0 / 0x0a0d12 at 1.05
-const FOG = 0x070b13;                                                      // sky tone near the horizon (was Classic's 0x060c18)
-// Reflection environment for metal: [elevation stop, rgb] from straight down to straight up.
-const ENV_GRADIENT = [[-1, [6, 8, 12]], [-.15, [14, 20, 30]], [.1, [26, 37, 54]], [1, [32, 45, 64]]];
+const KEY = { color: WORLD.sun.colour, intensity: WORLD.sun.intensity };   // warm white, the only strong light
+const FILL = { sky: WORLD.fill.sky, ground: WORLD.fill.ground, intensity: WORLD.fill.intensity }; // ocean-shine from below
+const FOG = WORLD.fog.colour;
+// Reflection environment for metal (2.3c-3: what the hull actually sees): black space above, the
+// thin bright haze of Ithra's horizon 14° below level, the sunlit ocean below, Vael's half-lit disc
+// and the sun. [elevation stop (sin), rgb].
+const DIP = -Math.sin(14 * Math.PI / 180);
+const ENV_GRADIENT = [[-1, [16, 34, 52]], [DIP - .06, [22, 44, 64]], [DIP, [70, 92, 112]], [DIP + .03, [16, 20, 28]], [.2, [8, 10, 15]], [1, [6, 8, 12]]];
 const ENV_SUN = [255, 216, 168];
+const GIANT = dirOf(...WORLD.bodies.vael.dir), GIANT_COS = Math.cos(Math.asin(WORLD.bodies.vael.radiusKm / WORLD.bodies.vael.distanceKm));
 
 let info = null;
 
@@ -40,7 +45,7 @@ function lerpGradient(y) {
     const [y1, c1] = ENV_GRADIENT[i];
     if (y <= y1) { const [y0, c0] = ENV_GRADIENT[i - 1], t = (y - y0) / (y1 - y0); return c0.map((v, k) => v + (c1[k] - v) * t); }
   }
-  return ENV_GRADIENT[ENV_GRADIENT.length - 1][1];
+  return ENV_GRADIENT[ENV_GRADIENT.length - 1][1].slice();
 }
 
 // Repaint the shared 64² reflection cube for the Sortie sun. Three.js samples a CubeTexture made from
@@ -57,6 +62,8 @@ function relightEnvironment() {
       const g = glDir(f, (i + .5) / S * 2 - 1, (j + .5) / S * 2 - 1);
       w.set(-g[0], g[1], g[2]).normalize();
       const base = lerpGradient(w.y), s = Math.max(w.dot(SUN), 0), glow = Math.pow(s, 28) * .95 + Math.pow(s, 4) * .16;
+      // Vael: inside its disc, cream on the side facing the sun and dark on the other.
+      if (w.dot(GIANT) > GIANT_COS) { const lit = Math.max(0, w.clone().sub(GIANT).normalize().dot(SUN)); for (let k = 0; k < 3; k++) base[k] = [10, 9, 8][k] + [120, 104, 82][k] * lit; }
       const o = (j * S + i) * 4;
       for (let k = 0; k < 3; k++) img.data[o + k] = Math.min(255, base[k] + ENV_SUN[k] * glow);
       img.data[o + 3] = 255;
@@ -78,7 +85,7 @@ export function applySortieLighting() {
   }
   if (G.scene.fog) G.scene.fog.color.set(FOG);
   relightEnvironment();
-  info = { sun: [SUN_HEADING, SUN_ELEVATION], key: { ...KEY }, fill: { ...FILL }, fog: FOG, tealRimOff: !!L };
+  info = { world: WORLD.id, sun: [SUN_HEADING, SUN_ELEVATION], key: { ...KEY }, fill: { ...FILL }, fog: FOG, tealRimOff: !!L };
   return info;
 }
 

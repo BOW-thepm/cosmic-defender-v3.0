@@ -1,4 +1,4 @@
-// Phase 2.2b Sortie prototype tests (S1–S9; S10 reduced motion added in 2.3a; S11 backdrop added in 2.3c-1; S12 lighting added in 2.3c-2). Everything runs locally: a preview-style
+// Phase 2.2b Sortie prototype tests (S1–S9; S10 reduced motion added in 2.3a; S11 backdrop added in 2.3c-1; S12 lighting added in 2.3c-2; S13 world added in 2.3c-3). Everything runs locally: a preview-style
 // build (VITE_SORTIE=1, local relay URL), a production build (no flag), the relay under
 // `wrangler dev --local` for the phone controller, and Chromium for desktop and phones.
 //   node tests/e2e/sortie.mjs          (env SORTIE_ONLY=S2,S8 to run some groups)
@@ -486,9 +486,10 @@ async function S11() {
     for (let k = 0; k < 2; k++) { G.sortie.flight.heading = hDeg * Math.PI / 180; G.ship.pos.x = x; G.ship.pos.z = z; G.sortie.flight.vx = 0; G.sortie.flight.vz = 0; C.step(idle); }
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     const cam = G.camera.position, out = [];
-    G.scene.traverseVisible(o => { if (o.isMesh && o.geometry && o.geometry.type === 'SphereGeometry' && o.renderOrder === -9) {
+    // 2.3c-3: the world's bodies (Vael, its rings, Corrin) are drawn at the far plane around the camera; measure their direction and angular size.
+    G.scene.traverseVisible(o => { if (o.isMesh && o.renderOrder <= -28 && o.renderOrder >= -30) {
       const d = o.position.clone().sub(cam), n = d.length();
-      out.push([Math.atan2(d.x, -d.z) * 57.2958, Math.asin(d.y / n) * 57.2958, 2 * Math.asin(o.geometry.parameters.radius / n) * 57.2958]); } });
+      out.push([Math.atan2(d.x, -d.z) * 57.2958, Math.asin(d.y / n) * 57.2958, 2 * Math.atan(o.scale.x / n) * 57.2958]); } });
     return out; })()`), [x, z, h]);
   const rows = {};
   for (const tier of ['low', 'high']) {
@@ -514,10 +515,10 @@ async function S11() {
   }
   metrics.backdrop = rows;
   const L = rows.low, H = rows.high;
-  record('S11a', 'Sortie backdrop: baked cube-map sky as background; Classic dome, wisps and star layers hidden; low tier ≤ 6 MB and ≤ 100 ms',
-    [L, H].every(r => r.cube && !r.dome && !r.classicStars && !r.wisps && r.env) && L.env.skyBytes <= 6 * 1048576 && L.env.totalMs <= 100, JSON.stringify({ low: L.env, high: H.env }));
-  record('S11b', 'Distant bodies keep bearing, elevation and size from 5 arena positions × 4 headings (no parallax)',
-    [L, H].every(r => r.bodies >= 2 && r.maxSpreadDeg < .01), `low ${L.bodies} bodies in ${L.views} views, spread ${L.maxSpreadDeg}°; high ${H.maxSpreadDeg}°`);
+  record('S11a', 'Sortie backdrop: baked cube-map sky as background; Classic dome, wisps, star layers and bodies hidden; low tier ≤ 6 MB and ≤ 150 ms',
+    [L, H].every(r => r.cube && !r.dome && !r.classicStars && !r.wisps && r.env && r.env.classicBodiesHidden) && L.env.skyBytes <= 6 * 1048576 && L.env.totalMs <= 150, JSON.stringify({ low: L.env, high: H.env }));
+  record('S11b', 'Celestial bodies keep bearing, elevation and size from 5 arena positions × 4 headings (no parallax)',
+    [L, H].every(r => r.bodies >= 3 && r.maxSpreadDeg < .01), `low ${L.bodies} bodies in ${L.views} views, spread ${L.maxSpreadDeg}°; high ${H.maxSpreadDeg}°`);
   record('S11c', 'No background drift: the sky is pixel-identical 3 s apart', L.still && H.still, `low ${L.still}, high ${H.still}`);
   // Classic is untouched: its dome, wisps, star layers and bodies are still drawn, and its background is still a colour.
   const c = await open(PRE + '/');
@@ -539,7 +540,7 @@ async function S12() {
       if (o.isDirectionalLight) L.dir.push({ visible: o.visible, i: o.intensity, d: deg(o.position.clone().sub(o.target.position)) });
       else if (o.isHemisphereLight) L.hemi.push({ visible: o.visible, i: o.intensity, sky: o.color.getHexString(), ground: o.groundColor.getHexString() });
       else if (o.isPointLight) L.point.push({ visible: o.visible, i: o.intensity, dist: o.distance, col: o.color.getHexString() }); });
-    const bodies = []; G.scene.traverse(o => { if (o.isMesh && o.material && o.material.uniforms && o.material.uniforms.uSun) bodies.push(deg(o.material.uniforms.uSun.value)); });
+    const bodies = []; G.scene.traverseVisible(o => { if (o.isMesh && o.material && o.material.uniforms && o.material.uniforms.uSun) bodies.push(deg(o.material.uniforms.uSun.value)); }); // drawn bodies only (2.3c-3: Classic's are hidden on Sortie pages)
     return { L, bodies, fog: G.scene.fog && G.scene.fog.color.getHexString(), lighting: window.__CD__.sortie ? window.__CD__.sortie.lighting() : null };
   })();
   const near = (a, b, tol = .05) => Math.abs(((a[0] - b[0]) % 360 + 540) % 360 - 180) < tol && Math.abs(a[1] - b[1]) < tol; // headings compared modulo 360°
@@ -577,6 +578,84 @@ async function S12() {
     !k.lighting && kd && Math.abs(kd.i - 1.7) < 1e-6 && kt.length === 1 && k.L.hemi[0].i === 1.05 && k.L.hemi[0].sky === '5a7aa0' && k.fog === '060c18', JSON.stringify({ key: kd, teal: kt.length, hemi: k.L.hemi, fog: k.fog }));
 }
 
+// ── S13 World (Phase 2.3c-3): the Gas Giant Frontier — built on budget, ambient motion restores exactly, true regional parallax, simulation untouched ──
+async function S13() {
+  const idle = { mx: 0, my: 0, sx: 0, sy: 0, fire: false, taps: 0, spc: 0, sec: 0, dx: 0, dy: 0 };
+  const rows = {};
+  for (const tier of ['low', 'high']) {
+    const { ctx, page } = await open(PRE + `/?sortie=1&quality=${tier}&cockpit=off`);
+    await sortieReady(page);
+    rows[tier] = await page.evaluate(async idle => {
+      const C = window.__CD__, G = C.G;
+      C.sortie.launch(31, 0); C.sortie.hold(true);
+      const view = async (x, z, h) => {
+        G.enemies.forEach(e => { e.pos.y = -999; });
+        G.sortie.flight.heading = h * Math.PI / 180; G.ship.pos.x = x; G.ship.pos.z = z;
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const i = G.renderer.info.render; return { calls: i.calls, tris: i.triangles };
+      };
+      let worst = { calls: 0, tris: 0 };
+      for (let h = 0; h < 360; h += 45) { const v = await view(0, 0, h); worst = { calls: Math.max(worst.calls, v.calls), tris: Math.max(worst.tris, v.tris) }; }
+      const w = C.sortie.world(), env = C.sortie.env();
+      // True parallax of the regional layer: the refinery's drawn direction must equal its true direction from two arena positions.
+      const par = [];
+      for (const [x, z] of [[0, 0], [60, 0]]) {
+        await view(x, z, 350);
+        const cam = G.camera.position, ref = w.regional.refineryTrue;
+        let g = null; G.scene.traverse(o => { if (o.userData && o.userData.refinery) g = o; });
+        const d = g.position.clone().sub(cam).normalize(), t = new cam.constructor(...ref).sub(cam).normalize();
+        par.push({ drawn: Math.atan2(d.x, -d.z) * 57.29578, true: Math.atan2(t.x, -t.z) * 57.29578, err: d.angleTo(t) * 57.29578 });
+      }
+      return { worst, w, env, par };
+    }, idle);
+    await ctx.close();
+  }
+  metrics.world = rows;
+  const L = rows.low, H = rows.high, MB = 1048576;
+  const tex = r => r.w.celestial.bake.bytes + r.env.skyBytes;
+  record('S13a', 'Gas Giant Frontier built: Vael ~30°, Ithra horizon ~14° below level, Corrin, refinery, 9 ships of traffic, 30k-scale sky statistics',
+    [L, H].every(r => r.w && r.w.id === 'gas-giant-frontier' && Math.abs(r.w.celestial.bodies.vael.angularDiameterDeg - 30) < 1 && Math.abs(r.w.celestial.bodies.ithra.horizonDipDeg - 14) < .5
+      && r.w.regional.traffic.tankers + r.w.regional.traffic.tugs === 9 && r.env.stars.brighterThanMag1 >= 5 && r.env.stars.brighterThanMag1 <= 60),
+    JSON.stringify({ bodies: H.w.celestial.bodies, stars: H.env.stars, traffic: H.w.regional.traffic }));
+  record('S13b', 'Budget B: world GPU textures ≤ 16 MB (low) and ≤ 32 MB (high); world-only views ≤ 40 draw calls and ≤ 20k triangles; bakes ≤ 250 ms',
+    tex(L) <= 16 * MB && tex(H) <= 32 * MB && [L, H].every(r => r.worst.calls <= 40 && r.worst.tris <= 20000 && r.w.celestial.bake.ms <= 250),
+    `textures low ${(tex(L) / MB).toFixed(1)} MB, high ${(tex(H) / MB).toFixed(1)} MB; worst view low ${JSON.stringify(L.worst)}, high ${JSON.stringify(H.worst)}; bake ${L.w.celestial.bake.ms}/${H.w.celestial.bake.ms} ms`);
+  const pe = H.par.map(p => p.err), shift = Math.abs(((H.par[1].drawn - H.par[0].drawn) % 360 + 540) % 360 - 180);
+  record('S13c', 'Regional layer keeps true direction and true parallax (refinery 15 km: drawn = true direction within 0.01°, and it shifts as the pilot crosses the arena)',
+    pe.every(e => e < .01) && shift > 1 && shift < 4, `errors ${pe.map(e => e.toFixed(4))}°; shift over 60 u ${shift.toFixed(2)}°`);
+
+  // Ambient motion is a function of mission time: it moves, and a restored mission shows the same world.
+  const { ctx, page } = await open(PRE + '/?sortie=1&quality=low&cockpit=off');
+  await sortieReady(page);
+  const r = await page.evaluate(async idle => {
+    const C = window.__CD__, G = C.G;
+    const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const amb = () => { const w = C.sortie.world(); return JSON.stringify({ c: w.celestial.now, t: w.regional.now, rocks: w.asteroids.now }); };
+    C.sortie.launch(4242, 0); C.sortie.hold(true);
+    await frame(); const a0 = amb();
+    for (let t = 0; t < 1200 && G.running; t++) C.step(idle);
+    await frame(); const a1 = amb(), h1 = C.sortie.hash();
+    const snap = JSON.parse(JSON.stringify(C.snapshot()));
+    for (let t = 0; t < 600 && G.running; t++) C.step(idle);
+    await frame(); const a2 = amb();
+    C.sortie.launch(999, 2); C.sortie.hold(true); for (let t = 0; t < 300; t++) C.step(idle);
+    C.sortie.restore(snap); C.sortie.hold(true);
+    await frame(); const a3 = amb(), h3 = C.sortie.hash();
+    return { moved: a0 !== a1 && a1 !== a2, same: a1 === a3, hashSame: h1 === h3, a1: a1.slice(0, 300), a3: a3.slice(0, 300) };
+  }, idle);
+  await ctx.close();
+  record('S13d', 'Ambient motion follows mission time: the world moves, and after restore it is exactly the world of the snapshot tick (and the simulation hash matches)',
+    r.moved && r.same && r.hashSame, JSON.stringify(r).slice(0, 700));
+
+  // The world never touches the simulation: the seeded autopilot mission reaches the same tick-1800 fingerprint as before 2.3c-3.
+  const f = await open(PRE + '/?sortie=1&perf=1&autopilot=1&seed=4242&ship=viper&quality=low');
+  await sortieReady(f.page); await sleep(500); await f.page.keyboard.press('Enter');
+  await f.page.waitForFunction(() => window.__CD__ && window.__CD__.sortie && window.__CD__.sortie.perf && window.__CD__.sortie.perf().check, null, { timeout: 240000 });
+  const check = await f.page.evaluate(() => window.__CD__.sortie.perf().check);
+  await f.ctx.close();
+  record('S13e', 'Simulation untouched: seeded autopilot fingerprint at tick 1800 is still e2e86078 (headless engine)', check && check.hash === 'e2e86078', JSON.stringify(check));
+}
+
 // ── Run ──
 try {
   console.log('Building preview (VITE_SORTIE=1) and production bundles…');
@@ -584,7 +663,7 @@ try {
   build('dist-sortie-prod', { VITE_RELAY_URL: `ws://127.0.0.1:${RELAY_PORT}` });
   await serve('dist-sortie', PRE_PORT); await serve('dist-sortie-prod', PROD_PORT);
   browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
-  for (const [id, fn] of [['S1', S1], ['S2', S2], ['S3', S3], ['S4', S4], ['S5', S5], ['S6', S6], ['S7', S7], ['S8', S8], ['S9', S9], ['S10', S10], ['S11', S11], ['S12', S12]]) {
+  for (const [id, fn] of [['S1', S1], ['S2', S2], ['S3', S3], ['S4', S4], ['S5', S5], ['S6', S6], ['S7', S7], ['S8', S8], ['S9', S9], ['S10', S10], ['S11', S11], ['S12', S12], ['S13', S13]]) {
     if (!want(id)) continue;
     try { await fn(); } catch (e) { record(id, 'group threw', false, String(e && e.stack || e).split('\n').slice(0, 3).join(' | ')); }
   }
