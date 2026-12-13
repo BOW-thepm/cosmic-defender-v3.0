@@ -49,13 +49,20 @@ export default {
       rotationHours: 10.4,           // real rate: about 1° a minute at the limb
       bandShear: .035,               // differential rotation: equatorial jet vs the poles
       flowRate: .0045,               // turbulence drift along the bands (dramatised: real eddies take days)
+      // Storms, placed in the crescent the pilot sees at mission start, clear of the rings' shadow on the south (the lit face spans roughly
+      // longitudes 28°–107° then; rotation carries features from the terminator towards the limb).
+      // kind: greatOval (a long-lived red anticyclone), whiteOval, barge (dark cyclone), outbreak
+      // (a fresh convective storm: bright, ragged, trailing). size in radians of latitude; aspect is
+      // east–west over north–south; wake is the length of the turbulent trail in storm radii.
       storms: [
-        { lat: -22, lon: 40, size: .075, spin: .045 },  // the great storm: a rust oval
-        { lat: 31, lon: 160, size: .03, spin: -.07 },  // white ovals
-        { lat: 36, lon: 205, size: .022, spin: -.08 },
-        { lat: -40, lon: 280, size: .028, spin: .06 },
+        { kind: 'greatOval', lat: 25, lon: 63, size: .066, aspect: 1.75, spin: .045, wake: 6.5 },
+        { kind: 'outbreak', lat: 11, lon: 88, size: .045, aspect: 2.8, spin: -.02, wake: 8, intensity: .9 },
+        { kind: 'whiteOval', lat: 41, lon: 96, size: .022, aspect: 1.5, spin: -.07 },
+        { kind: 'whiteOval', lat: -40, lon: 97, size: .02, aspect: 1.4, spin: .06 },
+        { kind: 'barge', lat: 16, lon: 36, size: .013, aspect: 3.2, spin: .03, intensity: .85 },
+        { kind: 'whiteOval', lat: -31, lon: 52, size: .017, aspect: 1.5, spin: .05 },
       ],
-      rings: { innerR: 1.24, outerR: 2.25 },
+      rings: { innerR: 1.24, outerR: 2.25, seed: 4242, gain: 3 },  // gain: exposure of the rings against the planet
     },
     // Ithra: the ocean moon below. Tidally locked to Vael, so Vael stands still in its sky.
     ithra: {
@@ -64,7 +71,9 @@ export default {
       // race the surface past at several degrees a second, which would fight the pilot's own motion).
       surfaceDegPerSecond: .006,
       cloudDegPerSecond: .009,
-      atmosphereKm: 60,
+      atmosphereKm: 60,               // drawn extent of the limb (scale height ≈ 8.4 km)
+      cloudKm: 7,                     // cloud-deck height: sets how far cloud shadows fall from their clouds
+      exposure: 2,                    // display exposure for the moon (its light is computed physically)
       seaLevel: .63,                  // height threshold: about nine-tenths of the surface is ocean
     },
     // Corrin: a small, old, airless moon: grey highlands, darker maria, bright rays.
@@ -77,12 +86,12 @@ export default {
 
   // Regional layer: infrastructure and traffic, kilometres away.
   regional: {
-    refinery: { pos: [-250, -40, -1480], heading: 78, scale: 1 },  // ~15 km out, spine broadside-on to the arena
+    refinery: { pos: [-250, -40, -1480], heading: 78, scale: 1 },  // ~15 km out, spine broadside-on to the arena, radiators facing it
     lanes: [
       // Skimmer tankers: up from the refinery towards Vael and back down.
-      { id: 'vael-skim', from: 'refinery', toDir: [335, 11], length: 42000, count: 6, periodS: 300, kind: 'tanker' },
+      { id: 'vael-skim', from: 'refinery', toDir: [335, 11], length: 42000, count: 6, periodS: 600, kind: 'tanker' },  // ~1.5 km/s average out to 420 km
       // Short-haul tugs between the refinery and a depot behind the pilot.
-      { id: 'depot', from: 'refinery', to: [2600, 120, 3900], count: 3, periodS: 140, kind: 'tug' },
+      { id: 'depot', from: 'refinery', to: [2600, 120, 3900], count: 3, periodS: 700, kind: 'tug' },          // ~150 m/s; passes ~5 km from the arena
     ],
   },
 
