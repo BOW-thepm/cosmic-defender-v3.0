@@ -27,10 +27,11 @@ import { clearEvents } from '../sim/sortie/events.js';
 import { buildSortieEnvironment } from './environment.js';
 import { backdropInfo } from './backdrop.js';
 import { lightingInfo } from './lighting.js';
-import { worldInfo } from './world/index.js';
+import { worldInfo, areaInfo } from './world/index.js';
+import { AREAS, DEFAULT_AREA } from '../data/areas.js';
 import { capture, render, renderIdle, clearSortiePresentation, setEventHandler, sortieViewStats } from './present.js';
 import { cockpitFov } from '../render/sortieCamera.js';
-import { mountCockpit, showPanel, clearMarks, hudState, setAmmoPips, setInstrumentMode, hitFlash } from './cockpit.js';
+import { mountCockpit, showPanel, clearMarks, hudState, setAmmoPips, setInstrumentMode, hitFlash, zoneQA } from './cockpit.js';
 import { mountCockpit3d, renderCockpit3d, compileCockpit3d, cockpitQA } from './cockpit3d/index.js';
 
 const params = new URLSearchParams(location.search);
@@ -42,6 +43,11 @@ let sel = 0, phase = 'brief', debriefT = 0, lastSeed = 0;
 // the same mission at any frame rate, whatever the cockpit mode: the device A/B compares like with like.
 // Both are URL-only test aids; without them nothing changes.
 const URL_SEED = /^\d{1,10}$/.test(params.get('seed') || '') ? Number(params.get('seed')) >>> 0 : null;
+// ?area=harrow-industrial-zone (or ?area=harrow) starts in the Harrow Industrial Zone (Phase 2.3c-4a).
+const AREA_IDS = Object.keys(AREAS);
+const AREA_ALIASES = { harrow: 'harrow-industrial-zone', zone: 'harrow-industrial-zone', arena: DEFAULT_AREA };
+const areaFromParams = () => { const v = (params.get('area') || '').toLowerCase(); return AREAS[v] ? v : AREA_ALIASES[v] || DEFAULT_AREA; };
+let areaSel = DEFAULT_AREA;
 const PERF = params.get('perf') === '1', AUTOPILOT = PERF && params.get('autopilot') === '1';
 const CHECK_TICK = 1800; // the probe records the state hash here (30 s into a mission) to prove identical runs
 const perf = { hits: 0, launches: 0, check: null };
@@ -59,7 +65,7 @@ function perfStep(inp) {
 
 /** The Classic page URL (this page without the Sortie parameter). */
 export function classicUrl() {
-  const u = new URL(location.href); u.searchParams.delete('sortie'); u.searchParams.delete('seed'); u.searchParams.delete('ship');
+  const u = new URL(location.href); u.searchParams.delete('sortie'); u.searchParams.delete('seed'); u.searchParams.delete('ship'); u.searchParams.delete('area');
   return u.pathname + u.search + u.hash;
 }
 const exitToClassic = () => location.assign(classicUrl());
@@ -83,11 +89,17 @@ const controlsHtml = () => `
   </table>`;
 
 function briefingHtml() {
-  const s = SHIPS[sel];
+  const s = SHIPS[sel], A = AREAS[areaSel];
+  const text = A.hostiles
+    ? `Fly <b>${s.name}</b> from the cockpit. Hostiles attack from every direction: watch the threat arrows and the radar,
+    turn onto them and fire when the reticle turns amber. The amber diamond shows where to aim at a moving target.`
+    : `Fly <b>${s.name}</b> to Harrow Refinery. <b>Free flight, no hostiles</b>: approach through the lit gate, follow the
+    inspection lane along the spine and watch the tankers at the traffic berth. The radar shows the zone, the station and its
+    structures; the cockpit names each sector as you pass it. No missions are flown here yet.`;
   return `<div class="sx-k">DEVELOPMENT BUILD · HIDDEN TEST MODE</div>
     <h2>SORTIE</h2>
-    <p>Fly <b>${s.name}</b> from the cockpit. Hostiles attack from every direction: watch the threat arrows and the radar,
-    turn onto them and fire when the reticle turns amber. The amber diamond shows where to aim at a moving target.</p>
+    <div class="sx-btns"><button class="btn bsm" id="sx-area">AREA: ${A.name} ⇄</button></div>
+    <p>${text}</p>
     ${controlsHtml()}
     <div class="sx-btns"><button class="btn bg" id="sx-launch">▶ LAUNCH</button><button class="btn bsm" id="sx-exit">CLASSIC</button></div>
     <div class="sx-note">Prototype: results are not saved and do not count towards Classic records.</div>`;
@@ -109,11 +121,12 @@ function debriefHtml() {
 }
 
 /** Start (or restart) a Sortie. */
-export function launch(seed = URL_SEED !== null ? URL_SEED : randomSeed(), ship = sel) {
+export function launch(seed = URL_SEED !== null ? URL_SEED : randomSeed(), ship = sel, area = areaSel) {
   if (!getAudioContext()) initAudio();
   sel = SHIPS[ship] ? ship : sel; lastSeed = seed >>> 0;
   clearSortiePresentation(); clearParticles(); clearEvents(); clearMarks();
-  startSortie(lastSeed, sel);
+  areaSel = AREAS[area] ? area : DEFAULT_AREA;
+  startSortie(lastSeed, sel, areaSel);
   perf.launches++; perf.check = null;
   setAmmoPips(G.maxAmmo);
   $('pause-panel').classList.add('off'); $('guide-ov').classList.add('off');
@@ -131,7 +144,7 @@ export function restoreSortie(snap) {
   clearSortiePresentation(); clearParticles(); clearEvents(); clearMarks();
   G.enemies = []; G.bullets = []; G.powerups = []; G.timers = []; G.ship = null;
   applySnapshot(s);
-  sel = G.sel; setAmmoPips(G.maxAmmo);
+  sel = G.sel; areaSel = (G.sortie && G.sortie.area) || DEFAULT_AREA; setAmmoPips(G.maxAmmo);
   const inGame = G.running && !G.over;
   document.body.classList.toggle('in-game', inGame);
   $('pause-panel').classList.toggle('off', !(G.paused && inGame));
@@ -183,12 +196,23 @@ function wire() {
   on('sx-launch', () => launch());
   on('sx-exit', exitToClassic); on('sx-exit2', exitToClassic);
   on('sx-again', () => launch());
+  on('sx-area', () => {
+    areaSel = AREA_IDS[(AREA_IDS.indexOf(areaSel) + 1) % AREA_IDS.length];
+    parkIn(areaSel); showPanel('brief', briefingHtml()); wire();
+  });
+}
+
+/** The parked Sortie behind the briefing, in the chosen area (not running). */
+function parkIn(area) {
+  startSortie(URL_SEED !== null ? URL_SEED : randomSeed(), sel, area);
+  G.running = false; clearEvents();
+  renderIdle();
 }
 
 export function bootSortie() {
   if (document.body.classList.contains('sortie')) return;
   document.body.classList.add('sortie');
-  sel = shipFromParams();
+  sel = shipFromParams(); areaSel = areaFromParams();
   // Put the Classic menu away.
   stopShowcase();
   document.querySelectorAll('.screen').forEach(s => s.classList.add('off'));
@@ -210,7 +234,7 @@ export function bootSortie() {
   setEventHandler(onSimEvent);
 
   // A parked Sortie behind the briefing: the cockpit view of an empty arena (not running).
-  startSortie(URL_SEED !== null ? URL_SEED : randomSeed(), sel);
+  startSortie(URL_SEED !== null ? URL_SEED : randomSeed(), sel, areaSel);
   G.running = false; clearEvents();
   setAmmoPips(G.maxAmmo);
   G.camera.fov = cockpitFov(innerWidth / innerHeight); G.camera.updateProjectionMatrix();
@@ -226,7 +250,7 @@ export function bootSortie() {
       launch, restore: restoreSortie, rules: RULES, classicUrl,
       state: () => G.sortie, phase: () => phase, hud: () => ({ ...hudState }), views: sortieViewStats,
       hash: () => stateHash(snapshot(), ['runId']), hold: on => { loopControl.hold = !!on; },
-      pause: pauseGame, resume: resumeGame, seed: () => lastSeed, cockpit: cockpitQA, hitFlash, perf: perfInfo, env: backdropInfo, lighting: lightingInfo, world: worldInfo,
+      pause: pauseGame, resume: resumeGame, seed: () => lastSeed, cockpit: cockpitQA, hitFlash, perf: perfInfo, env: backdropInfo, lighting: lightingInfo, world: worldInfo, area: () => ({ ...areaInfo(), zone: zoneQA.status, callouts: zoneQA.callouts.slice() }), areaSel: () => areaSel,
     };
   }
   // Phase 2.3b: on-device frame timing (?perf=1), loaded only when asked for.

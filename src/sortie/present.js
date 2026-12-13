@@ -105,6 +105,7 @@ function handle(ev, now) {
     case 'emp': explode(_p.set(ev.x, -1.5, ev.z).clone(), '#00f5ff', 1.2); playSFX('powerup'); break;
     case 'destroyed': explode(_p.set(ev.x, .4, ev.z).clone(), '#ff8800', 1.6); playSFX('explode'); shake = .6; break;
     case 'waveClear': playSFX('powerup'); break;
+    case 'boltStopped': explode(_p.set(ev.x, 0, ev.z).clone(), '#ffd27a', fxScale(ev.x, ev.z, .25)); break; // a bolt spent on a structure (zone)
     default: break;
   }
   cockpitEvent(ev, now);

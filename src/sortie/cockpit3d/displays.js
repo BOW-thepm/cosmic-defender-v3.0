@@ -13,6 +13,7 @@ import { RULES, BOLT, ARENA } from '../../data/sortie.js';
 import { tone } from '../../render/theme.js';
 import { wrapAngle } from '../../sim/sortie/frame.js';
 import { bearingTo } from '../../sim/sortie/mission.js';
+import { currentArea, radarRange, drawArea, edgeDistance, zoneStatus } from '../areaMap.js';
 
 const TAU = Math.PI * 2;
 const RATE = { high: 12, medium: 8, low: 6 };
@@ -68,13 +69,13 @@ function bar(c, x, y, w, label, v, max, col) {
   c.textAlign = 'right'; c.fillStyle = low ? RED : INK; c.font = `700 13px ${FONT}`; c.fillText(String(Math.ceil(v)), x + w, y + 10);
 }
 function radarDisc(c, cx, cy, R, s, { dim = false, accent = '#9fe6ff' } = {}) {
-  const k = R / 60, cs = Math.cos(s.heading), sn = Math.sin(s.heading);
+  const A = currentArea(), k = R / radarRange(A), cs = Math.cos(s.heading), sn = Math.sin(s.heading);
   c.strokeStyle = dim ? 'rgba(169,156,240,.28)' : 'rgba(159,230,255,.26)'; c.lineWidth = 1;
   for (const r of [R / 3, 2 * R / 3, R]) { c.beginPath(); c.arc(cx, cy, r, 0, TAU); c.stroke(); }
   c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx - Math.sin(.7) * R, cy - Math.cos(.7) * R); c.moveTo(cx, cy); c.lineTo(cx + Math.sin(.7) * R, cy - Math.cos(.7) * R); c.stroke();
   c.save(); c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.clip();
-  const ox = (-s.x * cs - s.z * sn) * k, oy = (s.x * sn - s.z * cs) * k;
-  c.strokeStyle = 'rgba(255,122,66,.55)'; c.lineWidth = 1.5; c.beginPath(); c.arc(cx + ox, cy + oy, ARENA.HARD_RADIUS * k, 0, TAU); c.stroke();
+  const toR = (x, z) => { const dx = x - s.x, dz = z - s.z; return [cx + (dx * cs + dz * sn) * k, cy + (-dx * sn + dz * cs) * k]; };
+  drawArea(c, A, toR, k, { dim });
   for (const e of G.enemies) {
     const dx = e.pos.x - s.x, dz = e.pos.z - s.z;
     let x = (dx * cs + dz * sn) * k, y = (-dx * sn + dz * cs) * k; const d = Math.hypot(x, y);
@@ -181,6 +182,7 @@ const PAGES = {
     c.fillStyle = s.bolt ? AMBER : LABEL; c.fillText('BOLT ' + (s.bolt ? 'READY' : 'CHARGING'), x, 98);
   },
   mission(c, Lw, s, a) {
+    if (currentArea().refinery) return zoneMap(c, Lw, s, a);
     frame(c, Lw, a, 'MISSION · SECTOR');
     const cx = 64, cy = 66, R = 46, k = R / ARENA.HARD_RADIUS;
     c.strokeStyle = 'rgba(255,122,66,.6)'; c.lineWidth = 1.5; c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.stroke();
@@ -220,6 +222,7 @@ const PAGES = {
     bar(c, 8, 30, w, 'SHLD', s.shield, s.maxShield, BLUE); bar(c, 8, 56, w, 'ENRG', s.energy, s.maxEnergy, a); bar(c, 8, 82, w, 'HULL', s.hull, s.maxHull, GREEN);
   },
   nav(c, Lw, s, a) {
+    if (currentArea().refinery) return zoneMap(c, Lw, s, a, true);
     frame(c, Lw, a, 'NAVIGATION');
     const cx = 64, cy = 66, R = 46, k = R / ARENA.HARD_RADIUS;
     c.strokeStyle = 'rgba(255,122,66,.6)'; c.lineWidth = 1.5; c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.stroke();
@@ -272,6 +275,33 @@ const PAGES = {
     });
   },
 };
+
+/**
+ * Harrow Industrial Zone on the mission and navigation pages: the whole zone, north up, with the
+ * station, its perimeter and the ship; beside it the sector abreast of the ship, the nearest named
+ * point and the distance to the zone's edge. No objective: the zone is a free flight.
+ */
+function zoneMap(c, Lw, s, a, nav = false) {
+  const A = currentArea();
+  frame(c, Lw, a, nav ? 'NAVIGATION · HARROW' : 'HARROW INDUSTRIAL ZONE');
+  const cx = 64, cy = 66, R = 46, k = R / A.hard;
+  c.save(); c.beginPath(); c.arc(cx, cy, R + 1, 0, TAU); c.clip();
+  drawArea(c, A, (x, z) => [cx + (x - A.centre[0]) * k, cy + (z - A.centre[1]) * k], k);
+  c.restore();
+  c.save(); c.translate(cx + (s.x - A.centre[0]) * k, cy + (s.z - A.centre[1]) * k); c.rotate(s.heading);
+  c.fillStyle = a; c.beginPath(); c.moveTo(0, -6); c.lineTo(4, 4); c.lineTo(-4, 4); c.closePath(); c.fill(); c.restore();
+  const z = zoneStatus(A, s.x, s.z), x = 126; c.textAlign = 'left';
+  c.fillStyle = LABEL; c.font = `600 12px ${FONT}`; c.fillText(nav ? 'HEADING' : 'FREE FLIGHT · NO HOSTILES', x, 34);
+  const where = nav ? pad3(degOf(s.heading)) + '°' : z.sector ? `SECTOR ${z.sector.id} · ${z.sector.name}` : z.inside ? 'CONTROLLED SPACE' : 'OUTSIDE PERIMETER';
+  c.fillStyle = INK; c.font = `700 15px ${FONT}`;
+  const room = Lw - x - 8, wd = c.measureText(where).width;
+  if (wd > room) c.font = `700 ${Math.max(10, Math.floor(15 * room / wd))}px ${FONT}`;
+  c.fillText(where, x, 50);
+  c.fillStyle = LABEL; c.font = `600 12px ${FONT}`; c.fillText('NEAREST', x, 72);
+  c.fillStyle = INK; c.font = `700 14px ${FONT}`; c.fillText(z.nearest ? `${z.nearest.name} ${Math.round(z.nearest.distance)}u` : '—', x, 90);
+  const edge = edgeDistance(A, s.x, s.z);
+  c.fillStyle = edge < 20 ? AMBER : LABEL; c.font = `600 12px ${FONT}`; c.fillText('ZONE EDGE ' + Math.round(edge) + 'u', x, 110);
+}
 
 /** A rounded signature of what a page shows: it is repainted only when this changes (or, for live pages, at the tier rate). */
 function signature(kind, s) {

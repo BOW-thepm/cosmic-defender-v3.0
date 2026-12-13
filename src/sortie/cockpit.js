@@ -11,7 +11,8 @@ import * as THREE from 'three';
 import { G } from '../core/state.js';
 import { SHIPS } from '../data/ships.js';
 import { ET } from '../data/enemies.js';
-import { BOLT, RETICLE_RANGE, ARENA, RULES, enemyRadius } from '../data/sortie.js';
+import { BOLT, RETICLE_RANGE, RULES, enemyRadius } from '../data/sortie.js';
+import { currentArea, radarRange, drawArea, zoneStatus } from './areaMap.js';
 import { setText, setStyle, toggleClass, setVar, pct } from '../ui/dom.js';
 import { tone, reducedMotion } from '../render/theme.js';
 import { forward, muzzles, wrapAngle } from '../sim/sortie/frame.js';
@@ -72,6 +73,7 @@ export function mountCockpit() {
   <div class="sx-panel off" id="sx-debrief"></div>`;
   document.body.appendChild(root);
   for (const id of ['vig', 'score', 'wave', 'left', 'combo', 'hull', 'sh', 'en', 'spd', 'thr', 'ammo', 'emp', 'hv', 'banner', 'msg', 'brief', 'debrief', 'thr-t', 'ammo-t', 'emp-t', 'hv-t']) el[id] = document.getElementById('sx-' + id);
+  el.waveL = root.querySelector('.sx-wave span'); el.rl = root.querySelector('.sx-rl');
   cv = document.getElementById('sx-sym'); cx = cv.getContext('2d');
   radar = document.getElementById('sx-radar'); rx = radar.getContext('2d');
   el.tcSpc = document.getElementById('tc-spc'); el.tcSec = document.getElementById('tc-sec');
@@ -161,7 +163,7 @@ export function cockpitEvent(ev, now) {
     case 'emp': flash('⚡ EMP BURST', 1100); break;
     case 'waveClear': banner(`<small>WAVE ${ev.wave}</small>SECTOR CLEAR<em>+${ev.bonus}</em>`, 2600); break;
     case 'wave': banner(`<small>INCOMING</small>WAVE ${ev.wave}`, 1800); break;
-    case 'start': banner('<small>WEAPONS FREE</small>WAVE 1', 1800); break;
+    case 'start': if (currentArea().hostiles) banner('<small>WEAPONS FREE</small>WAVE 1', 1800); else banner('<small>FREE FLIGHT · NO HOSTILES</small>HARROW INDUSTRIAL ZONE', 2600); break;
     default: break;
   }
 }
@@ -187,8 +189,12 @@ export function updateCockpit(pose, cam, now) {
   const S = G.sortie, ship = SHIPS[G.sel];
   // Instruments
   setText(el.score, G.score.toLocaleString('en-US'));
-  setText(el.wave, G.wave);
-  setText(el.left, S.waveT > 0 ? 'CLEAR' : (G.eLeft + G.enemies.length) + ' HOSTILE');
+  const A = currentArea();
+  setText(el.wave, A.hostiles ? G.wave : '');
+  if (el.waveL) setText(el.waveL, A.hostiles ? 'WAVE' : 'HARROW INDUSTRIAL ZONE');
+  if (el.rl) setText(el.rl, radarRange(A) + 'u');
+  setText(el.left, !A.hostiles ? 'FREE FLIGHT' : S.waveT > 0 ? 'CLEAR' : (G.eLeft + G.enemies.length) + ' HOSTILE');
+  if (A.refinery) callouts(A, pose);
   setText(el.combo, G.combo >= 2 ? '×' + G.combo + ' COMBO' : '');
   gauge(el.hull, G.hp, G.maxHp); gauge(el.sh, G.shield, G.maxShield); gauge(el.en, G.energy, G.maxEnergy);
   const speed = Math.hypot(S.flight.vx, S.flight.vz);
@@ -341,13 +347,33 @@ function drawSymbology(pose, cam, now) {
   c.globalAlpha = 1;
 }
 
+// Harrow Industrial Zone: name the sector abreast of the ship, and say when it crosses into or out of
+// the refinery's controlled space. One message per change; nothing on the first frame of a run.
+const zone = { run: -1, sector: null, inside: null };
+function callouts(A, pose) {
+  const z = zoneStatus(A, pose.x, pose.z);
+  zoneQA.status = z;
+  if (zone.run !== G.runId) { zone.run = G.runId; zone.sector = z.sector && z.sector.id; zone.inside = z.inside; return; }
+  if (z.inside !== zone.inside) {
+    zone.inside = z.inside;
+    flash(z.inside ? 'HARROW CONTROLLED SPACE · REDUCE SPEED' : 'LEAVING HARROW CONTROLLED SPACE', 2200);
+  }
+  const id = z.sector && z.sector.id;
+  if (id !== zone.sector) {
+    zone.sector = id;
+    if (z.sector) { flash(`HARROW · SECTOR ${z.sector.id} · ${z.sector.name}`, 2400); zoneQA.callouts.push(`${z.sector.id}`); }
+  }
+}
+export const zoneQA = { status: null, callouts: [] };
+
 function drawRadar(pose) {
-  const c = rx, w = radar.width, h = radar.height, R = Math.min(w, h) / 2 - 2, k = R / 60;
+  const A = currentArea();
+  const c = rx, w = radar.width, h = radar.height, R = Math.min(w, h) / 2 - 2, k = R / radarRange(A);
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, h);
   c.translate(w / 2, h / 2);
   c.fillStyle = 'rgba(4,12,20,.78)'; c.beginPath(); c.arc(0, 0, R, 0, TAU); c.fill();
   c.strokeStyle = 'rgba(159,230,255,.22)'; c.lineWidth = 1;
-  for (const r of [20, 40, 60]) { c.beginPath(); c.arc(0, 0, r * k, 0, TAU); c.stroke(); }
+  for (const r of [R / 3, 2 * R / 3, R]) { c.beginPath(); c.arc(0, 0, r, 0, TAU); c.stroke(); }
   // Field of view wedge (straight up = heading).
   c.strokeStyle = 'rgba(159,230,255,.3)';
   c.beginPath(); c.moveTo(0, 0); c.lineTo(-Math.sin(.7) * R, -Math.cos(.7) * R); c.moveTo(0, 0); c.lineTo(Math.sin(.7) * R, -Math.cos(.7) * R); c.stroke();
@@ -355,9 +381,8 @@ function drawRadar(pose) {
   // World → radar: rotate by −heading so the heading points up.
   const cs = Math.cos(pose.h), sn = Math.sin(pose.h);
   const toR = (x, z) => { const dx = x - pose.x, dz = z - pose.z; return [(dx * cs + dz * sn) * k, (-dx * sn + dz * cs) * k]; };
-  // Arena edge.
-  const [ox, oy] = toR(0, 0);
-  c.strokeStyle = 'rgba(255,122,66,.55)'; c.lineWidth = 1.5; c.beginPath(); c.arc(ox, oy, ARENA.HARD_RADIUS * k, 0, TAU); c.stroke();
+  // Arena edge (and, in the zone, the station).
+  drawArea(c, A, toR, k);
   for (const b of G.bullets) {
     if (b.type !== 'enemy') continue;
     const [x, y] = toR(b.pos.x, b.pos.z); c.fillStyle = 'rgba(255,120,90,.85)'; c.fillRect(x - 1, y - 1, 2, 2);

@@ -5,6 +5,7 @@
 // only `pos` and `flight` (plain numbers), with the fixed simulation step.
 import { ARENA, FLIGHT, PLANE_Y } from '../../data/sortie.js';
 import { forward, wrapAngle } from './frame.js';
+import { keepClear } from '../../data/areas.js';
 
 /** Fresh flight state for a new Sortie: at rest, facing −z. */
 export const createFlight = () => ({ heading: 0, vx: 0, vz: 0 });
@@ -31,8 +32,13 @@ export function controlsFromInput(inp) {
   return { turn: clamp1(inp.mx), thrust: clamp1(inp.my) };
 }
 
-/** Advance the ship one tick. */
-export function stepFlight(pos, flight, ctl, params, dt) {
+/**
+ * Advance the ship one tick. `area` (data/areas.js) is given only for a Sortie in a named area: its
+ * centre and edges replace the arena's, and its keep-out shapes (structures standing up through the
+ * combat plane) are kept clear the same way the edge is. Without it the arena is the one at the
+ * origin, computed exactly as before.
+ */
+export function stepFlight(pos, flight, ctl, params, dt, area) {
   flight.heading = wrapAngle(flight.heading + ctl.turn * params.turnRate * dt);
   const f = forward(flight.heading);
   const thrust = ctl.thrust >= 0 ? ctl.thrust : ctl.thrust * FLIGHT.REVERSE;
@@ -40,6 +46,7 @@ export function stepFlight(pos, flight, ctl, params, dt) {
   const k = Math.min(1, dt * FLIGHT.RESPONSE);
   flight.vx += (tx - flight.vx) * k;
   flight.vz += (tz - flight.vz) * k;
+  if (area) return stepInArea(pos, flight, area, dt);
 
   // Soft arena edge: past SOFT_RADIUS an inward push grows with the overshoot.
   const d = Math.hypot(pos.x, pos.z);
@@ -60,6 +67,29 @@ export function stepFlight(pos, flight, ctl, params, dt) {
     const out = flight.vx * nx + flight.vz * nz;
     if (out > 0) { flight.vx -= out * nx; flight.vz -= out * nz; }
   }
+  return pos;
+}
+
+/** The same edge rules about the area's centre, then its keep-out shapes. */
+function stepInArea(pos, flight, area, dt) {
+  const cx = area.centre[0], cz = area.centre[1];
+  const rx = pos.x - cx, rz = pos.z - cz, d = Math.hypot(rx, rz);
+  if (d > area.soft) {
+    const over = (d - area.soft) / (area.hard - area.soft);
+    flight.vx -= rx / d * area.push * over * dt;
+    flight.vz -= rz / d * area.push * over * dt;
+  }
+  pos.x += flight.vx * dt;
+  pos.z += flight.vz * dt;
+  pos.y = PLANE_Y;
+  const ex = pos.x - cx, ez = pos.z - cz, d2 = Math.hypot(ex, ez);
+  if (d2 > area.hard) {
+    const nx = ex / d2, nz = ez / d2;
+    pos.x = cx + nx * area.hard; pos.z = cz + nz * area.hard;
+    const out = flight.vx * nx + flight.vz * nz;
+    if (out > 0) { flight.vx -= out * nx; flight.vz -= out * nz; }
+  }
+  if (area.keepOut.length) keepClear(area, pos, flight, dt, area.push * 2);
   return pos;
 }
 

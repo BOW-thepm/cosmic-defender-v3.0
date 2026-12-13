@@ -1,4 +1,4 @@
-// Phase 2.2b Sortie prototype tests (S1–S9; S10 reduced motion added in 2.3a; S11 backdrop added in 2.3c-1; S12 lighting added in 2.3c-2; S13 world added in 2.3c-3). Everything runs locally: a preview-style
+// Phase 2.2b Sortie prototype tests (S1–S9; S10 reduced motion added in 2.3a; S11 backdrop added in 2.3c-1; S12 lighting added in 2.3c-2; S13 world added in 2.3c-3; S14 Harrow Industrial Zone added in 2.3c-4a). Everything runs locally: a preview-style
 // build (VITE_SORTIE=1, local relay URL), a production build (no flag), the relay under
 // `wrangler dev --local` for the phone controller, and Chromium for desktop and phones.
 //   node tests/e2e/sortie.mjs          (env SORTIE_ONLY=S2,S8 to run some groups)
@@ -7,6 +7,7 @@ import { execSync, spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { toWorld, KEEP_OUT, OPERATIONS } from '../../src/data/harrow.js';
 
 const require = createRequire(import.meta.url);
 let chromium, devices;
@@ -613,9 +614,9 @@ async function S13() {
   metrics.world = rows;
   const L = rows.low, H = rows.high, MB = 1048576;
   const tex = r => r.w.celestial.bake.bytes + r.env.skyBytes;
-  record('S13a', 'Gas Giant Frontier built: Vael ~30°, Ithra horizon ~14° below level, Corrin, refinery, 9 ships of traffic, 30k-scale sky statistics',
+  record('S13a', 'Gas Giant Frontier built: Vael ~30°, Ithra horizon ~14° below level, Corrin, refinery, 9 ships of traffic (plus 2 berth tugs since 2.3c-4a), 30k-scale sky statistics',
     [L, H].every(r => r.w && r.w.id === 'gas-giant-frontier' && Math.abs(r.w.celestial.bodies.vael.angularDiameterDeg - 30) < 1 && Math.abs(r.w.celestial.bodies.ithra.horizonDipDeg - 14) < .5
-      && r.w.regional.traffic.tankers + r.w.regional.traffic.tugs === 9 && r.env.stars.brighterThanMag1 >= 5 && r.env.stars.brighterThanMag1 <= 60),
+      && r.w.regional.traffic.tankers + r.w.regional.traffic.tugs === 9 && r.w.regional.traffic.berthTugs === 2 && r.env.stars.brighterThanMag1 >= 5 && r.env.stars.brighterThanMag1 <= 60),
     JSON.stringify({ bodies: H.w.celestial.bodies, stars: H.env.stars, traffic: H.w.regional.traffic }));
   record('S13b', 'Budget B: world GPU textures ≤ 16 MB (low) and ≤ 32 MB (high); world-only views ≤ 40 draw calls and ≤ 20k triangles; bakes ≤ 250 ms',
     tex(L) <= 16 * MB && tex(H) <= 32 * MB && [L, H].every(r => r.worst.calls <= 40 && r.worst.tris <= 20000 && r.w.celestial.bake.ms <= 250),
@@ -656,6 +657,88 @@ async function S13() {
   record('S13e', 'Simulation untouched: seeded autopilot fingerprint at tick 1800 is still e2e86078 (headless engine)', check && check.hash === 'e2e86078', JSON.stringify(check));
 }
 
+// Phase 2.3c-4a: Harrow Industrial Zone, the first explorable destination (free flight).
+async function S14() {
+  const W = (x, z) => { const w = toWorld(x, 0, z); return [w[0], w[2]]; };
+  const shapes = KEEP_OUT.map(k => ({ id: k.id, mid: W((k.a[0] + k.b[0]) / 2, (k.a[1] + k.b[1]) / 2), from: W((k.a[0] + k.b[0]) / 2, Math.max(k.a[1], k.b[1]) + k.r + 40) }));
+  const lane = OPERATIONS.find(o => o.id === 'industrial-recon').waypoints.slice(0, 5).map(([x, z]) => W(x, z));
+  // Briefing: ?area=harrow chooses the zone, the briefing says what it is, and the area button switches.
+  const { ctx, page } = await open(PRE + '/?sortie=1&area=harrow&quality=low&cockpit=off');
+  await sortieReady(page); await sleep(300);
+  const brief = await page.evaluate(() => {
+    const C = window.__CD__, txt = () => document.getElementById('sx-brief').textContent;
+    const a = { sel: C.sortie.areaSel(), text: /Free flight, no hostiles/i.test(txt()), parked: C.G.sortie.area };
+    document.getElementById('sx-area').click(); const b = { sel: C.sortie.areaSel(), text: /Hostiles attack/.test(txt()), parked: C.G.sortie.area || null };
+    document.getElementById('sx-area').click(); const c = C.sortie.areaSel();
+    return { a, b, c };
+  });
+  record('S14a', 'Area choice: ?area=harrow selects Harrow Industrial Zone, the briefing says it is a free flight with no hostiles, and the AREA button switches to the arena and back',
+    brief.a.sel === 'harrow-industrial-zone' && brief.a.text && brief.a.parked === 'harrow-industrial-zone' && brief.b.sel === 'harrow-high-orbit' && brief.b.text && brief.b.parked === null && brief.c === 'harrow-industrial-zone', JSON.stringify(brief));
+
+  const r = await page.evaluate(async ({ shapes, lane }) => {
+    const C = window.__CD__, G = C.G;
+    const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const inp = (mx = 0, my = 0) => ({ mx, my, sx: 0, sy: 0, fire: false, taps: 0, spc: 0, sec: 0, dx: 0, dy: 0 });
+    const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+    const steer = ([x, z]) => { const p = G.ship.pos, b = Math.atan2(x - p.x, -(z - p.z)); return inp(Math.max(-1, Math.min(1, wrap(b - G.sortie.flight.heading) * 4)), 1); };
+    const inside = (A, x, z) => A.keepOut.some(k => { const sx = k.bx - k.ax, sz = k.bz - k.az, L2 = sx * sx + sz * sz, u = L2 > 0 ? Math.max(0, Math.min(1, ((x - k.ax) * sx + (z - k.az) * sz) / L2)) : 0; return Math.hypot(x - k.ax - sx * u, z - k.az - sz * u) < k.r - 1e-6; });
+    C.sortie.launch(77, 0); C.sortie.hold(true);
+    await frame();
+    const A = C.sortie.area(), start = { x: G.ship.pos.x, z: G.sortie && G.ship.pos.z, area: A.id, hud: document.getElementById('sx-left').textContent, startDrawn: A.drawn };
+    // Close approach: every structure, straight at it from the arena side. Never inside; the refinery is drawn at true scale up close.
+    let breaches = 0, closest = Infinity, scaleNear = 1, enemies = 0;
+    for (const s of shapes) {
+      G.ship.pos.x = s.from[0]; G.ship.pos.z = s.from[1]; G.sortie.flight.vx = G.sortie.flight.vz = 0;
+      for (let t = 0; t < 900 && G.running; t++) {
+        C.step(steer(s.mid));
+        if (inside(A, G.ship.pos.x, G.ship.pos.z)) breaches++;
+        enemies = Math.max(enemies, G.enemies.length);
+      }
+      await frame();
+      const d = C.sortie.area().drawn; scaleNear = Math.min(scaleNear, d.scale); closest = Math.min(closest, d.distance);
+    }
+    // The inspection lane, sector by sector: the cockpit names each sector as the ship passes it.
+    G.ship.pos.x = lane[0][0] + 30; G.ship.pos.z = lane[0][1]; G.sortie.flight.vx = G.sortie.flight.vz = 0;
+    await frame();
+    const before = C.sortie.area().callouts.length;
+    for (let w = 1; w < lane.length; w++) {
+      for (let f = 0; f < 200 && Math.hypot(G.ship.pos.x - lane[w][0], G.ship.pos.z - lane[w][1]) > 8; f++) {
+        for (let t = 0; t < 10; t++) C.step(steer(lane[w]));
+        await new Promise(r => requestAnimationFrame(r));
+      }
+    }
+    const callouts = C.sortie.area().callouts.slice(before);
+    // Outwards at full thrust for 60 s: held inside the zone's edge.
+    let maxR = 0;
+    for (let t = 0; t < 3600; t++) { C.step(steer([A.centre[0] - 4000, A.centre[1] + 2500])); maxR = Math.max(maxR, Math.hypot(G.ship.pos.x - A.centre[0], G.ship.pos.z - A.centre[1])); }
+    // Restore in the zone: same state, same area, same world.
+    const amb = () => JSON.stringify(C.sortie.world().regional.now);
+    await frame(); const h1 = C.sortie.hash(), a1 = amb(), snap = JSON.parse(JSON.stringify(C.snapshot()));
+    for (let t = 0; t < 300; t++) C.step(inp());
+    C.sortie.launch(5, 1, 'harrow-high-orbit'); C.sortie.hold(true); for (let t = 0; t < 120; t++) C.step(inp());
+    C.sortie.restore(snap); C.sortie.hold(true);
+    await frame();
+    const restored = { area: C.sortie.area().id, sel: C.sortie.areaSel(), hash: C.sortie.hash() === h1, world: amb() === a1 };
+    // World-only budget in the zone, worst of eight headings at three places.
+    let worst = { calls: 0, tris: 0 };
+    for (const p of [lane[2], shapes[0].from, [A.centre[0], A.centre[1] + 330]]) for (let h = 0; h < 360; h += 45) {
+      G.ship.pos.x = p[0]; G.ship.pos.z = p[1]; G.sortie.flight.heading = h * Math.PI / 180;
+      await frame(); const i = G.renderer.info.render; worst = { calls: Math.max(worst.calls, i.calls), tris: Math.max(worst.tris, i.triangles) };
+    }
+    return { start, breaches, closest, scaleNear, enemies, callouts, maxR, hard: A.hard, restored, worst, hp: G.hp === G.maxHp };
+  }, { shapes, lane });
+  await ctx.close();
+  metrics.harrow = r;
+  record('S14b', 'Zone launch: the ship starts at the staging point in Harrow Industrial Zone, the HUD says FREE FLIGHT, and no hostiles appear',
+    r.start.area === 'harrow-industrial-zone' && /FREE FLIGHT/.test(r.start.hud) && r.enemies === 0, JSON.stringify(r.start));
+  record('S14c', 'Close approach: flying straight at each of the 11 structures crossing the plane never enters one; the refinery is drawn at true scale up close',
+    r.breaches === 0 && r.scaleNear === 1 && r.closest < 60 && r.hp, `breaches ${r.breaches}; nearest drawn distance ${r.closest.toFixed(1)} u at scale ${r.scaleNear}`);
+  record('S14d', 'Sector callouts: flying the inspection lane from the berth end names sectors A to E in turn', ['A', 'B', 'C', 'D', 'E'].every((s, i) => r.callouts.indexOf(s) >= 0 && (i === 0 || r.callouts.indexOf(s) > r.callouts.indexOf(['A', 'B', 'C', 'D', 'E'][i - 1]))), JSON.stringify(r.callouts));
+  record('S14e', 'Zone edge: full thrust outwards for 60 s stays inside the 400 u hard edge', r.maxR <= r.hard + 1e-6, `max ${r.maxR.toFixed(2)} u`);
+  record('S14f', 'Restore in the zone: the area, the simulation hash and the station traffic all match the snapshot tick', r.restored.area === 'harrow-industrial-zone' && r.restored.sel === 'harrow-industrial-zone' && r.restored.hash && r.restored.world, JSON.stringify(r.restored));
+  record('S14g', 'Budget B in the zone: world-only views ≤ 40 draw calls and ≤ 20k triangles', r.worst.calls <= 40 && r.worst.tris <= 20000, JSON.stringify(r.worst));
+}
+
 // ── Run ──
 try {
   console.log('Building preview (VITE_SORTIE=1) and production bundles…');
@@ -663,7 +746,7 @@ try {
   build('dist-sortie-prod', { VITE_RELAY_URL: `ws://127.0.0.1:${RELAY_PORT}` });
   await serve('dist-sortie', PRE_PORT); await serve('dist-sortie-prod', PROD_PORT);
   browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
-  for (const [id, fn] of [['S1', S1], ['S2', S2], ['S3', S3], ['S4', S4], ['S5', S5], ['S6', S6], ['S7', S7], ['S8', S8], ['S9', S9], ['S10', S10], ['S11', S11], ['S12', S12], ['S13', S13]]) {
+  for (const [id, fn] of [['S1', S1], ['S2', S2], ['S3', S3], ['S4', S4], ['S5', S5], ['S6', S6], ['S7', S7], ['S8', S8], ['S9', S9], ['S10', S10], ['S11', S11], ['S12', S12], ['S13', S13], ['S14', S14]]) {
     if (!want(id)) continue;
     try { await fn(); } catch (e) { record(id, 'group threw', false, String(e && e.stack || e).split('\n').slice(0, 3).join(' | ')); }
   }

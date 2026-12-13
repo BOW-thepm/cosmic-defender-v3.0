@@ -19,6 +19,7 @@
 import * as THREE from 'three';
 import { G } from '../core/state.js';
 import { ARENA, PLANE_Y } from '../data/sortie.js';
+import { areaOf } from '../data/areas.js';
 import { quality } from '../render/quality.js';
 import { glowTexture } from '../render/theme.js';
 import { setClassicBackdrop } from '../render/scene.js';
@@ -27,24 +28,25 @@ import { applySortieLighting, ACTIVE_WORLD } from './lighting.js';
 import { buildWorld, updateWorld } from './world/index.js';
 
 const uni = { uCam: { value: new THREE.Vector3() }, uT: { value: 0 } };
-let built = false;
+let built = false, grid = null, beacons = null, areaId = null;
 
 function seeded(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 
 function buildGrid() {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(320, 320, 1, 1), new THREE.ShaderMaterial({
-    uniforms: { ...uni, uHard: { value: ARENA.HARD_RADIUS }, uSoft: { value: ARENA.SOFT_RADIUS } },
+    uniforms: { ...uni, uHard: { value: ARENA.HARD_RADIUS }, uSoft: { value: ARENA.SOFT_RADIUS }, uCentre: { value: new THREE.Vector2() }, uLines: { value: 1 } },
     vertexShader: `varying vec2 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform vec3 uCam; uniform float uHard; uniform float uSoft; uniform float uT; varying vec2 vW;
+    fragmentShader: `uniform vec3 uCam; uniform float uHard; uniform float uSoft; uniform float uT; uniform vec2 uCentre; uniform float uLines; varying vec2 vW;
       float line(float v, float w){ float f = abs(fract(v) - .5); float d = fwidth(v); return 1. - smoothstep(w * d, (w + 1.2) * d, .5 - f); }
       void main(){
-        float r = length(vW);
-        float a = atan(vW.y, vW.x) / 6.2831853;
+        vec2 rel = vW - uCentre;
+        float r = length(rel);
+        float a = atan(rel.y, rel.x) / 6.2831853;
         float rings = line(r / 10., .7);
         float spokes = line(a * 24., .7) * smoothstep(4., 14., r);
         float fine = max(line(vW.x / 5., .5), line(vW.y / 5., .5));
         float cam = length(vW - uCam.xz);
-        float fade = smoothstep(130., 20., cam) * smoothstep(150., 60., r);
+        float fade = smoothstep(130., 20., cam) * smoothstep(150., 60., r) * uLines;
         vec3 c = vec3(.12,.42,.46);
         float alpha = (fine * .035 + max(rings, spokes) * .085) * fade;
         // Arena edge: a warm band at the hard edge, a faint one at the soft edge.
@@ -58,13 +60,15 @@ function buildGrid() {
     transparent: true, depthWrite: false, extensions: { derivatives: true },
   }));
   mesh.rotation.x = -Math.PI / 2; mesh.position.y = PLANE_Y - 4;
+  mesh.frustumCulled = false;
   mesh.renderOrder = -1;
   return mesh;
 }
 
-function buildBeacons() {
-  const n = 64, p = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; p.set([Math.cos(a) * (ARENA.HARD_RADIUS + 1), PLANE_Y, Math.sin(a) * (ARENA.HARD_RADIUS + 1)], i * 3); }
+function buildBeacons(A) {
+  // One beacon every ~6.7 u round the hard edge (64 on the arena), at least 64.
+  const R = A.hard + 1, n = Math.max(64, Math.round(2 * Math.PI * R / 6.7)), p = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; p.set([A.centre[0] + Math.cos(a) * R, PLANE_Y, A.centre[1] + Math.sin(a) * R], i * 3); }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(p, 3));
   const pts = new THREE.Points(geo, new THREE.ShaderMaterial({
     uniforms: { ...uni, uMap: { value: glowTexture() } },
@@ -106,7 +110,8 @@ export function buildSortieEnvironment() {
   if (built || !G.scene) return;
   built = true;
   const q = quality();
-  const grid = buildGrid(), beacons = buildBeacons(), dust = buildDust(q);
+  const dust = buildDust(q);
+  grid = buildGrid(); beacons = buildBeacons(areaOf(null)); areaId = areaOf(null).id;
   G.scene.add(grid, beacons, dust);
   setClassicBackdrop(false);
   applySortieLighting();
@@ -121,6 +126,18 @@ export function updateSortieEnvironment(camera, t, alpha = 1) {
   if (!built) return;
   uni.uCam.value.copy(camera.position);
   uni.uT.value = t;
+  // The operational area: the grid's centre and edges, and the edge beacons, follow it.
+  const A = areaOf(G.sortie);
+  if (A.id !== areaId) {
+    areaId = A.id;
+    G.scene.remove(beacons); beacons.geometry.dispose(); beacons.material.dispose();
+    beacons = buildBeacons(A); G.scene.add(beacons);
+    const u = grid.material.uniforms;
+    u.uCentre.value.set(...A.centre); u.uHard.value = A.hard; u.uSoft.value = A.soft;
+    // Round the refinery the tactical grid would lie over the station: only its edge band is drawn there.
+    u.uLines.value = A.refinery ? 0 : 1;
+  }
+  grid.position.x = camera.position.x; grid.position.z = camera.position.z;
   updateSortieBackdrop(camera);
   updateWorld(camera, alpha);
 }

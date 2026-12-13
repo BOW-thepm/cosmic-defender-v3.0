@@ -24,13 +24,17 @@ import { sweptTargetHit } from './collide.js';
 import { intercept } from './intercept.js';
 import { createSortieState, spawnRand } from './state.js';
 import { emit } from './events.js';
+import { DEFAULT_AREA, areaById, areaOf, insideKeepOut } from '../../data/areas.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 /** Heading (frame.js convention) that points from (x, z) towards (tx, tz). */
 export const bearingTo = (x, z, tx, tz) => Math.atan2(tx - x, -(tz - z));
 
-/** Set up a new Sortie in the SessionState. No storage is read or written. */
-export function startSortie(seed, sel) {
+/**
+ * Set up a new Sortie in the SessionState. No storage is read or written. `areaId` names the
+ * operational area (data/areas.js); the default arena stores no id, so its state is as it always was.
+ */
+export function startSortie(seed, sel, areaId = DEFAULT_AREA) {
   const s = SHIPS[sel] || SHIPS[0];
   G.sel = SHIPS.indexOf(s);
   G.hp = G.maxHp = s.hp; G.shield = G.maxShield = s.ms; G.energy = G.maxEnergy = 100;
@@ -53,6 +57,12 @@ export function startSortie(seed, sel) {
     spawnT: RULES.SPAWN.FIRST, waveT: 0, spawned: 0,
     shots: 0, hits: 0, dmgTaken: 0, regenT: 0,
   });
+  const area = areaById(areaId);
+  if (area.id !== DEFAULT_AREA) {
+    G.sortie.area = area.id;
+    G.ship.pos.set(area.start.pos[0], PLANE_Y, area.start.pos[1]);
+    G.sortie.flight.heading = area.start.heading;
+  }
   emit('start', { wave: 1 });
 }
 
@@ -67,7 +77,7 @@ export function sortieStep(inp) {
   S.turnIn += (ctl.turn - S.turnIn) * Math.min(1, dt * FLIGHT.TURN_RESPONSE);
   S.thrust = ctl.thrust;
   S.px = G.ship.pos.x; S.pz = G.ship.pos.z;
-  stepFlight(G.ship.pos, S.flight, { turn: S.turnIn, thrust: ctl.thrust }, flightParams(SHIPS[G.sel], G.spdBonus), dt);
+  stepFlight(G.ship.pos, S.flight, { turn: S.turnIn, thrust: ctl.thrust }, flightParams(SHIPS[G.sel], G.spdBonus), dt, S.area ? areaOf(S) : undefined);
   G.ship.rz = -S.turnIn;
 
   // Weapons and abilities
@@ -82,7 +92,7 @@ export function sortieStep(inp) {
   enemyBolts(dt);
   if (!G.running) return; // destroyed this tick
 
-  spawnLogic(dt);
+  if (areaOf(S).hostiles) spawnLogic(dt);
   if (G.combo > 0) { G.comboTimer -= dt; if (G.comboTimer <= 0) { G.combo = 0; G.comboTimer = 0; } }
   G.energy = Math.min(G.maxEnergy, G.energy + dt * 10);
   if (S.regenT > 0) S.regenT = Math.max(0, S.regenT - dt);
@@ -152,9 +162,17 @@ export function spawnEnemy() {
   const d = RULES.SPAWN.MIN + r() * (RULES.SPAWN.MAX - RULES.SPAWN.MIN);
   let x = sp.x + Math.sin(a) * d, z = sp.z - Math.cos(a) * d;
   // Keep spawns inside the play space: mirror through the player, then pull in if still too far out.
-  if (Math.hypot(x, z) > RULES.SPAWN.LIMIT) { x = sp.x - Math.sin(a) * d; z = sp.z + Math.cos(a) * d; }
-  const out = Math.hypot(x, z);
-  if (out > RULES.SPAWN.LIMIT) { x *= RULES.SPAWN.LIMIT / out; z *= RULES.SPAWN.LIMIT / out; }
+  if (S.area) {
+    // In a named area the same rule, about the area's centre.
+    const A = areaOf(S), [cx, cz] = A.centre;
+    if (Math.hypot(x - cx, z - cz) > A.spawnLimit) { x = sp.x - Math.sin(a) * d; z = sp.z + Math.cos(a) * d; }
+    const o = Math.hypot(x - cx, z - cz);
+    if (o > A.spawnLimit) { x = cx + (x - cx) * A.spawnLimit / o; z = cz + (z - cz) * A.spawnLimit / o; }
+  } else {
+    if (Math.hypot(x, z) > RULES.SPAWN.LIMIT) { x = sp.x - Math.sin(a) * d; z = sp.z + Math.cos(a) * d; }
+    const out = Math.hypot(x, z);
+    if (out > RULES.SPAWN.LIMIT) { x *= RULES.SPAWN.LIMIT / out; z *= RULES.SPAWN.LIMIT / out; }
+  }
   const side = r() < .5 ? -1 : 1, sR = RULES.FIRE_INTERVAL[0] + r() * RULES.FIRE_INTERVAL[1], ph = r() * Math.PI * 2;
   const heading = bearingTo(x, z, sp.x, sp.z);
   G.enemies.push({
@@ -186,7 +204,8 @@ function updateEnemies(dt) {
       want = e.want; e.mT -= dt;
       if (e.mT <= 0) { e.mode = 0; e.side = rand() < .5 ? -1 : 1; }
     }
-    if (Math.hypot(e.pos.x, e.pos.z) > RULES.LEASH) want = bearingTo(e.pos.x, e.pos.z, 0, 0);
+    if (G.sortie.area) { const A = areaOf(G.sortie), [cx, cz] = A.centre; if (Math.hypot(e.pos.x - cx, e.pos.z - cz) > A.leash) want = bearingTo(e.pos.x, e.pos.z, cx, cz); }
+    else if (Math.hypot(e.pos.x, e.pos.z) > RULES.LEASH) want = bearingTo(e.pos.x, e.pos.z, 0, 0);
     const maxT = R.turn * dt, d = clamp(wrapAngle(want - e.heading), -maxT, maxT);
     e.turn = d / maxT;
     e.heading = wrapAngle(e.heading + d);
@@ -228,11 +247,20 @@ function playerBolts(dt) {
   if (!mine.length) return;
   const byId = new Map(mine.map(b => [b.id, b]));
   const hits = advanceBolts(mine, G.enemies, dt);
+  const stopped = G.sortie.area ? stopAtStructures(mine) : 0;
   for (const h of hits) {
     const e = G.enemies.find(x => x.id === h.targetId), b = byId.get(h.boltId);
     if (e) { G.sortie.hits++; damageEnemy(e, b.dmg || 1); }
   }
-  if (mine.length !== byId.size) G.bullets = G.bullets.filter(b => !b.spent);
+  if (mine.length !== byId.size || stopped) G.bullets = G.bullets.filter(b => !b.spent);
+}
+
+/** In a named area, bolts that reach a structure standing through the plane end there. */
+function stopAtStructures(bolts) {
+  const A = areaOf(G.sortie);
+  let n = 0;
+  for (const b of bolts) if (!b.spent && insideKeepOut(A, b.pos.x, b.pos.z)) { b.spent = true; n++; emit('boltStopped', { x: b.pos.x, z: b.pos.z }); }
+  return n;
 }
 
 function enemyBolts(dt) {
