@@ -296,7 +296,7 @@ const hits = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && 
 // adds no forced layout to the frame.
 let fixedBoxes = null, boxesT = -1e9, boxesKey = '';
 function hudLayout(W, H, rp, scale) {
-  const now = performance.now(), key = W + 'x' + H + (domDash ? 'd' : '3') + (el.op.classList.contains('off') ? 0 : 1);
+  const now = performance.now(), key = W + 'x' + H + (domDash ? 'd' : '3') + (el.op.classList.contains('off') ? 0 : 1) + (root.querySelector('.sx-comms.on') ? 'c' : '');
   if (!fixedBoxes || key !== boxesKey || now - boxesT > 500) { fixedBoxes = measureBoxes(W, H, scale); boxesT = now; boxesKey = key; }
   const avoid = fixedBoxes.avoid.slice();
   if (rp) avoid.push({ x: rp.x - 34 * scale, y: rp.y - 34 * scale, w: 68 * scale, h: 68 * scale });
@@ -306,6 +306,7 @@ function measureBoxes(W, H, scale) {
   const avoid = [];
   const m = Math.max(10, 10 * scale);
   for (const e of [el.op, el.banner, root.querySelector('.sx-score'), root.querySelector('.sx-wave'), root.querySelector('.sx-pause')]) { const r = e && !e.classList.contains('off') ? _r(e) : null; if (r) avoid.push(r); }
+  const comms = root.querySelector('.sx-comms.on'); if (comms) avoid.push(_r(comms)); // the Captain's caption (2.3c-5)
   const dash = domDash ? _r(root.querySelector('.sx-dash')) : null;
   if (dash) avoid.push(dash);
   const touch = document.body.classList.contains('touch-ui');

@@ -447,7 +447,7 @@ body.tc-drag .tc-drag-hint{display:block;}
   border:1.5px solid #24405a;cursor:pointer;transition:all .15s;}
 .seg-b.on{color:var(--c);border-color:var(--c);background:rgba(120,200,220,.08);box-shadow:var(--gc);}
 .seg-b:focus-visible,.btn:focus-visible,.hbtn:focus-visible,.bbtn:focus-visible{outline:2px solid var(--g);outline-offset:2px;}
-#set-sens{width:100%;height:44px;accent-color:var(--c);}
+#set-sens,#set-comms-vol{width:100%;height:44px;accent-color:var(--c);}
 .set-note{font-size:.75rem;color:#7f97a8;margin:.2rem 0 1rem;}
 
 /* ══════════════════════════════
@@ -705,7 +705,7 @@ body::after{display:none;}                                  /* no scan-line over
 .seg-b{font-family:var(--fd);font-weight:700;font-size:.72rem;letter-spacing:.14em;color:var(--steel-300);background:var(--gun-800);border:1px solid var(--line-strong);}
 .seg-b.on{color:var(--ice);border-color:var(--ice);background:rgba(159,230,255,.08);box-shadow:none;}
 .set-note{color:var(--steel-400);font-size:.84rem;}
-#set-sens{accent-color:var(--teal);}
+#set-sens,#set-comms-vol{accent-color:var(--teal);}
 
 /* ── Mission transitions: wave announcement, boss warning ── */
 #wann{font-family:var(--fd);font-weight:800;letter-spacing:.36em;}

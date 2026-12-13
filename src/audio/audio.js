@@ -1,7 +1,7 @@
 // Procedural audio — WebAudio synthesis, no audio files. Ported verbatim.
 import { $ } from '../core/utils.js';
 
-let audioCtx=null,mGain=null,bgGain=null,musicOn=true,bgTimer=null;
+let audioCtx=null,mGain=null,bgGain=null,musicOn=true,bgTimer=null,bgLevel=.28,ducked=false;
 export function initAudio(){
   if(audioCtx) return;
   try{
@@ -39,7 +39,8 @@ export function toggleMusic(){
   if(!audioCtx) initAudio();
   musicOn=!musicOn;
   const mb=$('mbtn'); if(mb) mb.textContent=musicOn?'♪':'🔇';
-  if(musicOn){bgGain.gain.value=.22;startMusic();}
+  bgLevel=musicOn?.22:0;
+  if(musicOn){bgGain.gain.value=bgLevel*(ducked?DUCK:1);startMusic();}
   else{bgGain.gain.value=0;stopMusic();}
 }
 export function playSFX(type){
@@ -56,3 +57,15 @@ export function playSFX(type){
 }
 
 export const getAudioContext = () => audioCtx;
+
+// Phase 2.3c-5: the music steps down to about two thirds while the Captain speaks, and comes back
+// smoothly afterwards. Sound effects are unaffected.
+const DUCK=.67;
+export function duckMusic(on){
+  ducked=!!on;
+  if(!audioCtx||!bgGain) return;
+  const t=audioCtx.currentTime,g=bgGain.gain;
+  g.cancelScheduledValues(t); g.setValueAtTime(g.value,t);
+  g.setTargetAtTime(bgLevel*(ducked?DUCK:1),t,ducked?.08:.25);
+}
+export const musicLevel = () => ({ level: bgGain ? bgGain.gain.value : 0, base: bgLevel, ducked });

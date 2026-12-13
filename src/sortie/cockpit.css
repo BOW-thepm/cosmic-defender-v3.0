@@ -227,3 +227,25 @@ body.touch-ui .sx-op { top: auto; bottom: calc(var(--sbm, 0px) + 2.6rem); width:
 @media (orientation: portrait) and (max-height: 700px) {
   body.touch-ui .sx-banner.cine small { display: none; }
 }
+
+/* Phase 2.3c-5: the Captain's communications caption. Small, to one side, clear of the reticle,
+   the objective panel, the instruments and the touch controls; it fades with the transmission. */
+.sx-comms { position: absolute; left: max(18px, 2vw); bottom: 27%; max-width: min(30vw, 380px); pointer-events: none;
+  background: rgba(4, 12, 20, .58); border-left: 2px solid rgba(125, 255, 178, .65); padding: .32rem .65rem .38rem;
+  opacity: 0; transform: translateY(4px); transition: opacity .25s ease, transform .25s ease; }
+.sx-comms.on { opacity: 1; transform: none; }
+.sx-comms-k { display: block; font-size: .56rem; letter-spacing: .32em; color: #7dffb2; font-weight: 700; margin-bottom: .12rem; }
+.sx-comms-t { display: block; font-size: .8rem; line-height: 1.38; color: var(--steel-100); letter-spacing: .02em; }
+.sx.sx-modal .sx-comms { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .sx-comms { transition: opacity .2s; transform: none; } }
+/* Short landscape screens (phones): top left, under the score, away from the stick. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .sx-comms { bottom: auto; top: 60px; left: 12px; max-width: min(36vw, calc(50vw - 150px)); } /* left of the instrument strip */
+  .sx-comms-t { font-size: .72rem; }
+}
+/* Portrait phones: centred between the reticle and the touch controls. */
+@media (orientation: portrait) {
+  body.touch-ui .sx-comms { left: 50%; bottom: auto; top: calc(50% + 62px); transform: translate(-50%, 4px); width: 86vw; max-width: 420px; }
+  body.touch-ui .sx-comms.on { transform: translate(-50%, 0); }
+  body.touch-ui .sx-comms-t { font-size: .76rem; }
+}

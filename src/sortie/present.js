@@ -16,6 +16,7 @@ import { currentMuzzles } from '../sim/sortie/mission.js';
 import { updateSortieEnvironment } from './environment.js';
 import { updateCockpit, cockpitEvent } from './cockpit.js';
 import { captureMission, renderMission, clearMission } from './missionView.js';
+import { comms } from '../comms/hook.js';
 
 const views = new Map();      // id -> { mesh, kind, heavy, gen, flashUntil, bank }
 const prev = new Map();       // id -> { x, z, h } at the previous tick
@@ -117,6 +118,7 @@ function handle(ev, now) {
     default: break;
   }
   cockpitEvent(ev, now);
+  comms.call('onEvent', ev); // Captain's communications (read-only; guarded)
   if (onEvent) onEvent(ev);
 }
 
@@ -169,6 +171,7 @@ export function render(alpha = 1, ran = 1, dt = 0) {
   updateSortieEnvironment(G.camera, now / 1000, interp ? alpha : 1);
   syncEntityLights(live);
   updateCockpit(pose, G.camera, now);
+  comms.call('frame');
 }
 
 /** Render a frame while the simulation is not live (briefing, pause, debrief): drain events, keep the camera and HUD current. */
@@ -181,6 +184,7 @@ export function renderIdle() {
   renderMission(1);
   updateSortieEnvironment(G.camera, now / 1000);
   updateCockpit(pose, G.camera, now);
+  comms.call('frame');
 }
 
 /** Drop every view (restart, restore). */

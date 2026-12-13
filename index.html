@@ -298,6 +298,31 @@
       <input type="range" id="set-sens" min="0.5" max="2" step="0.1" value="1">
     </div>
     <div class="set-row">
+      <div class="set-lbl" id="set-l-cvoice">COMMUNICATIONS VOICE</div>
+      <div class="seg" role="radiogroup" aria-labelledby="set-l-cvoice">
+        <button class="seg-b" data-set="commsVoice" data-val="on" role="radio">ON</button>
+        <button class="seg-b" data-set="commsVoice" data-val="off" role="radio">OFF</button>
+      </div>
+    </div>
+    <div class="set-row">
+      <div class="set-lbl" id="set-l-csubs">COMMUNICATIONS SUBTITLES</div>
+      <div class="seg" role="radiogroup" aria-labelledby="set-l-csubs">
+        <button class="seg-b" data-set="commsSubs" data-val="on" role="radio">ON</button>
+        <button class="seg-b" data-set="commsSubs" data-val="off" role="radio">OFF</button>
+      </div>
+    </div>
+    <div class="set-row">
+      <div class="set-lbl" id="set-l-cfx">RADIO EFFECT</div>
+      <div class="seg" role="radiogroup" aria-labelledby="set-l-cfx">
+        <button class="seg-b" data-set="commsFx" data-val="on" role="radio">ON</button>
+        <button class="seg-b" data-set="commsFx" data-val="off" role="radio">OFF</button>
+      </div>
+    </div>
+    <div class="set-row">
+      <label class="set-lbl" for="set-comms-vol">COMMUNICATIONS VOLUME <b id="set-comms-vol-v">80%</b></label>
+      <input type="range" id="set-comms-vol" min="0" max="1" step="0.1" value="0.8">
+    </div>
+    <div class="set-row">
       <div class="set-lbl" id="set-l-phone">PHONE CONTROLLER</div>
       <div class="set-phone"><span id="set-phone-s">No phone linked</span><button class="btn bsm" data-action="openPhone" aria-describedby="set-l-phone">MANAGE</button></div>
     </div>

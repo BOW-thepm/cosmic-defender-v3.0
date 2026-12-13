@@ -11,7 +11,9 @@ import { G, isLive } from '../core/state.js';
 import { $, fmtTime } from '../core/utils.js';
 import { SHIPS } from '../data/ships.js';
 import { RULES } from '../data/sortie.js';
-import { initAudio, getAudioContext } from '../audio/audio.js';
+import { initAudio, getAudioContext, duckMusic, musicLevel } from '../audio/audio.js';
+import { comms } from '../comms/hook.js';
+import { settings, onSettings } from '../core/settings.js';
 import { input } from '../input/index.js';
 import { modeHooks, resetFrameTiming, loopControl } from '../game/loop.js';
 import { pauseGame, resumeGame } from '../game/lifecycle.js';
@@ -187,6 +189,7 @@ export function launch(seed = URL_SEED !== null ? URL_SEED : randomSeed(), ship 
   showPanel(null);
   phase = 'fly';
   resetFrameTiming();
+  comms.call('begin');
   return G.runId;
 }
 
@@ -204,6 +207,7 @@ export function restoreSortie(snap) {
   showPanel(G.over ? 'debrief' : null, G.over ? debriefHtml() : '');
   phase = G.over ? 'debrief' : 'fly';
   resetFrameTiming();
+  comms.call('restored');
   renderIdle();
   return G.runId;
 }
@@ -265,7 +269,7 @@ function wire() {
 /** The parked Sortie behind the briefing, in the chosen area (not running). */
 function parkIn(area, mission = null) {
   startSortie(URL_SEED !== null ? URL_SEED : randomSeed(), sel, area, mission);
-  G.running = false; clearEvents();
+  G.running = false; clearEvents(); comms.call('reset'); comms.call('prepare');
   renderIdle();
 }
 
@@ -314,6 +318,23 @@ export function bootSortie() {
       pause: pauseGame, resume: resumeGame, seed: () => lastSeed, cockpit: cockpitQA, hitFlash, perf: perfInfo, env: backdropInfo, lighting: lightingInfo, world: worldInfo, area: () => ({ ...areaInfo(), zone: zoneQA.status, callouts: zoneQA.callouts.slice() }), areaSel: () => areaSel,
       mission: () => (G.sortie && G.sortie.op) || null, missionSel: () => missionSel, missions: () => MISSIONS.map(m => m.id),
     };
+  }
+  // Phase 2.3c-5: the Captain's communications, loaded on their own once the page is idle (never on the
+  // critical path). ?comms=off leaves them out entirely. Any failure leaves the game as it was.
+  if (params.get('comms') !== 'off') {
+    const idle = window.requestIdleCallback || (fn => setTimeout(fn, 200));
+    idle(() => import('../comms/index.js').then(m => {
+      const api = m.createComms({ root: document.querySelector('.sx'), read: () => ({ G, op: (G.sortie && G.sortie.op) || null }), getCtx: getAudioContext, duck: duckMusic, settings });
+      comms.attach(api);
+      onSettings(s => comms.call('settings', s));
+      if (phase === 'fly' && G.running) comms.call('begin'); // launched before the module arrived
+      else comms.call('prepare'); // the briefing: fetch the chosen mission's first clips
+    }).catch(e => console.warn('Communications unavailable:', e && e.message)), { timeout: 3000 });
+  }
+  if (window.__CD__ && window.__CD__.sortie) {
+    window.__CD__.sortie.comms = () => comms.call('qa') || { loaded: false, ...comms.status() };
+    window.__CD__.sortie.commsQA = (fn, ...a) => comms.call(fn, ...a);
+    window.__CD__.sortie.music = musicLevel;
   }
   // Phase 2.3b: on-device frame timing (?perf=1), loaded only when asked for.
   if (PERF) import('./perfProbe.js').then(m => m.startPerfProbe(cockpitQA, () => phase === 'fly' && isLive(), perfInfo));

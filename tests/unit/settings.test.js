@@ -22,3 +22,17 @@ test('settings: the Sortie cockpit layout override is optional and validated (Ph
   assert.equal('cockpitDetail' in sanitiseSettings({ cockpitDetail: 'auto' }), false);
   assert.equal('cockpitDetail' in sanitiseSettings({ cockpitDetail: 'huge' }), false);
 });
+
+test('settings: communications are optional and validated (Phase 2.3c-5)', async () => {
+  const { COMMS_DEFAULTS } = await import('../../src/core/settings.js');
+  const s0 = sanitiseSettings(null);
+  for (const k of ['commsVoice', 'commsSubs', 'commsFx', 'commsVol']) assert.equal(k in s0, false);
+  assert.deepEqual(COMMS_DEFAULTS, { commsVoice: 'on', commsSubs: 'on', commsFx: 'on', commsVol: 0.8 });
+  const s = sanitiseSettings({ commsVoice: 'off', commsSubs: 'off', commsFx: 'off', commsVol: '0.33' });
+  assert.deepEqual([s.commsVoice, s.commsSubs, s.commsFx, s.commsVol], ['off', 'off', 'off', 0.3]);
+  assert.equal('commsVoice' in sanitiseSettings({ commsVoice: 'on' }), false); // the default is not stored
+  assert.equal('commsVoice' in sanitiseSettings({ commsVoice: 'loud' }), false);
+  assert.equal(sanitiseSettings({ commsVol: 7 }).commsVol, 1);
+  assert.equal(sanitiseSettings({ commsVol: -1 }).commsVol, 0);
+  assert.equal('commsVol' in sanitiseSettings({ commsVol: 'x' }), false);
+});

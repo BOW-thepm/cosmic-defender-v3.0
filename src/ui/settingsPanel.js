@@ -1,17 +1,19 @@
 // Settings overlay: touch controls on/off, joystick vs drag-to-steer, sensitivity.
 import { G } from '../core/state.js';
 import { $ } from '../core/utils.js';
-import { settings, setSetting, onSettings } from '../core/settings.js';
+import { settings, setSetting, onSettings, getSetting } from '../core/settings.js';
 
 let lastFocus = null;
 
 function render() {
   document.querySelectorAll('#settings-ov .seg-b').forEach(b => {
-    const on = settings[b.dataset.set] === b.dataset.val;
+    const on = String(getSetting(b.dataset.set)) === b.dataset.val;
     b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false');
   });
   const r = $('set-sens'); if (r && document.activeElement !== r) r.value = settings.sens;
   const v = $('set-sens-v'); if (v) v.textContent = settings.sens.toFixed(1) + '×';
+  const cv = $('set-comms-vol'); if (cv && document.activeElement !== cv) cv.value = getSetting('commsVol');
+  const cvv = $('set-comms-vol-v'); if (cvv) cvv.textContent = Math.round(getSetting('commsVol') * 100) + '%';
 }
 
 export function openSettings() {
@@ -38,6 +40,8 @@ export function initSettingsPanel() {
   });
   const r = $('set-sens');
   if (r) r.addEventListener('input', () => setSetting('sens', r.value));
+  const cv = $('set-comms-vol');
+  if (cv) cv.addEventListener('input', () => setSetting('commsVol', cv.value));
   ov.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); closeSettings(); } });
   onSettings(render);
   render();
