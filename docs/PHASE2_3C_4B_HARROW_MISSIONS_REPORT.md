@@ -307,3 +307,102 @@ The three operations look different on screen:
 - **Intercept's dark groups are still drawn as meshes** if the player is close enough to see them. They are only left out of the sensor symbology. That is deliberate (you can spot them by eye), but at 70 u identification happens anyway.
 - **Rewards are not saved** (section 4).
 - **No device testing** was done in this phase, as instructed. All results come from headless Chromium (SwiftShader) and Node.
+
+---
+
+# Phase 2.3c-4b.1: mission presentation refinement
+
+This pass changes presentation only, starting from `8507603`. Objectives, waves, spawning, enemy behaviour, integrity and hull, difficulty, scoring, accuracy, bonuses, stars, flight, weapons, the phone protocol, ships, cockpits, the world and Classic are untouched.
+
+## R1. What changed
+
+**1. Objective labels stay on screen (`cockpit.js`, `missionHud.js`).**
+- Before, the sector or ship label was drawn at a fixed offset from its marker or chevron. At the right edge, "SECTOR D · PROCESS & HEAT REJECTION" ran off the screen, and nothing stopped it landing on the wave title or the objective panel.
+- Now the label is placed, not just drawn:
+  - It has to fit inside a safe area: below the heading tape, above the instruments (or above the lower fifth of the screen on touch), clear of the screen edges.
+  - It has to stay clear of the reticle, the objective panel, the title banner, the score, the wave counter, the pause button, the DOM dash and the touch controls.
+  - The candidate places are tried in order: above, below, right or left of an on-screen marker; for an off-screen chevron, on the inward side, then above or below it.
+- If the full label does not fit anywhere, it steps down: the full name with the distance underneath, then a short name with the distance (`SECTOR D` / `178u`; `KESSEL`; `UNKNOWN-1`), then the short name and distance on one line. Typography, colour and hierarchy are unchanged; nothing is shrunk.
+- The rectangles of the DOM elements are measured at most every 500 ms, or when the window size, layout or a banner changes. The browser does not lay out the page every frame.
+- On portrait phones, the objective panel moves from the bottom of the screen (where it sat under BOLT and the stick) to just below the heading tape.
+
+**2. The briefing stands in front of a dimmed world (`cockpit.css`).**
+- A radial scrim (42–66 % dark blue) dims the world, which stays visible behind it.
+- While the briefing or debrief is open, the combat HUD is put away: reticle and tape, objective panel, messages, banners, score, wave counter, combo, pause button and cockpit glow. The instruments drop to 12 % opacity.
+- The panel has a drop shadow and a short entrance (fade and a 10 px rise, 0.32 s).
+- On short landscape screens (≤ 500 px high), the same content is set tighter: objectives in two columns and a smaller table. AREA, MISSION, the deployment, the threats, the objectives and LAUNCH all fit on one screen without scrolling.
+
+**3. A clean state when the mission ends (`cockpit.js`, `cockpit.css`).**
+- Once the operation has a result, the root gets `sx-done`:
+  - the symbology canvas draws nothing: no reticle, tape, target brackets, lead marker, threat arrows or objective marker;
+  - combat messages (RELOADING, hits) and the combo counter are hidden and not re-shown;
+  - the instruments step back to 45 % opacity.
+- The MISSION COMPLETE or FAILED announcement, the stars and the bonus are unchanged. The world keeps running behind them until the debrief opens.
+
+**4. The convoy undocking announcement is a cinematic strip (`cockpit.js`, `cockpit.css`).**
+- Before, "HTV KESSEL UNDOCKING · FORM UP" was set in the full wave-title size. It spanned the width of the screen for 2.2 s, right where the tanker was.
+- Now it is a compact band below the objective panel:
+  - a green "OPERATION CONVOY" kicker, "HTV KESSEL UNDOCKING", and "FORM UP" as a sub-line;
+  - green hairlines above and below.
+- It opens from the centre line with the letter-spacing closing up (0.55 s), holds, then narrows back to the centre and fades (0.45 s). It is gone by about 2.9 s. With reduced motion, it simply fades.
+- It covers about 4.5 % of a 1280×720 screen. On portrait phones it hangs under the objective panel and above the reticle. After it goes, the tanker marker, the objective line and the hull gauge are the focus.
+- Other banners (wave titles, mission result) are unchanged.
+
+**5. The missions stay distinct.**
+- Shield keeps sector markers and the red-to-green REFINERY bar.
+- Convoy keeps the green friendly marker and the ROUTE readout.
+- Intercept keeps the violet uncertainty ring and bearing/range.
+- Only placement and the end-of-mission state are shared.
+
+## R2. Files
+
+| File | Change |
+|---|---|
+| `src/sortie/cockpit.js` | Label placement (safe area, avoid rectangles, candidate places, short forms), end-of-mission state, cinematic banner style, `--tape` CSS variable, `hudState.done` / `marker.box` / `marker.text` / `marker.chevron` for tests |
+| `src/sortie/cockpit.css` | Briefing scrim and HUD suppression, panel entrance, done state, cinematic strip with entrance and exit, short-landscape briefing, portrait placement of the objective panel and banners |
+| `src/sortie/missionHud.js` | A `short` name on each mission marker (display text only) |
+| `tests/e2e/sortie.mjs` | New checks S15f–S15i |
+| `docs/phase2_3c_4b/refine/` | 19 before and 19 after captures |
+
+The simulation and mission rules are unchanged: `git diff 8507603` touches only the four files above, and none of them is read by the simulation step.
+
+## R3. Before and after
+
+All captures are in `docs/phase2_3c_4b/refine/`, as `before_*.jpg` (build of `8507603`) and `after_*.jpg`: desktop 1280×720, landscape phone 844×390 and portrait phone 390×844, the phone sizes with touch controls.
+
+| Screen | Before | After |
+|---|---|---|
+| Sector label at the right edge (`edge_*_right`) | Label cut off at the screen edge; on desktop it sat against the wave title | Inside the view, on the inward side of the chevron, short form ("SECTOR D / 178u") where the full name does not fit |
+| Sector label at the left edge (`edge_*_left`) | Full label pressed into the corner | Full label beside or above the chevron, inside the view |
+| Briefing (`brief_*`) | Landscape: LAUNCH off-screen; score, raid counter and pause drawn over the panel | World dimmed behind a scrim; combat HUD hidden; everything including LAUNCH fits at all three sizes |
+| Completion (`complete_desktop*`) | Reticle, target brackets and RELOADING over MISSION COMPLETE | Only the result, stars and bonus; instruments dimmed |
+| Convoy undocking (`undock_*_200/900/1800/3000ms`) | Screen-wide title across the tanker | Compact strip under the objective panel, opening and closing; gone at 3 s with the tanker marked |
+
+## R4. Targeted validation
+
+New checks in `tests/e2e/sortie.mjs`:
+
+| Check | What it asserts | Result |
+|---|---|---|
+| S15f | With the Shield sector marker swept through 24 bearings, the label box is wholly inside the view at desktop, landscape-phone and portrait-phone sizes | PASS: 0 of 24 outside at each size |
+| S15g | The briefing hides the reticle/tape canvas, score and wave counter; LAUNCH is in view; the scrim is shown | PASS at all three sizes |
+| S15h | After the mission result: `done`, no reticle, no objective marker, no combat message | PASS |
+| S15i | The undocking strip has the cinematic style, says UNDOCKING, covers under 6 % of the screen (4.5 %), and is off after 3 s; the tanker is then the marked focus | PASS |
+
+Regression run:
+
+| Suite | Result |
+|---|---|
+| `npm test` (unit) | 143/143 |
+| `sortie.mjs` S13–S15 | 22/22, including S13e fingerprint `e2e86078` (simulation untouched) and the budget checks S13b, S14g, S15e |
+| `classicHash.mjs` | 12/12 missions identical to the pre-2.2 baseline |
+| `cockpit.mjs` | 35/36 on the first run, then 7/7 for the C1 group after a fix (see below); the other 29 checks passed in the full run |
+| `sortie.mjs` S15 after the final CSS | 10/10 |
+
+**One regression found and fixed.**
+- The first full `cockpit.mjs` run failed C8 (a three-line wave banner must stay clear of the reticle) on the 360×640 phone only.
+- Cause: moving the portrait objective panel under the heading tape had also moved portrait banners down to `tape + 110px`, which on that short screen reached the reticle.
+- Fix: portrait banners now sit just under the objective panel (`tape + 92px`), but never lower than 50 px above the screen centre. On short portrait phones, the cinematic strip drops its "OPERATION CONVOY" kicker, which the objective panel just above already shows, so it fits in the gap.
+- Measured at 360×640: panel 166–219 px, wave banner 222–268, strip 228–267, reticle keep-out from 275.
+
+As the brief asked, there was no device testing and no long test campaign.

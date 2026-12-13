@@ -107,8 +107,39 @@ body.sortie #pause-panel [data-action="showGuide"] { display: none; }
 .sx-stats div { border: 1px solid var(--line); padding: .5rem .2rem; }
 .sx-stats b { display: block; font-size: 1.3rem; color: var(--steel-100); }
 .sx-stats span { font-size: .56rem; letter-spacing: .2em; color: #7f97a8; }
-.sx.sx-modal .sx-dash, .sx.sx-modal .sx-sym { opacity: .25; }
-.sx.sx-modal .sx-op { display: none; }
+/* Briefing and debrief (Phase 2.3c-4b.1): the zone stays in view behind a soft scrim, the combat HUD is put
+   away (reticle and heading tape, score and wave, objective, messages) and the instruments are only a faint
+   suggestion under the panel, so nothing shows round or through it. */
+.sx::before { content: ''; position: absolute; inset: 0; opacity: 0; transition: opacity .3s; pointer-events: none;
+  background: radial-gradient(ellipse 70% 80% at 50% 50%, rgba(3, 7, 15, .62) 0%, rgba(3, 7, 15, .42) 55%, rgba(3, 7, 15, .66) 100%); }
+.sx.sx-modal::before { opacity: 1; }
+.sx.sx-modal .sx-sym, .sx.sx-modal .sx-op, .sx.sx-modal .sx-msg, .sx.sx-modal .sx-banner, .sx.sx-modal .sx-combo,
+.sx.sx-modal .sx-score, .sx.sx-modal .sx-wave, .sx.sx-modal .sx-tag, .sx.sx-modal .sx-glow, .sx.sx-modal .sx-pause { visibility: hidden; }
+.sx.sx-modal .sx-dash { opacity: .12; }
+.sx-panel { box-shadow: 0 18px 60px rgba(0, 0, 0, .55), 0 0 0 1px rgba(0, 0, 0, .4); animation: sx-panel-in .32s ease-out both; }
+@keyframes sx-panel-in { from { opacity: 0; transform: translate(-50%, calc(-50% + 10px)); } to { opacity: 1; transform: translate(-50%, -50%); } }
+/* Mission over (Phase 2.3c-4b.1): the combat symbology is gone (cockpit.js), combat messages are muted, the
+   instruments step back and the result announcement has the screen. */
+.sx.sx-done .sx-msg, .sx.sx-done .sx-combo { visibility: hidden; }
+.sx.sx-done .sx-dash { opacity: .45; transition: opacity .4s; }
+
+/* The convoy's undocking call: a compact cinematic strip between the objective panel and the reticle.
+   It slides its letters together as it arrives and fades as it leaves (opacity only with reduced motion). */
+.sx-banner.cine { top: 20%; font-size: clamp(.95rem, 2.3vw, 1.3rem); letter-spacing: .3em; padding: .45rem 1.6rem .5rem;
+  background: linear-gradient(90deg, transparent, rgba(4, 12, 20, .55) 18%, rgba(4, 12, 20, .55) 82%, transparent);
+  border-top: 1px solid rgba(125, 255, 178, .35); border-bottom: 1px solid rgba(125, 255, 178, .35);
+  text-shadow: 0 0 10px rgba(125, 255, 178, .25); animation: sx-cine-in .55s cubic-bezier(.2, .7, .2, 1) both; transition: opacity .5s; }
+.sx-banner.cine small { color: #7dffb2; font-size: .5em; letter-spacing: .45em; margin-bottom: .15rem; }
+.sx-banner.cine em { color: #9fb4c2; font-size: .55em; letter-spacing: .32em; margin-top: .1rem; }
+@keyframes sx-cine-in { from { opacity: 0; letter-spacing: .7em; clip-path: inset(0 50%); } to { opacity: 1; letter-spacing: .3em; clip-path: inset(0 0); } }
+/* The entrance animation's fill holds opacity at 1, so the strip leaves with its own animation: it narrows to
+   the centre line and fades, the reverse of how it arrived. */
+.sx-banner.cine.off { animation: sx-cine-out .45s ease-in both; }
+@keyframes sx-cine-out { from { opacity: 1; clip-path: inset(0 0); } to { opacity: 0; clip-path: inset(0 50%); } }
+@media (prefers-reduced-motion: reduce) {
+  .sx-banner.cine, .sx-banner.cine.off { animation: none; }
+  .sx-panel { animation: none; }
+}
 
 /* Touch devices: the instruments move up out of the way of the stick and fire buttons */
 body.touch-ui .sx-dash { bottom: auto; top: calc(var(--st, 0px) + 3.1rem); transform: translateX(-50%) scale(.78); transform-origin: top center; clip-path: none; padding: 6px 10px; gap: 10px; }
@@ -155,4 +186,44 @@ body.touch-ui .sx-op { top: auto; bottom: calc(var(--sbm, 0px) + 2.6rem); width:
 /* Portrait touch screens: above the reticle, below the instruments and the heading tape. */
 @media (orientation: portrait) {
   body.touch-ui .sx-banner { top: 31%; font-size: clamp(1.25rem, 6.4vw, 2.2rem); }
+}
+
+/* Phase 2.3c-4b.1: the cinematic strip on touch layouts. Landscape: just under the objective panel, clear of
+   the stick and the buttons. Portrait: under the instruments, above the reticle. */
+@media (max-height: 500px) and (orientation: landscape) {
+  body.touch-ui .sx-banner.cine, body:not(.touch-ui) .sx-banner.cine { top: 30%; bottom: auto; font-size: .9rem; }
+}
+@media (orientation: portrait) {
+  body.touch-ui .sx-banner.cine { top: 27%; font-size: clamp(.8rem, 3.6vw, 1.05rem); letter-spacing: .2em; padding: .4rem .8rem; white-space: normal; width: 88vw; }
+}
+/* The briefing on short and narrow screens: the same content, tighter, so it fits without hunting. */
+@media (max-height: 500px) {
+  .sx-panel { max-height: calc(100vh - 16px); padding: .8rem 1.1rem .8rem; width: min(94vw, 620px); }
+  .sx-panel h2 { font-size: 1.25rem; }
+  .sx-panel p { font-size: .76rem; margin: .4rem 0; line-height: 1.35; }
+  .sx-panel .sx-obj { font-size: .72rem; line-height: 1.35; margin: .3rem 0 .4rem; columns: 2; column-gap: 1.6rem; }
+  .sx-panel table { margin: .3rem 0 .5rem; font-size: .68rem; }
+  .sx-panel td { padding: .18rem .3rem; }
+  .sx-panel .sx-note { margin-top: .4rem; }
+  .sx-stats { margin: .5rem 0; } .sx-stats div { padding: .3rem .2rem; } .sx-stats b { font-size: 1.05rem; }
+}
+@media (max-width: 480px) {
+  .sx-panel { padding: 1.1rem 1rem 1rem; }
+  .sx-panel h2 { font-size: 1.35rem; letter-spacing: .16em; }
+  .sx-panel .sx-obj { font-size: .76rem; }
+}
+/* Portrait touch: the stick and the buttons own the bottom of the screen, so the objective panel hangs under
+   the instruments and the heading tape instead (it sat under BOLT and the stick). */
+@media (orientation: portrait) {
+  body.touch-ui .sx-op { top: calc(var(--tape, 150px) + 30px); bottom: auto; width: min(88vw, 400px); }
+  /* Banners sit under the objective panel, but never lower than ends 50 px above the screen centre, where the
+     reticle is: on a short phone that limit wins. Heights are in the banner's own em (wave title about 2.1em,
+     cinematic strip about 3.1em on a short phone, where its kicker is dropped). */
+  body.touch-ui .sx-banner:not(.cine) { top: min(calc(var(--tape, 150px) + 92px), calc(50% - 50px - 2.1em)); }
+  body.touch-ui .sx-banner.cine { top: min(calc(var(--tape, 150px) + 92px), calc(50% - 50px - 3.1em)); }
+}
+/* Short portrait phones: the strip loses its OPERATION CONVOY kicker (the objective panel just above already
+   says it) so it fits between the panel and the reticle. */
+@media (orientation: portrait) and (max-height: 700px) {
+  body.touch-ui .sx-banner.cine small { display: none; }
 }

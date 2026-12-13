@@ -40,14 +40,14 @@ export function opStatus(op = currentOp()) {
     // Mark the sector under the heaviest threat: the raider nearest its strike point.
     let best = null, bd = Infinity;
     for (const e of G.enemies) if (e.role === 'raid' && e.tx !== undefined) { const d = Math.hypot(e.tx - e.pos.x, e.tz - e.pos.z); if (d < bd) { bd = d; best = e; } }
-    if (best) out.marker = { x: best.tx, z: best.tz, label: `SECTOR ${best.aim} · ${STRIKE[best.aim].name}`, kind: bd < 40 ? 'alert' : 'objective' };
+    if (best) out.marker = { x: best.tx, z: best.tz, label: `SECTOR ${best.aim} · ${STRIKE[best.aim].name}`, short: `SECTOR ${best.aim}`, kind: bd < 40 ? 'alert' : 'objective' };
   } else if (op.id === 'convoy') {
     const T = op.tanker, v = T.hull / T.maxHull;
     out.gauge = { label: 'TANKER HULL', value: v, text: pct(T.hull, T.maxHull) + '%', warn: v < .35 };
     const route = pct(T.s, T.length);
     out.line = op.result ? (T.arrived ? `${M.tanker.name} AT ${M.tanker.destination}` : op.reason.toUpperCase()) : op.phase === 'deploy' ? `FORM UP ON ${M.tanker.name} · UNDOCKING IN ${Math.ceil(op.phaseT)}s`
       : `ESCORT ${M.tanker.name} · ROUTE ${route}% · ${hostile ? hostile + ' HOSTILE' : 'CLEAR'}`;
-    out.marker = { x: T.x, z: T.z, label: M.tanker.name, kind: T.under > 0 ? 'alert' : 'friend' };
+    out.marker = { x: T.x, z: T.z, label: M.tanker.name, short: M.tanker.name.replace(/^HTV /, ''), kind: T.under > 0 ? 'alert' : 'friend' };
   } else {
     const g = op.groups.find(x => x.spawned && !x.done) || null;
     const raiders = G.enemies.filter(e => e.role === 'raid' || e.role === 'form');
@@ -59,7 +59,7 @@ export function opStatus(op = currentOp()) {
     else if (!g.ident && g.est) {
       const d = Math.hypot(g.est.x - G.ship.pos.x, g.est.z - G.ship.pos.z);
       out.line = `CONTACT ${g.id} · BEARING ${deg(g.est.x, g.est.z)} · ~${Math.round(d)}u`;
-      out.marker = { x: g.est.x, z: g.est.z, label: `${g.id} ±${Math.round(g.est.r)}u`, kind: 'contact', r: g.est.r };
+      out.marker = { x: g.est.x, z: g.est.z, label: `${g.id} ±${Math.round(g.est.r)}u`, short: g.id, kind: 'contact', r: g.est.r };
     } else {
       const left = G.enemies.filter(e => e.grp === g.id).length;
       out.line = `DESTROY ${g.id} · ${left} LEFT · BOMBERS FIRST`;

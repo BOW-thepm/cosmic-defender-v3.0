@@ -91,6 +91,8 @@ function fit() {
   radar.width = Math.max(40, Math.round(r.width * dpr)); radar.height = Math.max(40, Math.round(r.height * dpr));
   // On touch layouts the dashboard sits at the top: the heading tape goes just below it.
   tapeY = document.body.classList.contains('touch-ui') ? Math.round(document.querySelector('.sx-dash').getBoundingClientRect().bottom + 8) : 0;
+  root.style.setProperty('--tape', tapeY + 'px'); // portrait touch layouts hang the objective panel under the tape
+  fixedBoxes = null;
 }
 
 /**
@@ -114,12 +116,15 @@ export function setAmmoPips(n) {
 
 let msgT = 0, bannerT = 0;
 export function flash(msg, ms = 1300) {
+  if (root.classList.contains('sx-done')) return; // the mission is over: no combat chatter over the result
   setText(el.msg, msg); toggleClass(el.msg, 'on', true);
   clearTimeout(msgT); msgT = setTimeout(() => toggleClass(el.msg, 'on', false), ms);
 }
-export function banner(html, ms = 2200) {
-  el.banner.innerHTML = html; el.banner.classList.remove('off');
-  clearTimeout(bannerT); bannerT = setTimeout(() => el.banner.classList.add('off'), ms);
+export function banner(html, ms = 2200, style = '') {
+  el.banner.innerHTML = html; el.banner.className = 'sx-banner' + (style ? ' ' + style : '');
+  void el.banner.offsetWidth; // restart the entrance animation when one banner follows another
+  fixedBoxes = null; // labels move out of the banner's way while it shows
+  clearTimeout(bannerT); bannerT = setTimeout(() => { el.banner.classList.add('off'); fixedBoxes = null; }, ms);
 }
 
 export function showPanel(which, html) {
@@ -173,7 +178,9 @@ export function cockpitEvent(ev, now) {
       const op = currentOp(), conv = op && op.id === 'convoy';
       banner(`<small>${conv ? 'AMBUSH' : 'RAID'} ${ev.i + 1} OF ${ev.of}</small>${ev.name}<em>FROM ${ev.bearing}</em>`, 3000); break;
     }
-    case 'opPhase': banner(`<small>OPERATION CONVOY</small>${ev.text}`, 2600); break;
+    // The convoy's undocking call (Phase 2.3c-4b.1): a compact cinematic strip above the action, not a
+    // full-width title, so the tanker and the escort formation stay the focus. It comes in and goes out briefly.
+    case 'opPhase': { const [head, tail] = ev.text.split(' · '); banner(`<small>OPERATION CONVOY</small>${head}${tail ? `<em>${tail}</em>` : ''}`, 2400, 'cine'); break; }
     case 'strike': {
       const now2 = performance.now();
       if (now2 - lastStrikeMsg > 2500 || ev.heavy) { lastStrikeMsg = now2; flash(ev.target === 'tanker' ? `TANKER HIT · HULL ${Math.max(0, Math.round(ev.value))}%` : `SECTOR ${ev.sector} UNDER ATTACK · ${Math.max(0, Math.round(ev.value))}%`, 1800); }
@@ -183,11 +190,20 @@ export function cockpitEvent(ev, now) {
     case 'identified': banner(`<small>${ev.id} IDENTIFIED</small>HOSTILE · ${ev.n} SHIPS<em>BOMBERS INBOUND · ESCORTS BREAKING</em>`, 2800); break;
     case 'opClear': flash(`${ev.id} DESTROYED`, 2200); break;
     case 'tankerLost': flash('TANKER LOST', 2400); break;
-    case 'opEnd': banner(ev.result === 'success' ? `<small>MISSION COMPLETE</small>${'★'.repeat(ev.rating)}${'☆'.repeat(3 - ev.rating)}<em>+${ev.bonus} BONUS</em>` : `<small>MISSION FAILED</small>${ev.reason.toUpperCase()}`, 2600); break;
+    case 'opEnd': endState(true); banner(ev.result === 'success' ? `<small>MISSION COMPLETE</small>${'★'.repeat(ev.rating)}${'☆'.repeat(3 - ev.rating)}<em>+${ev.bonus} BONUS</em>` : `<small>MISSION FAILED</small>${ev.reason.toUpperCase()}`, 2600); break;
     default: break;
   }
 }
 let lastStrikeMsg = 0;
+
+// Phase 2.3c-4b.1: once a mission has a result the cockpit goes quiet. The reticle, target brackets,
+// lead and threat markers, objective marker and combat messages are put away (the simulation has stopped,
+// so there is nothing left to aim at); the world, the result announcement and the objective line stay.
+function endState(on) {
+  if (!root || root.classList.contains('sx-done') === on) return;
+  root.classList.toggle('sx-done', on);
+  if (on) { clearTimeout(msgT); toggleClass(el.msg, 'on', false); marks.length = 0; }
+}
 
 // ── Per-frame update ──
 
@@ -223,6 +239,7 @@ export function updateCockpit(pose, cam, now) {
   }
   if (el.rl) setText(el.rl, radarRange(A) + 'u');
   objectivePanel(st);
+  endState(!!(op && op.result)); // also right after a finished mission is restored
   if (A.refinery && !op) callouts(A, pose); // during an operation the objective line and marker say where to go
   setText(el.combo, G.combo >= 2 ? '×' + G.combo + ' COMBO' : '');
   gauge(el.hull, G.hp, G.maxHp); gauge(el.sh, G.shield, G.maxShield); gauge(el.en, G.energy, G.maxEnergy);
@@ -267,14 +284,70 @@ function objectivePanel(st) {
   }
 }
 
+// Phase 2.3c-4b.1: the marker's label is placed, not just drawn. Candidate places are tried in order
+// and the first one that lies wholly inside the safe part of the view and clear of the reticle, the
+// objective panel, the top strip and the dashboard is used. When the full name will not fit anywhere,
+// the short form is tried ("SECTOR D" for "SECTOR D · PROCESS & HEAT REJECTION"); failing that, the
+// best place is clamped into view. Nothing is ever drawn past the screen edge.
+const _r = el => { if (!el) return null; const b = el.getBoundingClientRect(); return b.width && b.height ? { x: b.left, y: b.top, w: b.width, h: b.height } : null; };
+const hits = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+/** The parts of the screen labels must stay clear of, and the safe box, for this frame. */
+// The DOM boxes are measured at most twice a second (and after a resize), never every frame, so this
+// adds no forced layout to the frame.
+let fixedBoxes = null, boxesT = -1e9, boxesKey = '';
+function hudLayout(W, H, rp, scale) {
+  const now = performance.now(), key = W + 'x' + H + (domDash ? 'd' : '3') + (el.op.classList.contains('off') ? 0 : 1);
+  if (!fixedBoxes || key !== boxesKey || now - boxesT > 500) { fixedBoxes = measureBoxes(W, H, scale); boxesT = now; boxesKey = key; }
+  const avoid = fixedBoxes.avoid.slice();
+  if (rp) avoid.push({ x: rp.x - 34 * scale, y: rp.y - 34 * scale, w: 68 * scale, h: 68 * scale });
+  return { avoid, safe: fixedBoxes.safe };
+}
+function measureBoxes(W, H, scale) {
+  const avoid = [];
+  const m = Math.max(10, 10 * scale);
+  for (const e of [el.op, el.banner, root.querySelector('.sx-score'), root.querySelector('.sx-wave'), root.querySelector('.sx-pause')]) { const r = e && !e.classList.contains('off') ? _r(e) : null; if (r) avoid.push(r); }
+  const dash = domDash ? _r(root.querySelector('.sx-dash')) : null;
+  if (dash) avoid.push(dash);
+  const touch = document.body.classList.contains('touch-ui');
+  if (touch) for (const id of ['tc-stick', 'tc-sec', 'tc-spc', 'tc-fire']) { const r = _r(document.getElementById(id)); if (r) avoid.push(r); }
+  // Without the DOM dashboard (3D cockpit) the lower part of the view is the cockpit's own panel.
+  const bottom = dash && !touch ? Math.min(H - m, dash.y - 4) : H - m - (domDash ? 0 : H * .2);
+  const top = Math.max(m, (tapeY || 0) + 26);
+  return { avoid, safe: { x: m, y: top, w: W - 2 * m, h: Math.max(40, bottom - top) } };
+}
+function placeLabel(c, lines, cands, L) {
+  const lh = c.__lh;
+  const size = ls => ({ w: Math.max(...ls.map(t => c.measureText(t).width)) + 6, h: ls.length * lh + 2 });
+  const inside = (r, s) => r.x >= s.x && r.y >= s.y && r.x + r.w <= s.x + s.w && r.y + r.h <= s.y + s.h;
+  for (const ls of lines) {
+    const { w, h } = size(ls);
+    for (const k of cands) {
+      const r = { x: k.ax === 'right' ? k.x - w : k.ax === 'left' ? k.x : k.x - w / 2, y: k.ay === 'bottom' ? k.y - h : k.ay === 'top' ? k.y : k.y - h / 2, w, h };
+      if (inside(r, L.safe) && !L.avoid.some(a => hits(r, a))) return { r, ls };
+    }
+  }
+  // Nowhere clear: the short form at the first place, clamped into the safe box.
+  const ls = lines[lines.length - 1], { w, h } = size(ls), k = cands[0];
+  const r = { x: k.ax === 'right' ? k.x - w : k.ax === 'left' ? k.x : k.x - w / 2, y: k.ay === 'bottom' ? k.y - h : k.ay === 'top' ? k.y : k.y - h / 2, w, h };
+  r.x = Math.max(L.safe.x, Math.min(L.safe.x + L.safe.w - w, r.x)); r.y = Math.max(L.safe.y, Math.min(L.safe.y + L.safe.h - h, r.y));
+  return { r, ls, clamped: true };
+}
+function drawLabel(c, pl, align) {
+  c.textAlign = align; c.textBaseline = 'top';
+  const x = align === 'right' ? pl.r.x + pl.r.w - 3 : align === 'left' ? pl.r.x + 3 : pl.r.x + pl.r.w / 2;
+  pl.ls.forEach((t, i) => { c.globalAlpha = i ? .75 : .95; c.fillText(t, x, pl.r.y + 1 + i * c.__lh); });
+  c.globalAlpha = 1; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+}
+
 // The objective marker: a diamond with name and range on the thing to fly to (the sector under attack, the
-// tanker, the contact estimate), or a hollow chevron at the screen edge when it is out of view.
+// tanker, the contact estimate), or a hollow chevron inside the screen edge when it is out of view.
 const MARK_COL = { objective: '#ffd27a', alert: '#ff6a55', friend: '#7dffb2', contact: '#d9a6ff' };
-function drawObjective(c, mk, pose, cam, W, H, scale) {
+function drawObjective(c, mk, pose, cam, W, H, scale, rp) {
   const col = MARK_COL[mk.kind] || MARK_COL.objective, d = Math.hypot(mk.x - pose.x, mk.z - pose.z);
-  const p = project(mk.x, 0, mk.z, cam);
+  const p = project(mk.x, 0, mk.z, cam), L = hudLayout(W, H, rp, scale), S = L.safe;
   c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 1.8 * scale;
-  hudState.marker = { kind: mk.kind, label: mk.label, d: Math.round(d), onScreen: false };
+  c.__lh = Math.round(13 * scale);
+  hudState.marker = { kind: mk.kind, label: mk.label, d: Math.round(d), onScreen: false, box: null, text: null };
   if (mk.r && !p.behind) {
     // The contact's uncertainty, drawn on the flight plane.
     c.globalAlpha = .55; c.setLineDash([5 * scale, 5 * scale]); c.beginPath();
@@ -285,24 +358,42 @@ function drawObjective(c, mk, pose, cam, W, H, scale) {
     }
     c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
   }
-  const onScreen = !p.behind && p.x > 30 && p.x < W - 30 && p.y > 40 && p.y < H - 40;
+  const dist = Math.round(d) + 'u', short = mk.short || mk.label;
+  const lines = [[mk.label, dist], [short, dist], [`${short} · ${dist}`]];
+  const onScreen = !p.behind && p.x > S.x && p.x < S.x + S.w && p.y > S.y && p.y < S.y + S.h;
+  let pl, align = 'center';
   if (onScreen) {
     hudState.marker.onScreen = true;
-    const k = 9 * scale;
+    const k = 9 * scale, g = k + 5 * scale;
     c.beginPath(); c.moveTo(p.x, p.y - k); c.lineTo(p.x + k, p.y); c.lineTo(p.x, p.y + k); c.lineTo(p.x - k, p.y); c.closePath(); c.stroke();
-    c.globalAlpha = .9; c.fillText(mk.label, p.x, p.y - k - 6 * scale);
-    c.fillText(Math.round(d) + 'u', p.x, p.y + k + 13 * scale); c.globalAlpha = 1;
+    pl = placeLabel(c, lines, [
+      { x: p.x, y: p.y - g, ay: 'bottom' }, { x: p.x, y: p.y + g, ay: 'top' },
+      { x: p.x + g, y: p.y, ax: 'left' }, { x: p.x - g, y: p.y, ax: 'right' },
+    ], L);
   } else {
-    const rel = wrapAngle(bearingTo(pose.x, pose.z, mk.x, mk.z) - pose.h);
-    const ax = W / 2 + Math.sin(rel) * W * .44, ay = H * .47 - Math.cos(rel) * H * .4, a = rel - Math.PI / 2, sz = 13 * scale;
+    // Chevron on an ellipse inside the safe box, on the marker's bearing (0 = dead ahead).
+    const rel = wrapAngle(bearingTo(pose.x, pose.z, mk.x, mk.z) - pose.h), sz = 13 * scale;
+    const cx0 = S.x + S.w / 2, cy0 = S.y + S.h * .5;
+    const ax = cx0 + Math.sin(rel) * (S.w / 2 - sz - 2), ay = cy0 - Math.cos(rel) * (S.h / 2 - sz - 2), a = rel - Math.PI / 2;
     c.lineWidth = 2.4 * scale; c.beginPath();
     c.moveTo(ax + Math.cos(a + 2.3) * sz, ay + Math.sin(a + 2.3) * sz); c.lineTo(ax + Math.cos(a) * sz, ay + Math.sin(a) * sz);
     c.lineTo(ax + Math.cos(a - 2.3) * sz, ay + Math.sin(a - 2.3) * sz); c.stroke();
-    const side = Math.sin(rel) > .3 ? 1 : Math.sin(rel) < -.3 ? -1 : 0;
-    c.textAlign = side > 0 ? 'right' : side < 0 ? 'left' : 'center';
-    c.globalAlpha = .9; c.fillText(`${mk.label} · ${Math.round(d)}u`, ax - side * 20 * scale, ay + Math.cos(rel) * 22 * scale + (side ? 24 * scale : 4)); c.globalAlpha = 1;
-    c.textAlign = 'center';
+    // The label sits on the inward side of the chevron.
+    const side = Math.sin(rel) > .3 ? 1 : Math.sin(rel) < -.3 ? -1 : 0, g = sz + 6 * scale;
+    align = side > 0 ? 'right' : side < 0 ? 'left' : 'center';
+    const inward = side > 0 ? { x: ax - g, ax: 'right' } : side < 0 ? { x: ax + g, ax: 'left' } : { x: ax };
+    pl = placeLabel(c, lines, side ? [
+      { ...inward, y: ay }, { ...inward, y: ay + g, ay: 'top' }, { ...inward, y: ay - g, ay: 'bottom' },
+    ] : [
+      { x: ax, y: Math.cos(rel) > 0 ? ay + g : ay - g, ay: Math.cos(rel) > 0 ? 'top' : 'bottom' },
+      { x: ax + g, y: ay, ax: 'left' }, { x: ax - g, y: ay, ax: 'right' },
+    ], L);
+    hudState.marker.chevron = { x: Math.round(ax), y: Math.round(ay) };
   }
+  if (pl.clamped) align = 'center';
+  drawLabel(c, pl, pl.clamped ? 'center' : onScreen ? 'center' : align);
+  hudState.marker.box = { x: Math.round(pl.r.x), y: Math.round(pl.r.y), w: Math.round(pl.r.w), h: Math.round(pl.r.h) };
+  hudState.marker.text = pl.ls.join(' / ');
 }
 
 function drawSymbology(pose, cam, now, st) {
@@ -310,6 +401,13 @@ function drawSymbology(pose, cam, now, st) {
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.clearRect(0, 0, W, H);
   hudState.w = W; hudState.h = H;
+  if (root.classList.contains('sx-done')) {
+    // Mission over: no combat symbology at all.
+    hudState.reticle = null; hudState.onTarget = false; hudState.lockId = null; hudState.lead = null;
+    hudState.brackets = 0; hudState.threats = 0; hudState.boxes.length = 0; hudState.marker = null; hudState.done = true;
+    return;
+  }
+  hudState.done = false;
   const f = forward(pose.h), m0 = muzzles({ x: pose.x, z: pose.z }, pose.h)[0];
   const ice = '#9fe6ff', amber = '#f0a94a', red = '#ff5a4f';
   const scale = Math.min(W, H) / 800 + .55;
@@ -400,7 +498,7 @@ function drawSymbology(pose, cam, now, st) {
   }
   hudState.brackets = brackets; hudState.threats = threats;
   hudState.marker = null;
-  if (st && st.marker) drawObjective(c, st.marker, pose, cam, W, H, scale);
+  if (st && st.marker) drawObjective(c, st.marker, pose, cam, W, H, scale, rp);
 
   // Heading tape on the canopy bow.
   const deg = ((pose.h * 180 / Math.PI) % 360 + 360) % 360, tw = Math.min(W * .5, 360), ty = tapeY || Math.max(14, H * .045) + 6;

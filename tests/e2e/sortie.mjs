@@ -794,6 +794,59 @@ async function S15() {
   record('S15d', 'Mission end: an undefended tanker is lost; the debrief says MISSION FAILED with the reason, the objective checklist and the not-saved note; CHOOSE MISSION returns to the briefing',
     r.debrief.phase === 'debrief' && r.debrief.result === 'failed' && r.debrief.failed && r.debrief.reason && r.debrief.checks === 4 && r.debrief.notSaved && r.choose.phase === 'brief' && r.choose.brief, JSON.stringify({ debrief: r.debrief, choose: r.choose }));
   record('S15e', 'Budget during a mission: ≤ 120 draw calls and ≤ 30k triangles with the tanker and an ambush in view', r.worst.hostiles > 0 && r.worst.calls <= 120 && r.worst.tris <= 30000, JSON.stringify(r.worst));
+
+  // Phase 2.3c-4b.1 presentation: labels inside the view, briefing and completion states, the undock strip.
+  const sizes = [['desktop', { viewport: { width: 1280, height: 720 } }], ['landscape', { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true }], ['portrait', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]];
+  const pres = {};
+  for (const [name, opts] of sizes) {
+    const o = await open(PRE + '/?sortie=1&mission=shield&seed=7&quality=low&cockpit=off', opts, name);
+    await sortieReady(o.page); await sleep(300);
+    pres[name] = await o.page.evaluate(async () => {
+      const C = window.__CD__, G = C.G, frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const vis = sel => { const e = document.querySelector(sel); return !!e && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).display !== 'none' && +getComputedStyle(e).opacity > .2; };
+      const btn = document.getElementById('sx-launch').getBoundingClientRect();
+      const brief = { sym: vis('.sx-sym'), score: vis('.sx-score'), wave: vis('.sx-wave'), launchInView: btn.bottom <= innerHeight && btn.top >= 0, scrim: getComputedStyle(document.getElementById('sx'), '::before').opacity };
+      const idle = () => ({ mx: 0, my: 0, sx: 0, sy: 0, fire: false, taps: 0, spc: 0, sec: 0, dx: 0, dy: 0 });
+      C.sortie.launch(7, 0, undefined, 'shield'); C.sortie.hold(true);
+      for (let t = 0; t < 2600; t++) C.step(idle()); // raid 1 under way
+      const raid = G.enemies.find(e => e.role === 'raid');
+      const boxes = [];
+      for (let k = 0; k < 24; k++) { // the marker all round the view
+        G.sortie.flight.heading = Math.atan2(raid.tx - G.ship.pos.x, -(raid.tz - G.ship.pos.z)) + k * Math.PI / 12;
+        await frame(); const m = C.sortie.hud().marker; if (m && m.box) boxes.push(m.box);
+      }
+      const out = boxes.filter(b => b.x < 0 || b.y < 0 || b.x + b.w > innerWidth || b.y + b.h > innerHeight);
+      for (let t = 0; t < 60 * 60 * 3 && G.running; t++) C.step(idle()); // undefended: the refinery falls
+      await frame(); await frame();
+      const done = { result: C.sortie.mission().result, done: C.sortie.hud().done, reticle: C.sortie.hud().reticle, marker: C.sortie.hud().marker, msg: vis('.sx-msg.on') };
+      return { brief, n: boxes.length, out, done };
+    });
+    await o.ctx.close();
+  }
+  record('S15f', 'Objective labels stay wholly inside the view with the marker at 24 bearings, at desktop, landscape-phone and portrait-phone sizes',
+    sizes.every(([n]) => pres[n].n === 24 && pres[n].out.length === 0), JSON.stringify(Object.fromEntries(sizes.map(([n]) => [n, { n: pres[n].n, out: pres[n].out.length }]))));
+  record('S15g', 'Briefing: the combat HUD (reticle and tape, score, wave) is put away behind a scrim, and LAUNCH is in view at every size',
+    sizes.every(([n]) => { const b = pres[n].brief; return !b.sym && !b.score && !b.wave && b.launchInView && +b.scrim > .9; }), JSON.stringify(Object.fromEntries(sizes.map(([n]) => [n, pres[n].brief]))));
+  record('S15h', 'Mission end: no reticle, target or objective marker and no combat message once the result is in',
+    sizes.every(([n]) => { const d = pres[n].done; return d.result === 'failed' && d.done === true && d.reticle === null && d.marker === null && !d.msg; }), JSON.stringify(pres.desktop.done));
+  // The convoy's undocking call is the compact cinematic strip and leaves within about 3 s.
+  {
+    const o = await open(PRE + '/?sortie=1&mission=convoy&seed=7&quality=low&cockpit=off');
+    await sortieReady(o.page); await sleep(300);
+    const u = await o.page.evaluate(async () => {
+      const C = window.__CD__, G = C.G, idle = () => ({ mx: 0, my: 0, sx: 0, sy: 0, fire: false, taps: 0, spc: 0, sec: 0, dx: 0, dy: 0 });
+      C.sortie.launch(7, 0, undefined, 'convoy'); C.sortie.hold(true);
+      while (C.sortie.mission().phase === 'deploy') C.step(idle());
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const b = document.getElementById('sx-banner'), r = b.getBoundingClientRect();
+      const a = { cine: b.classList.contains('cine'), text: b.textContent, h: Math.round(r.height), w: Math.round(r.width), frac: +(r.width * r.height / (innerWidth * innerHeight)).toFixed(3) };
+      await new Promise(r => setTimeout(r, 3200));
+      return { ...a, goneAfter3s: b.classList.contains('off') && C.sortie.hud().marker && C.sortie.hud().marker.label === 'HTV KESSEL' };
+    });
+    await o.ctx.close();
+    record('S15i', 'Convoy undocking: a compact cinematic strip (under 6% of the screen), gone within about 3 s, after which the tanker is the marked focus',
+      u.cine && /UNDOCKING/.test(u.text) && u.frac < .06 && u.goneAfter3s, JSON.stringify(u));
+  }
 }
 
 // ── Run ──
