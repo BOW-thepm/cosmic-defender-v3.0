@@ -1,5 +1,7 @@
 # Phase 2.3c-5 — Command Communications: Stage B report (prototype)
 
+**Status: APPROVED and closed** (2026-12-13). Implementation commit `ab4b6e5`; not pushed, not deployed, `main` unchanged. The next step is the Stage C plan (`docs/PHASE2_3C_5_COMMS_STAGE_C_PLAN.md`), for review before any coding.
+
 Baseline: `64a5d91`. The architecture follows the approved Stage A proposal (`docs/PHASE2_3C_5_COMMS_ARCHITECTURE.md`) and its decisions:
 - seven separate callsign clips;
 - the corrected script lines;
