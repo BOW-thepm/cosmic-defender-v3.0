@@ -15,6 +15,7 @@ import { drain } from '../sim/sortie/events.js';
 import { currentMuzzles } from '../sim/sortie/mission.js';
 import { updateSortieEnvironment } from './environment.js';
 import { updateCockpit, cockpitEvent } from './cockpit.js';
+import { captureMission, renderMission, clearMission } from './missionView.js';
 
 const views = new Map();      // id -> { mesh, kind, heavy, gen, flashUntil, bank }
 const prev = new Map();       // id -> { x, z, h } at the previous tick
@@ -42,6 +43,7 @@ export function capture() {
     }
   }
   if (G.ship && G.sortie) { ship.x = G.ship.pos.x; ship.z = G.ship.pos.z; ship.h = G.sortie.flight.heading; ship.ok = true; }
+  captureMission();
   prevTick = G.tick;
 }
 
@@ -50,6 +52,7 @@ function createView(e, kind) {
   if (kind === 'enemy') { mesh = makeEnemy(ET[e.ti] || ET[0], 0, 0, 0); mesh.rotation.order = 'YXZ'; mesh.scale.setScalar(ENEMY_SCALE); }
   else if (e.type === 'enemy') mesh = makeEnemyBullet(e.pos, e.col);
   else { mesh = makePlayerBullet(0, 0, 0); mesh.rotation.order = 'YXZ'; if (e.heavy) mesh.scale.setScalar(2.2); }
+  if (e.type === 'enemy' && e.heavy) mesh.scale.setScalar(2.4); // a bomber's strike charge
   const v = { mesh, kind, heavy: !!e.heavy, gen, flashUntil: 0, bank: 0 };
   views.set(e.id, v);
   return v;
@@ -105,6 +108,11 @@ function handle(ev, now) {
     case 'emp': explode(_p.set(ev.x, -1.5, ev.z).clone(), '#00f5ff', 1.2); playSFX('powerup'); break;
     case 'destroyed': explode(_p.set(ev.x, .4, ev.z).clone(), '#ff8800', 1.6); playSFX('explode'); shake = .6; break;
     case 'waveClear': playSFX('powerup'); break;
+    // Missions: strike charges landing on the refinery or the tanker; the tanker lost.
+    // A light charge is a flash (cheap); a bomber's heavy charge is a full explosion.
+    case 'strike': if (ev.heavy) { explode(_p.set(ev.x, -.6, ev.z).clone(), '#ff7a2a', fxScale(ev.x, ev.z, 1.1)); playSFX('explode'); } else muzzleFlash(ev.x, -.6, ev.z); break;
+    case 'tankerLost': explode(_p.set(ev.x, -.8, ev.z).clone(), '#ff8800', 2.2); playSFX('explode'); shake = Math.max(shake, .3); break;
+    case 'opEnd': if (ev.result === 'success') playSFX('powerup'); break;
     case 'boltStopped': explode(_p.set(ev.x, 0, ev.z).clone(), '#ffd27a', fxScale(ev.x, ev.z, .25)); break; // a bolt spent on a structure (zone)
     default: break;
   }
@@ -157,6 +165,7 @@ export function render(alpha = 1, ran = 1, dt = 0) {
   if (prev.size > views.size) for (const id of prev.keys()) if (!views.has(id)) prev.delete(id);
   const pose = pilotPose(alpha);
   placeCamera(pose, dt);
+  renderMission(interp ? alpha : 1);
   updateSortieEnvironment(G.camera, now / 1000, interp ? alpha : 1);
   syncEntityLights(live);
   updateCockpit(pose, G.camera, now);
@@ -169,6 +178,7 @@ export function renderIdle() {
   drain(ev => handle(ev, now));
   const pose = pilotPose(1);
   placeCamera(pose, 1 / 60);
+  renderMission(1);
   updateSortieEnvironment(G.camera, now / 1000);
   updateCockpit(pose, G.camera, now);
 }
@@ -176,7 +186,7 @@ export function renderIdle() {
 /** Drop every view (restart, restore). */
 export function clearSortiePresentation() {
   for (const [id, v] of views) releaseView(id, v);
-  prev.clear(); ship.ok = false; prevTick = -1; shake = 0; roll = 0;
+  prev.clear(); ship.ok = false; prevTick = -1; shake = 0; roll = 0; clearMission();
   clearEntityLights();
 }
 

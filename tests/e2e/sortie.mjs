@@ -1,4 +1,4 @@
-// Phase 2.2b Sortie prototype tests (S1–S9; S10 reduced motion added in 2.3a; S11 backdrop added in 2.3c-1; S12 lighting added in 2.3c-2; S13 world added in 2.3c-3; S14 Harrow Industrial Zone added in 2.3c-4a). Everything runs locally: a preview-style
+// Phase 2.2b Sortie prototype tests (S1–S9; S10 reduced motion added in 2.3a; S11 backdrop added in 2.3c-1; S12 lighting added in 2.3c-2; S13 world added in 2.3c-3; S14 Harrow Industrial Zone added in 2.3c-4a; S15 Harrow operations added in 2.3c-4b). Everything runs locally: a preview-style
 // build (VITE_SORTIE=1, local relay URL), a production build (no flag), the relay under
 // `wrangler dev --local` for the phone controller, and Chromium for desktop and phones.
 //   node tests/e2e/sortie.mjs          (env SORTIE_ONLY=S2,S8 to run some groups)
@@ -739,6 +739,63 @@ async function S14() {
   record('S14g', 'Budget B in the zone: world-only views ≤ 40 draw calls and ≤ 20k triangles', r.worst.calls <= 40 && r.worst.tris <= 20000, JSON.stringify(r.worst));
 }
 
+// ── S15 Harrow operations (Phase 2.3c-4b): mission choice, briefing, HUD objective, end, debrief, restore ──
+async function S15() {
+  const { ctx, page } = await open(PRE + '/?sortie=1&mission=convoy&seed=12&quality=low&cockpit=off');
+  await sortieReady(page); await sleep(300);
+  const brief = await page.evaluate(() => {
+    const C = window.__CD__, txt = () => document.getElementById('sx-brief').textContent;
+    const a = { sel: C.sortie.missionSel(), area: C.sortie.areaSel(), code: /OPERATION CONVOY/.test(txt()), obj: document.querySelectorAll('#sx-brief .sx-obj li').length, deploy: /TRAFFIC BERTH/.test(txt()), threats: /THREATS/.test(txt()), notSaved: /not saved/i.test(txt()) };
+    const seen = [];
+    for (let i = 0; i < 4; i++) { document.getElementById('sx-mission').click(); seen.push(C.sortie.missionSel()); }
+    document.getElementById('sx-area').click(); const arena = { area: C.sortie.areaSel(), mission: C.sortie.missionSel(), button: !!document.getElementById('sx-mission') };
+    document.getElementById('sx-area').click(); document.getElementById('sx-mission').click(); document.getElementById('sx-mission').click();
+    return { a, seen, arena, back: C.sortie.missionSel() };
+  });
+  record('S15a', 'Mission choice: ?mission=convoy opens the Convoy briefing (story, four objectives, deployment, threats, not-saved note); MISSION cycles intercept → free flight → shield → convoy; the arena has no MISSION button, and back in Harrow it starts again from free flight',
+    brief.a.sel === 'convoy' && brief.a.area === 'harrow-industrial-zone' && brief.a.code && brief.a.obj === 4 && brief.a.deploy && brief.a.threats && brief.a.notSaved
+    && JSON.stringify(brief.seen) === JSON.stringify(['intercept', null, 'shield', 'convoy']) && brief.arena.area === 'harrow-high-orbit' && brief.arena.mission === null && !brief.arena.button && brief.back === 'convoy', JSON.stringify(brief));
+
+  const r = await page.evaluate(async () => {
+    const C = window.__CD__, G = C.G;
+    const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const idle = () => ({ mx: 0, my: 0, sx: 0, sy: 0, fire: false, taps: 0, spc: 0, sec: 0, dx: 0, dy: 0 });
+    C.sortie.launch(12, 0, undefined, 'convoy'); C.sortie.hold(true);
+    await frame();
+    const deploy = { op: C.sortie.mission().id, objective: C.sortie.hud().objective, panel: !document.getElementById('sx-op').classList.contains('off'), tanker: !!C.G.scene.getObjectByName('mission-tanker') };
+    for (let t = 0; t < 1700; t++) C.step(idle()); // past the first ambush (70 u along the route)
+    await frame();
+    const moving = { s: C.sortie.mission().tanker.s, marker: C.sortie.hud().marker, objective: C.sortie.hud().objective };
+    // Budgets with the tanker and the first ambush in view.
+    let worst = { calls: 0, tris: 0 };
+    const hostiles = G.enemies.length;
+    for (let h = 0; h < 360; h += 45) { G.sortie.flight.heading = h * Math.PI / 180; await frame(); const i = G.renderer.info.render; worst = { calls: Math.max(worst.calls, i.calls), tris: Math.max(worst.tris, i.triangles) }; }
+    // Mid-mission restore: hash and tanker match after flying something else.
+    const h1 = C.sortie.hash(), snap = JSON.parse(JSON.stringify(C.snapshot())), t1 = JSON.stringify(C.sortie.mission().tanker);
+    for (let t = 0; t < 300; t++) C.step(idle());
+    C.sortie.launch(3, 1, 'harrow-high-orbit', null); C.sortie.hold(true); for (let t = 0; t < 60; t++) C.step(idle());
+    C.sortie.restore(snap); C.sortie.hold(true); await frame();
+    const restored = { hash: C.sortie.hash() === h1, tanker: JSON.stringify(C.sortie.mission().tanker) === t1, mission: C.sortie.missionSel(), phase: C.sortie.phase() };
+    // Undefended, the tanker is lost: the mission ends and the debrief says so.
+    for (let t = 0; t < 60 * 60 * 4 && G.running; t++) C.step(idle());
+    C.sortie.hold(false);
+    for (let i = 0; i < 200 && C.sortie.phase() !== 'debrief'; i++) await new Promise(r => setTimeout(r, 50));
+    const d = document.getElementById('sx-debrief');
+    const debrief = { phase: C.sortie.phase(), result: C.sortie.mission().result, failed: /MISSION FAILED/.test(d.textContent), reason: /KESSEL was destroyed/.test(d.textContent), checks: d.querySelectorAll('.sx-check li').length, notSaved: /Not saved/.test(d.textContent), choose: !!document.getElementById('sx-choose') };
+    document.getElementById('sx-choose').click();
+    const choose = { phase: C.sortie.phase(), mission: C.sortie.missionSel(), brief: /OPERATION CONVOY/.test(document.getElementById('sx-brief').textContent) };
+    return { deploy, moving, worst: { ...worst, hostiles }, restored, debrief, choose };
+  });
+  await ctx.close();
+  metrics.missions = r;
+  record('S15b', 'Mission launch: the convoy starts with the objective panel, the objective line and the tanker in the world; the tanker sails and the HUD marks it',
+    r.deploy.op === 'convoy' && r.deploy.panel && /FORM UP/.test(r.deploy.objective) && r.deploy.tanker && r.moving.s > 10 && r.moving.marker && r.moving.marker.label === 'HTV KESSEL' && /ROUTE/.test(r.moving.objective), JSON.stringify({ deploy: r.deploy, moving: r.moving }));
+  record('S15c', 'Mission restore: a snapshot taken mid-convoy restores the same hash, tanker and mission after flying another Sortie', r.restored.hash && r.restored.tanker && r.restored.mission === 'convoy' && r.restored.phase === 'fly', JSON.stringify(r.restored));
+  record('S15d', 'Mission end: an undefended tanker is lost; the debrief says MISSION FAILED with the reason, the objective checklist and the not-saved note; CHOOSE MISSION returns to the briefing',
+    r.debrief.phase === 'debrief' && r.debrief.result === 'failed' && r.debrief.failed && r.debrief.reason && r.debrief.checks === 4 && r.debrief.notSaved && r.choose.phase === 'brief' && r.choose.brief, JSON.stringify({ debrief: r.debrief, choose: r.choose }));
+  record('S15e', 'Budget during a mission: ≤ 120 draw calls and ≤ 30k triangles with the tanker and an ambush in view', r.worst.hostiles > 0 && r.worst.calls <= 120 && r.worst.tris <= 30000, JSON.stringify(r.worst));
+}
+
 // ── Run ──
 try {
   console.log('Building preview (VITE_SORTIE=1) and production bundles…');
@@ -746,7 +803,7 @@ try {
   build('dist-sortie-prod', { VITE_RELAY_URL: `ws://127.0.0.1:${RELAY_PORT}` });
   await serve('dist-sortie', PRE_PORT); await serve('dist-sortie-prod', PROD_PORT);
   browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
-  for (const [id, fn] of [['S1', S1], ['S2', S2], ['S3', S3], ['S4', S4], ['S5', S5], ['S6', S6], ['S7', S7], ['S8', S8], ['S9', S9], ['S10', S10], ['S11', S11], ['S12', S12], ['S13', S13], ['S14', S14]]) {
+  for (const [id, fn] of [['S1', S1], ['S2', S2], ['S3', S3], ['S4', S4], ['S5', S5], ['S6', S6], ['S7', S7], ['S8', S8], ['S9', S9], ['S10', S10], ['S11', S11], ['S12', S12], ['S13', S13], ['S14', S14], ['S15', S15]]) {
     if (!want(id)) continue;
     try { await fn(); } catch (e) { record(id, 'group threw', false, String(e && e.stack || e).split('\n').slice(0, 3).join(' | ')); }
   }

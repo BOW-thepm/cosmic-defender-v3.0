@@ -242,7 +242,7 @@ export function buildRegional(scene, world, tier) {
   tris += triOf(buoys.geometry) * buoys.count + triOf(booms.geometry) * 2;
   const tTris = triOf(tankMesh.geometry) * tankers + triOf(tugMesh.geometry) * tugs;
   st = {
-    world, refinery, refPos, rot, drum, lightU, lanes, skim, berthTugs, tankMesh, tugMesh, engines, engU, spine, crane, dish, booms, mv,
+    world, refinery, refPos, rot, drum, lightU, hullMat, lanes, skim, berthTugs, tankMesh, tugMesh, engines, engU, spine, crane, dish, booms, mv,
     berthModel: new THREE.Vector3(...parts.berths.tanker), toModel,
     info: {
       refinery: { triangles: tris, lights: parts.lights.length, lengthKm: 5.2, sectors: SECTORS.map(s => s.id), buoys: parts.buoys.length, signs: parts.signs.length, moving: ['crane', 'dish', 'booms', 'drum'] },
@@ -375,6 +375,9 @@ export function updateRegional(camera, t) {
   eng.needsUpdate = true; on.needsUpdate = true;
   st.engU.uT.value = t; st.engU.uS.value = .02;
 }
+
+/** The refinery's plated hull material (shared by the mission tanker, Phase 2.3c-4b), or null before the build. */
+export const regionalHullMaterial = () => (st ? st.hullMat : null);
 
 /** Where a true (arena-unit) position is in the refinery's model frame, or null before the build. */
 export function refineryFrame(pos) {

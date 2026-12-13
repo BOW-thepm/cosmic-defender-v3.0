@@ -24,7 +24,10 @@ import { sweptTargetHit } from './collide.js';
 import { intercept } from './intercept.js';
 import { createSortieState, spawnRand } from './state.js';
 import { emit } from './events.js';
-import { DEFAULT_AREA, areaById, areaOf, insideKeepOut } from '../../data/areas.js';
+import { DEFAULT_AREA, areaById, areaOf, insideKeepOut, keepClear } from '../../data/areas.js';
+import { missionById } from '../../data/missions.js';
+import { toWorld } from '../../data/harrow.js';
+import { createOperation, stepOperation, opWant, firesAtPlayer, formStep, opShipClear, opStopBolts, opShipLost } from './operation.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 /** Heading (frame.js convention) that points from (x, z) towards (tx, tz). */
@@ -34,7 +37,7 @@ export const bearingTo = (x, z, tx, tz) => Math.atan2(tx - x, -(tz - z));
  * Set up a new Sortie in the SessionState. No storage is read or written. `areaId` names the
  * operational area (data/areas.js); the default arena stores no id, so its state is as it always was.
  */
-export function startSortie(seed, sel, areaId = DEFAULT_AREA) {
+export function startSortie(seed, sel, areaId = DEFAULT_AREA, missionId = null) {
   const s = SHIPS[sel] || SHIPS[0];
   G.sel = SHIPS.indexOf(s);
   G.hp = G.maxHp = s.hp; G.shield = G.maxShield = s.ms; G.energy = G.maxEnergy = 100;
@@ -57,13 +60,22 @@ export function startSortie(seed, sel, areaId = DEFAULT_AREA) {
     spawnT: RULES.SPAWN.FIRST, waveT: 0, spawned: 0,
     shots: 0, hits: 0, dmgTaken: 0, regenT: 0,
   });
-  const area = areaById(areaId);
+  // Phase 2.3c-4b: a mission flies in its own area, from its deployment point, with an operation block.
+  const M = missionId ? missionById(missionId) : null;
+  const area = areaById(M ? M.area : areaId);
   if (area.id !== DEFAULT_AREA) {
     G.sortie.area = area.id;
     G.ship.pos.set(area.start.pos[0], PLANE_Y, area.start.pos[1]);
     G.sortie.flight.heading = area.start.heading;
   }
-  emit('start', { wave: 1 });
+  if (M) {
+    const p = toWorld(M.deploy.pos[0], 0, M.deploy.pos[1]), q = toWorld(M.deploy.face[0], 0, M.deploy.face[1]);
+    G.ship.pos.set(p[0], PLANE_Y, p[2]);
+    G.sortie.flight.heading = bearingTo(p[0], p[2], q[0], q[2]);
+    G.sortie.op = createOperation(M.id);
+    G.eLeft = 0;
+  }
+  emit('start', { wave: 1, mission: M ? M.id : null });
 }
 
 /** One Sortie tick. The order is fixed: clock, flight, fire, abilities, enemies, bolts, enemy fire, waves, combo, regen, reload. */
@@ -79,6 +91,7 @@ export function sortieStep(inp) {
   S.px = G.ship.pos.x; S.pz = G.ship.pos.z;
   stepFlight(G.ship.pos, S.flight, { turn: S.turnIn, thrust: ctl.thrust }, flightParams(SHIPS[G.sel], G.spdBonus), dt, S.area ? areaOf(S) : undefined);
   G.ship.rz = -S.turnIn;
+  if (S.op) opShipClear(G.ship.pos, S.flight, dt);
 
   // Weapons and abilities
   handleFire(dt, inp);
@@ -92,7 +105,8 @@ export function sortieStep(inp) {
   enemyBolts(dt);
   if (!G.running) return; // destroyed this tick
 
-  if (areaOf(S).hostiles) spawnLogic(dt);
+  if (S.op) { stepOperation(dt); if (!G.running) return; }
+  else if (areaOf(S).hostiles) spawnLogic(dt);
   if (G.combo > 0) { G.comboTimer -= dt; if (G.comboTimer <= 0) { G.combo = 0; G.comboTimer = 0; } }
   G.energy = Math.min(G.maxEnergy, G.energy + dt * 10);
   if (S.regenT > 0) S.regenT = Math.max(0, S.regenT - dt);
@@ -190,6 +204,7 @@ function updateEnemies(dt) {
   const sp = G.ship.pos, fl = G.sortie.flight;
   for (let i = G.enemies.length - 1; i >= 0; i--) {
     const e = G.enemies[i];
+    if (e.role && formStep(e, dt)) continue;       // a mission group still in formation (Intercept)
     const R = RULES.ENEMY[e.ti] || RULES.ENEMY[0];
     e.age += dt;
     const dist = Math.hypot(sp.x - e.pos.x, sp.z - e.pos.z);
@@ -204,6 +219,7 @@ function updateEnemies(dt) {
       want = e.want; e.mT -= dt;
       if (e.mT <= 0) { e.mode = 0; e.side = rand() < .5 ? -1 : 1; }
     }
+    if (e.role) want = opWant(e, want, dist, dt);
     if (G.sortie.area) { const A = areaOf(G.sortie), [cx, cz] = A.centre; if (Math.hypot(e.pos.x - cx, e.pos.z - cz) > A.leash) want = bearingTo(e.pos.x, e.pos.z, cx, cz); }
     else if (Math.hypot(e.pos.x, e.pos.z) > RULES.LEASH) want = bearingTo(e.pos.x, e.pos.z, 0, 0);
     const maxT = R.turn * dt, d = clamp(wrapAngle(want - e.heading), -maxT, maxT);
@@ -213,9 +229,10 @@ function updateEnemies(dt) {
     e.px = e.pos.x; e.pz = e.pos.z;
     e.vel.set(f.x * spd, 0, f.z * spd);
     e.pos.x += e.vel.x * dt; e.pos.z += e.vel.z * dt;
+    if (e.role) keepClear(areaOf(G.sortie), e.pos, null, dt);   // mission ships fly round the station's structures
 
     e.sT += dt;
-    if (e.mode === 0 && e.sT > e.sR && dist < RULES.ENGAGE && Math.abs(wrapAngle(toShip - e.heading)) < RULES.FIRE_CONE) {
+    if (e.mode === 0 && e.sT > e.sR && dist < RULES.ENGAGE && (!e.role || firesAtPlayer(e)) && Math.abs(wrapAngle(toShip - e.heading)) < RULES.FIRE_CONE) {
       e.sT = 0; enemyShoot(e, fl);
     }
     // Ramming: the enemy is destroyed and the player takes contact damage (no kill credit).
@@ -247,7 +264,7 @@ function playerBolts(dt) {
   if (!mine.length) return;
   const byId = new Map(mine.map(b => [b.id, b]));
   const hits = advanceBolts(mine, G.enemies, dt);
-  const stopped = G.sortie.area ? stopAtStructures(mine) : 0;
+  const stopped = (G.sortie.area ? stopAtStructures(mine) : 0) + (G.sortie.op ? opStopBolts(mine) : 0);
   for (const h of hits) {
     const e = G.enemies.find(x => x.id === h.targetId), b = byId.get(h.boltId);
     if (e) { G.sortie.hits++; damageEnemy(e, b.dmg || 1); }
@@ -268,7 +285,7 @@ function enemyBolts(dt) {
   const ship = { px: S.px, pz: S.pz, x: sp.x, z: sp.z };
   const seg = { px: 0, pz: 0, x: 0, z: 0 };
   for (let i = G.bullets.length - 1; i >= 0; i--) {
-    const b = G.bullets[i]; if (b.type !== 'enemy') continue;
+    const b = G.bullets[i]; if (b.type !== 'enemy' || b.at) continue;   // strike charges (missions) fly at their objective
     seg.px = b.pos.x; seg.pz = b.pos.z;
     b.pos.x += b.vel.x * dt; b.pos.z += b.vel.z * dt;
     b.range -= RULES.ENEMY_BOLT.SPEED * dt;
@@ -313,6 +330,7 @@ function damagePlayer(amount, fx, fz) {
   if (G.hp <= 0) {
     G.over = true; G.running = false;
     emit('destroyed', { x: G.ship.pos.x, z: G.ship.pos.z });
+    if (G.sortie.op) opShipLost();
   }
 }
 

@@ -67,6 +67,19 @@ body.sortie #pause-panel [data-action="showGuide"] { display: none; }
 .sx-banner small { display: block; font-size: .32em; letter-spacing: .4em; color: var(--accent); }
 .sx-banner em { display: block; font-style: normal; font-size: .4em; color: var(--amber); letter-spacing: .2em; }
 .sx-banner.off { opacity: 0; }
+/* Mission objective panel (Phase 2.3c-4b): one line of what to do, one gauge of whether it is working. */
+.sx-op { position: absolute; left: 50%; top: calc(max(14px, 4.5vh) + 34px); transform: translateX(-50%); width: min(64vw, 430px); text-align: center; pointer-events: none;
+  background: rgba(4, 12, 20, .55); border: 1px solid rgba(159, 230, 255, .18); padding: .3rem .7rem .4rem; }
+.sx-op.off { display: none; }
+.sx-op-k { font-size: .56rem; letter-spacing: .32em; color: #ffd27a; }
+.sx-op-l { font-size: .78rem; letter-spacing: .12em; color: var(--steel-100); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sx-op-g { display: flex; align-items: center; gap: .5rem; margin-top: .25rem; font-size: .58rem; letter-spacing: .2em; color: #9fb4c2; }
+.sx-op-g.off { display: none; }
+.sx-op-g i { flex: 1; height: 5px; background: rgba(159, 230, 255, .14); position: relative; }
+.sx-op-g em { position: absolute; inset: 0 auto 0 0; width: var(--f, 100%); background: #7dffb2; transition: width .25s; }
+.sx-op-g.low em { background: #ff6a55; }
+.sx-op-g.low b { color: #ff6a55; }
+.sx-op-g b { min-width: 3em; text-align: right; color: var(--steel-100); font-size: .7rem; }
 .sx-msg { position: absolute; left: 50%; top: 63%; transform: translateX(-50%); font-size: .8rem; letter-spacing: .24em; color: var(--amber); opacity: 0; transition: opacity .2s; white-space: nowrap; }
 .sx-msg.on { opacity: 1; }
 .sx-panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(92vw, 520px); max-height: 88vh; overflow: auto; pointer-events: auto;
@@ -80,11 +93,22 @@ body.sortie #pause-panel [data-action="showGuide"] { display: none; }
 .sx-panel td:first-child { color: #7f97a8; width: 40%; }
 .sx-panel .sx-btns { display: flex; gap: .6rem; justify-content: center; flex-wrap: wrap; }
 .sx-panel .sx-note { font-size: .68rem; color: #6f8494; margin-top: .9rem; }
+.sx-panel .sx-obj { text-align: left; font-family: var(--fb); font-size: .8rem; color: #c8d6e0; margin: .4rem 0 .6rem; padding-left: 1.4rem; line-height: 1.5; }
+.sx-panel .sx-check { list-style: none; padding-left: .2rem; }
+.sx-panel .sx-check i { display: inline-block; width: 1.3em; font-style: normal; font-weight: 700; }
+.sx-panel .sx-check em { font-style: normal; color: #7f97a8; font-size: .9em; }
+.sx-panel .sx-check .st-done i { color: #7dffb2; } .sx-panel .sx-check .st-failed { color: #ff8a7a; } .sx-panel .sx-check .st-failed i { color: #ff6a55; }
+.sx-panel .sx-check .st-open, .sx-panel .sx-check .st-active { color: #8ea2b1; }
+.sx-panel .sx-intel td:first-child { width: 22%; }
+.sx-panel h2.sx-ok { color: #7dffb2; } .sx-panel h2.sx-bad { color: #ff6a55; }
+.sx-panel .sx-reason { color: var(--steel-100); margin: .3rem 0 .5rem; }
+.sx-stars { color: #ffd27a; letter-spacing: .2em; margin-left: .4rem; }
 .sx-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin: 1rem 0; }
 .sx-stats div { border: 1px solid var(--line); padding: .5rem .2rem; }
 .sx-stats b { display: block; font-size: 1.3rem; color: var(--steel-100); }
 .sx-stats span { font-size: .56rem; letter-spacing: .2em; color: #7f97a8; }
 .sx.sx-modal .sx-dash, .sx.sx-modal .sx-sym { opacity: .25; }
+.sx.sx-modal .sx-op { display: none; }
 
 /* Touch devices: the instruments move up out of the way of the stick and fire buttons */
 body.touch-ui .sx-dash { bottom: auto; top: calc(var(--st, 0px) + 3.1rem); transform: translateX(-50%) scale(.78); transform-origin: top center; clip-path: none; padding: 6px 10px; gap: 10px; }
@@ -93,6 +117,7 @@ body.touch-ui .sx-radar-w { width: 104px; height: 104px; }
 body.touch-ui .sx-tag { display: none; }
 body.touch-ui .sx-banner { top: 36%; }
 body.touch-ui .sx-combo { top: auto; bottom: calc(var(--sbm, 0px) + 1rem); }
+body.touch-ui .sx-op { top: auto; bottom: calc(var(--sbm, 0px) + 2.6rem); width: min(52vw, 380px); }
 @media (orientation: portrait) {
   body.touch-ui .sx-dash { transform: translateX(-50%) scale(.66); }
   .sx-combo { top: 2.8rem; }

@@ -29,6 +29,8 @@ import { backdropInfo } from './backdrop.js';
 import { lightingInfo } from './lighting.js';
 import { worldInfo, areaInfo } from './world/index.js';
 import { AREAS, DEFAULT_AREA } from '../data/areas.js';
+import { MISSIONS, missionById } from '../data/missions.js';
+import { objectives, deployInfo } from './missionHud.js';
 import { capture, render, renderIdle, clearSortiePresentation, setEventHandler, sortieViewStats } from './present.js';
 import { cockpitFov } from '../render/sortieCamera.js';
 import { mountCockpit, showPanel, clearMarks, hudState, setAmmoPips, setInstrumentMode, hitFlash, zoneQA } from './cockpit.js';
@@ -48,6 +50,15 @@ const AREA_IDS = Object.keys(AREAS);
 const AREA_ALIASES = { harrow: 'harrow-industrial-zone', zone: 'harrow-industrial-zone', arena: DEFAULT_AREA };
 const areaFromParams = () => { const v = (params.get('area') || '').toLowerCase(); return AREAS[v] ? v : AREA_ALIASES[v] || DEFAULT_AREA; };
 let areaSel = DEFAULT_AREA;
+// ?mission=shield|convoy|intercept starts on that operation's briefing (Phase 2.3c-4b).
+const missionFromParams = () => { const v = (params.get('mission') || '').toLowerCase(); return missionById(v) ? v : null; };
+let missionSel = null;
+// In an area with operations, the briefing's MISSION selector walks: free flight, then each operation there.
+const missionChoices = area => [null, ...MISSIONS.filter(m => m.area === area).map(m => m.id)];
+const missionButton = () => {
+  const list = missionChoices(areaSel);
+  return list.length > 1 ? `<button class="btn bsm" id="sx-mission">MISSION: ${missionSel ? missionById(missionSel).code.replace('OPERATION ', '') : 'FREE FLIGHT'} ⇄</button>` : '';
+};
 const PERF = params.get('perf') === '1', AUTOPILOT = PERF && params.get('autopilot') === '1';
 const CHECK_TICK = 1800; // the probe records the state hash here (30 s into a mission) to prove identical runs
 const perf = { hits: 0, launches: 0, check: null };
@@ -65,7 +76,7 @@ function perfStep(inp) {
 
 /** The Classic page URL (this page without the Sortie parameter). */
 export function classicUrl() {
-  const u = new URL(location.href); u.searchParams.delete('sortie'); u.searchParams.delete('seed'); u.searchParams.delete('ship'); u.searchParams.delete('area');
+  const u = new URL(location.href); u.searchParams.delete('sortie'); u.searchParams.delete('seed'); u.searchParams.delete('ship'); u.searchParams.delete('area'); u.searchParams.delete('mission');
   return u.pathname + u.search + u.hash;
 }
 const exitToClassic = () => location.assign(classicUrl());
@@ -88,24 +99,65 @@ const controlsHtml = () => `
     <tr><td>PAUSE</td><td>P or Esc · II · phone pause</td></tr>
   </table>`;
 
+function missionBriefHtml() {
+  const s = SHIPS[sel], M = missionById(missionSel), d = deployInfo(missionSel);
+  return `<div class="sx-k">HARROW INDUSTRIAL ZONE · ${M.kind.toUpperCase()}</div>
+    <h2>${M.code}</h2>
+    <div class="sx-btns"><button class="btn bsm" id="sx-area">AREA: ${AREAS[areaSel].name} ⇄</button>${missionButton()}</div>
+    <p>${M.story}</p>
+    <ol class="sx-obj">${M.objectives.map(o => `<li>${o}</li>`).join('')}</ol>
+    <table class="sx-intel">
+      <tr><td>DEPLOY</td><td>${d.name} · flying <b>${s.name}</b></td></tr>
+      <tr><td>THREATS</td><td>${M.threats}</td></tr>
+    </table>
+    <div class="sx-btns"><button class="btn bg" id="sx-launch">▶ LAUNCH</button><button class="btn bsm" id="sx-exit">CLASSIC</button></div>
+    <div class="sx-note">Prototype: mission results are shown, not saved. Rewards and records need player accounts.</div>`;
+}
+
 function briefingHtml() {
+  if (missionSel) return missionBriefHtml();
   const s = SHIPS[sel], A = AREAS[areaSel];
   const text = A.hostiles
     ? `Fly <b>${s.name}</b> from the cockpit. Hostiles attack from every direction: watch the threat arrows and the radar,
     turn onto them and fire when the reticle turns amber. The amber diamond shows where to aim at a moving target.`
     : `Fly <b>${s.name}</b> to Harrow Refinery. <b>Free flight, no hostiles</b>: approach through the lit gate, follow the
     inspection lane along the spine and watch the tankers at the traffic berth. The radar shows the zone, the station and its
-    structures; the cockpit names each sector as you pass it. No missions are flown here yet.`;
+    structures; the cockpit names each sector as you pass it. Use MISSION to choose one of the three Harrow operations.`;
   return `<div class="sx-k">DEVELOPMENT BUILD · HIDDEN TEST MODE</div>
     <h2>SORTIE</h2>
-    <div class="sx-btns"><button class="btn bsm" id="sx-area">AREA: ${A.name} ⇄</button></div>
+    <div class="sx-btns"><button class="btn bsm" id="sx-area">AREA: ${A.name} ⇄</button>${missionButton()}</div>
     <p>${text}</p>
     ${controlsHtml()}
     <div class="sx-btns"><button class="btn bg" id="sx-launch">▶ LAUNCH</button><button class="btn bsm" id="sx-exit">CLASSIC</button></div>
     <div class="sx-note">Prototype: results are not saved and do not count towards Classic records.</div>`;
 }
 
+const STATE_MARK = { done: '✓', failed: '✕', active: '•', open: '·' };
+function missionDebriefHtml() {
+  const S = G.sortie, op = S.op, M = missionById(op.id), ok = op.result === 'success';
+  const acc = S.shots ? Math.round(S.hits / S.shots * 100) : 0;
+  const stars = ok ? '★'.repeat(op.rating) + '☆'.repeat(3 - op.rating) : '';
+  const kept = op.id === 'shield' ? [`${Math.max(0, Math.round(op.integrity / op.maxIntegrity * 100))}%`, 'REFINERY']
+    : op.id === 'convoy' ? [`${Math.max(0, Math.round(op.tanker.hull))}%`, 'TANKER HULL']
+    : [`${op.groups.filter(g => g.done).length}/${op.groups.length}`, 'GROUPS STOPPED'];
+  return `<div class="sx-k">${M.code} · ${ok ? 'DEBRIEF' : 'MISSION FAILED'}</div>
+    <h2 class="${ok ? 'sx-ok' : 'sx-bad'}">${ok ? 'MISSION COMPLETE' : 'MISSION FAILED'}</h2>
+    <p class="sx-reason">${op.reason}${stars ? ` <span class="sx-stars">${stars}</span>` : ''}</p>
+    <ul class="sx-obj sx-check">${objectives(op).map(o => `<li class="st-${o.state}"><i>${STATE_MARK[o.state]}</i>${o.text}${o.note ? ` <em>${o.note}</em>` : ''}</li>`).join('')}</ul>
+    <div class="sx-stats">
+      <div><b>${G.score.toLocaleString('en-US')}</b><span>SCORE</span></div>
+      <div><b>+${op.bonus.toLocaleString('en-US')}</b><span>MISSION BONUS</span></div>
+      <div><b>${kept[0]}</b><span>${kept[1]}</span></div>
+      <div><b>${G.kills}</b><span>KILLS</span></div>
+      <div><b>${acc}%</b><span>ACCURACY</span></div>
+      <div><b>${fmtTime(Math.floor(op.endT))}</b><span>MISSION TIME</span></div>
+    </div>
+    <div class="sx-btns"><button class="btn bg" id="sx-again">▶ FLY AGAIN</button><button class="btn bsm" id="sx-choose">CHOOSE MISSION</button><button class="btn bsm" id="sx-exit2">CLASSIC</button></div>
+    <div class="sx-note">Not saved: score, rating and rewards need player progression and accounts, which do not exist yet.</div>`;
+}
+
 function debriefHtml() {
+  if (G.sortie && G.sortie.op && G.sortie.op.result) return missionDebriefHtml();
   const S = G.sortie, acc = S && S.shots ? Math.round(S.hits / S.shots * 100) : 0;
   return `<div class="sx-k">SORTIE ENDED</div><h2>SHIP LOST</h2>
     <div class="sx-stats">
@@ -121,12 +173,13 @@ function debriefHtml() {
 }
 
 /** Start (or restart) a Sortie. */
-export function launch(seed = URL_SEED !== null ? URL_SEED : randomSeed(), ship = sel, area = areaSel) {
+export function launch(seed = URL_SEED !== null ? URL_SEED : randomSeed(), ship = sel, area = areaSel, mission = missionSel) {
   if (!getAudioContext()) initAudio();
   sel = SHIPS[ship] ? ship : sel; lastSeed = seed >>> 0;
   clearSortiePresentation(); clearParticles(); clearEvents(); clearMarks();
-  areaSel = AREAS[area] ? area : DEFAULT_AREA;
-  startSortie(lastSeed, sel, areaSel);
+  missionSel = missionById(mission) ? mission : null;
+  areaSel = missionSel ? missionById(missionSel).area : AREAS[area] ? area : DEFAULT_AREA;
+  startSortie(lastSeed, sel, areaSel, missionSel);
   perf.launches++; perf.check = null;
   setAmmoPips(G.maxAmmo);
   $('pause-panel').classList.add('off'); $('guide-ov').classList.add('off');
@@ -144,7 +197,7 @@ export function restoreSortie(snap) {
   clearSortiePresentation(); clearParticles(); clearEvents(); clearMarks();
   G.enemies = []; G.bullets = []; G.powerups = []; G.timers = []; G.ship = null;
   applySnapshot(s);
-  sel = G.sel; areaSel = (G.sortie && G.sortie.area) || DEFAULT_AREA; setAmmoPips(G.maxAmmo);
+  sel = G.sel; areaSel = (G.sortie && G.sortie.area) || DEFAULT_AREA; missionSel = (G.sortie && G.sortie.op && G.sortie.op.id) || null; setAmmoPips(G.maxAmmo);
   const inGame = G.running && !G.over;
   document.body.classList.toggle('in-game', inGame);
   $('pause-panel').classList.toggle('off', !(G.paused && inGame));
@@ -157,8 +210,9 @@ export function restoreSortie(snap) {
 
 function onSimEvent(ev) {
   if (ev.type === 'damage') perf.hits++;
-  if (ev.type === 'destroyed') {
-    phase = 'lost'; debriefT = performance.now() + 1400;
+  if (ev.type === 'destroyed' || ev.type === 'opEnd') {
+    if (phase === 'lost') return; // ship lost and mission failed in the same tick
+    phase = 'lost'; debriefT = performance.now() + (ev.type === 'opEnd' ? 2600 : 1400);
     document.body.classList.remove('in-game');
   }
 }
@@ -197,14 +251,20 @@ function wire() {
   on('sx-exit', exitToClassic); on('sx-exit2', exitToClassic);
   on('sx-again', () => launch());
   on('sx-area', () => {
-    areaSel = AREA_IDS[(AREA_IDS.indexOf(areaSel) + 1) % AREA_IDS.length];
+    areaSel = AREA_IDS[(AREA_IDS.indexOf(areaSel) + 1) % AREA_IDS.length]; missionSel = null;
     parkIn(areaSel); showPanel('brief', briefingHtml()); wire();
   });
+  on('sx-mission', () => {
+    const list = missionChoices(areaSel);
+    missionSel = list[(list.indexOf(missionSel) + 1) % list.length];
+    parkIn(areaSel, missionSel); showPanel('brief', briefingHtml()); wire();
+  });
+  on('sx-choose', () => { parkIn(areaSel, missionSel); phase = 'brief'; showPanel('brief', briefingHtml()); wire(); fireWas = true; });
 }
 
 /** The parked Sortie behind the briefing, in the chosen area (not running). */
-function parkIn(area) {
-  startSortie(URL_SEED !== null ? URL_SEED : randomSeed(), sel, area);
+function parkIn(area, mission = null) {
+  startSortie(URL_SEED !== null ? URL_SEED : randomSeed(), sel, area, mission);
   G.running = false; clearEvents();
   renderIdle();
 }
@@ -212,7 +272,8 @@ function parkIn(area) {
 export function bootSortie() {
   if (document.body.classList.contains('sortie')) return;
   document.body.classList.add('sortie');
-  sel = shipFromParams(); areaSel = areaFromParams();
+  sel = shipFromParams(); areaSel = areaFromParams(); missionSel = missionFromParams();
+  if (missionSel) areaSel = missionById(missionSel).area;
   // Put the Classic menu away.
   stopShowcase();
   document.querySelectorAll('.screen').forEach(s => s.classList.add('off'));
@@ -234,7 +295,7 @@ export function bootSortie() {
   setEventHandler(onSimEvent);
 
   // A parked Sortie behind the briefing: the cockpit view of an empty arena (not running).
-  startSortie(URL_SEED !== null ? URL_SEED : randomSeed(), sel, areaSel);
+  startSortie(URL_SEED !== null ? URL_SEED : randomSeed(), sel, areaSel, missionSel);
   G.running = false; clearEvents();
   setAmmoPips(G.maxAmmo);
   G.camera.fov = cockpitFov(innerWidth / innerHeight); G.camera.updateProjectionMatrix();
@@ -251,6 +312,7 @@ export function bootSortie() {
       state: () => G.sortie, phase: () => phase, hud: () => ({ ...hudState }), views: sortieViewStats,
       hash: () => stateHash(snapshot(), ['runId']), hold: on => { loopControl.hold = !!on; },
       pause: pauseGame, resume: resumeGame, seed: () => lastSeed, cockpit: cockpitQA, hitFlash, perf: perfInfo, env: backdropInfo, lighting: lightingInfo, world: worldInfo, area: () => ({ ...areaInfo(), zone: zoneQA.status, callouts: zoneQA.callouts.slice() }), areaSel: () => areaSel,
+      mission: () => (G.sortie && G.sortie.op) || null, missionSel: () => missionSel, missions: () => MISSIONS.map(m => m.id),
     };
   }
   // Phase 2.3b: on-device frame timing (?perf=1), loaded only when asked for.

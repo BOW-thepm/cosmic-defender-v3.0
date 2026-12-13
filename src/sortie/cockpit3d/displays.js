@@ -13,6 +13,7 @@ import { RULES, BOLT, ARENA } from '../../data/sortie.js';
 import { tone } from '../../render/theme.js';
 import { wrapAngle } from '../../sim/sortie/frame.js';
 import { bearingTo } from '../../sim/sortie/mission.js';
+import { opStatus } from '../missionHud.js';
 import { currentArea, radarRange, drawArea, edgeDistance, zoneStatus } from '../areaMap.js';
 
 const TAU = Math.PI * 2;
@@ -241,7 +242,7 @@ const PAGES = {
     c.fillStyle = s.hull / s.maxHull < .3 ? RED : GREEN; c.fillText('H ' + Math.ceil(s.hull), Lw - 96, 16);
     c.fillStyle = BLUE; c.fillText('S ' + Math.ceil(s.shield), Lw - 52, 16);
     c.fillStyle = AMBER; c.fillText('E ' + Math.ceil(s.energy), Lw - 8, 16);
-    const list = G.enemies.map(e => ({ e, d: Math.hypot(e.pos.x - s.x, e.pos.z - s.z) })).sort((p, q) => p.d - q.d).slice(0, 4);
+    const list = G.enemies.filter(e => !e.hid).map(e => ({ e, d: Math.hypot(e.pos.x - s.x, e.pos.z - s.z) })).sort((p, q) => p.d - q.d).slice(0, 4);
     c.textAlign = 'left'; c.font = `600 13px ${FONT}`;
     list.forEach(({ e, d }, i) => {
       const rel = wrapAngle(bearingTo(s.x, s.z, e.pos.x, e.pos.z) - s.heading), y = 38 + i * 21;
@@ -257,11 +258,12 @@ const PAGES = {
     c.strokeStyle = TRACK; c.lineWidth = 8; c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.stroke();
     let near = 0;
     for (const e of G.enemies) {
+      if (e.hid) continue;
       const rel = wrapAngle(bearingTo(s.x, s.z, e.pos.x, e.pos.z) - s.heading), d = Math.hypot(e.pos.x - s.x, e.pos.z - s.z);
       if (d < 20) near++;
       c.strokeStyle = d < 20 ? RED : AMBER; c.lineWidth = 8; c.beginPath(); c.arc(cx, cy, R, rel - Math.PI / 2 - .14, rel - Math.PI / 2 + .14); c.stroke();
     }
-    c.textAlign = 'center'; c.fillStyle = INK; c.font = `700 22px ${FONT}`; c.fillText(String(G.enemies.length), cx, cy + 8);
+    c.textAlign = 'center'; c.fillStyle = INK; c.font = `700 22px ${FONT}`; c.fillText(String(G.enemies.filter(e => !e.hid).length), cx, cy + 8);
     c.textAlign = 'left'; c.fillStyle = near ? RED : LABEL; c.font = `700 12px ${FONT}`; c.fillText(near ? near + ' CLOSE' : 'CLEAR < 20u', 8, 112);
   },
   reactor(c, Lw, s, a) {
@@ -290,6 +292,8 @@ function zoneMap(c, Lw, s, a, nav = false) {
   c.restore();
   c.save(); c.translate(cx + (s.x - A.centre[0]) * k, cy + (s.z - A.centre[1]) * k); c.rotate(s.heading);
   c.fillStyle = a; c.beginPath(); c.moveTo(0, -6); c.lineTo(4, 4); c.lineTo(-4, 4); c.closePath(); c.fill(); c.restore();
+  const st = G.sortie && G.sortie.op ? opStatus(G.sortie.op) : null;
+  if (st) return missionPage(c, Lw, s, st, cx, cy, k, A, nav);
   const z = zoneStatus(A, s.x, s.z), x = 126; c.textAlign = 'left';
   c.fillStyle = LABEL; c.font = `600 12px ${FONT}`; c.fillText(nav ? 'HEADING' : 'FREE FLIGHT · NO HOSTILES', x, 34);
   const where = nav ? pad3(degOf(s.heading)) + '°' : z.sector ? `SECTOR ${z.sector.id} · ${z.sector.name}` : z.inside ? 'CONTROLLED SPACE' : 'OUTSIDE PERIMETER';
@@ -303,9 +307,34 @@ function zoneMap(c, Lw, s, a, nav = false) {
   c.fillStyle = edge < 20 ? AMBER : LABEL; c.font = `600 12px ${FONT}`; c.fillText('ZONE EDGE ' + Math.round(edge) + 'u', x, 110);
 }
 
+/** During a Harrow operation: the objective marker on the zone map, and the operation's objective and gauge beside it. */
+function missionPage(c, Lw, s, st, cx, cy, k, A, nav) {
+  const mk = st.marker;
+  if (mk) {
+    const mx = cx + (mk.x - A.centre[0]) * k, my = cy + (mk.z - A.centre[1]) * k;
+    c.strokeStyle = mk.kind === 'alert' ? RED : mk.kind === 'friend' ? GREEN : AMBER; c.lineWidth = 1.5;
+    if (mk.r) { c.setLineDash([2, 2]); c.beginPath(); c.arc(mx, my, Math.max(3, mk.r * k), 0, TAU); c.stroke(); c.setLineDash([]); }
+    c.beginPath(); c.moveTo(mx, my - 4); c.lineTo(mx + 4, my); c.lineTo(mx, my + 4); c.lineTo(mx - 4, my); c.closePath(); c.stroke();
+  }
+  for (const e of G.enemies) if (!e.hid) { c.fillStyle = tone(e.col); c.fillRect(cx + (e.pos.x - A.centre[0]) * k - 1.5, cy + (e.pos.z - A.centre[1]) * k - 1.5, 3, 3); }
+  const x = 126, room = Lw - x - 8; c.textAlign = 'left';
+  const fit = (t, size, y, col) => { c.fillStyle = col; c.font = `700 ${size}px ${FONT}`; const w = c.measureText(t).width; if (w > room) c.font = `700 ${Math.max(9, Math.floor(size * room / w))}px ${FONT}`; c.fillText(t, x, y); };
+  c.fillStyle = LABEL; c.font = `600 12px ${FONT}`; c.fillText(nav ? 'HEADING ' + pad3(degOf(s.heading)) + '°' : st.title, x, 34);
+  fit(st.line, 13, 52, INK);
+  if (st.gauge) {
+    const g = st.gauge, w = room - 44, col = g.warn ? RED : GREEN;
+    c.fillStyle = LABEL; c.font = `600 11px ${FONT}`; c.fillText(g.label, x, 74);
+    c.fillStyle = TRACK; c.fillRect(x, 80, w, 8); c.fillStyle = col; c.fillRect(x, 80, w * Math.max(0, Math.min(1, g.value)), 8);
+    c.fillStyle = col; c.font = `700 14px ${FONT}`; c.fillText(g.text, x + w + 6, 89);
+  }
+  if (mk) { c.fillStyle = LABEL; c.font = `600 11px ${FONT}`; c.fillText(`${mk.label} · ${Math.round(Math.hypot(mk.x - s.x, mk.z - s.z))}u`.slice(0, 40), x, 110); }
+}
+
 /** A rounded signature of what a page shows: it is repainted only when this changes (or, for live pages, at the tier rate). */
 function signature(kind, s) {
   const base = [Math.ceil(s.hull), Math.ceil(s.shield), Math.ceil(s.energy), s.speed.toFixed(1), Math.round(s.thrust * 100), s.ammo, s.maxAmmo, s.reloading, Math.round(s.emp * 100), s.bolt, s.wave, s.hostile, s.clear];
+  const op = G.sortie && G.sortie.op;
+  if (op) base.push(op.phase, op.t | 0, op.integrity | 0, op.tanker ? op.tanker.hull | 0 : '', G.enemies.filter(e => e.hid).length);
   return LIVE.has(kind) ? base.join() + '|' + degOf(s.heading) + '|' + G.enemies.length + '|' + Math.round(s.x) + ',' + Math.round(s.z) : base.join();
 }
 

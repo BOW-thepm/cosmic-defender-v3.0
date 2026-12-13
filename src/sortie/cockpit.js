@@ -19,6 +19,8 @@ import { forward, muzzles, wrapAngle } from '../sim/sortie/frame.js';
 import { segmentCircle } from '../sim/sortie/collide.js';
 import { intercept } from '../sim/sortie/intercept.js';
 import { bearingTo } from '../sim/sortie/mission.js';
+import { currentOp, opStatus } from './missionHud.js';
+import { missionById } from '../data/missions.js';
 
 const TAU = Math.PI * 2;
 let root = null, cv = null, cx = null, radar = null, rx = null, dpr = 1, tapeY = 0, domDash = true;
@@ -67,12 +69,13 @@ export function mountCockpit() {
       <div class="sx-ab"><span class="sx-emp" id="sx-emp">EMP <i aria-hidden="true"><em></em></i><span class="sx-sr" id="sx-emp-t"></span></span><span class="sx-hv" id="sx-hv">BOLT<span class="sx-sr" id="sx-hv-t"></span></span></div>
     </div>
   </div>
+  <div class="sx-op off" id="sx-op" role="status" aria-live="polite"><div class="sx-op-k" id="sx-op-k"></div><div class="sx-op-l" id="sx-op-l"></div><div class="sx-op-g" id="sx-op-g"><span></span><i><em></em></i><b></b></div></div>
   <div class="sx-banner off" id="sx-banner"></div>
   <div class="sx-msg" id="sx-msg"></div>
   <div class="sx-panel off" id="sx-brief"></div>
   <div class="sx-panel off" id="sx-debrief"></div>`;
   document.body.appendChild(root);
-  for (const id of ['vig', 'score', 'wave', 'left', 'combo', 'hull', 'sh', 'en', 'spd', 'thr', 'ammo', 'emp', 'hv', 'banner', 'msg', 'brief', 'debrief', 'thr-t', 'ammo-t', 'emp-t', 'hv-t']) el[id] = document.getElementById('sx-' + id);
+  for (const id of ['vig', 'score', 'wave', 'left', 'combo', 'hull', 'sh', 'en', 'spd', 'thr', 'ammo', 'emp', 'hv', 'banner', 'msg', 'brief', 'debrief', 'op', 'op-k', 'op-l', 'op-g', 'thr-t', 'ammo-t', 'emp-t', 'hv-t']) el[id] = document.getElementById('sx-' + id);
   el.waveL = root.querySelector('.sx-wave span'); el.rl = root.querySelector('.sx-rl');
   cv = document.getElementById('sx-sym'); cx = cv.getContext('2d');
   radar = document.getElementById('sx-radar'); rx = radar.getContext('2d');
@@ -163,10 +166,28 @@ export function cockpitEvent(ev, now) {
     case 'emp': flash('⚡ EMP BURST', 1100); break;
     case 'waveClear': banner(`<small>WAVE ${ev.wave}</small>SECTOR CLEAR<em>+${ev.bonus}</em>`, 2600); break;
     case 'wave': banner(`<small>INCOMING</small>WAVE ${ev.wave}`, 1800); break;
-    case 'start': if (currentArea().hostiles) banner('<small>WEAPONS FREE</small>WAVE 1', 1800); else banner('<small>FREE FLIGHT · NO HOSTILES</small>HARROW INDUSTRIAL ZONE', 2600); break;
+    case 'start': if (ev.mission) { const M = missionById(ev.mission); banner(`<small>${M.kind.toUpperCase()}</small>${M.code}<em>DEPLOYED · ${M.deploy.name}</em>`, 3200); }
+      else if (currentArea().hostiles) banner('<small>WEAPONS FREE</small>WAVE 1', 1800); else banner('<small>FREE FLIGHT · NO HOSTILES</small>HARROW INDUSTRIAL ZONE', 2600); break;
+    // Missions (Phase 2.3c-4b)
+    case 'opWave': {
+      const op = currentOp(), conv = op && op.id === 'convoy';
+      banner(`<small>${conv ? 'AMBUSH' : 'RAID'} ${ev.i + 1} OF ${ev.of}</small>${ev.name}<em>FROM ${ev.bearing}</em>`, 3000); break;
+    }
+    case 'opPhase': banner(`<small>OPERATION CONVOY</small>${ev.text}`, 2600); break;
+    case 'strike': {
+      const now2 = performance.now();
+      if (now2 - lastStrikeMsg > 2500 || ev.heavy) { lastStrikeMsg = now2; flash(ev.target === 'tanker' ? `TANKER HIT · HULL ${Math.max(0, Math.round(ev.value))}%` : `SECTOR ${ev.sector} UNDER ATTACK · ${Math.max(0, Math.round(ev.value))}%`, 1800); }
+      break;
+    }
+    case 'contact': banner(`<small>SENSOR CONTACT</small>${ev.id}<em>BEARING ${ev.bearing} · RUNNING DARK</em>`, 3000); break;
+    case 'identified': banner(`<small>${ev.id} IDENTIFIED</small>HOSTILE · ${ev.n} SHIPS<em>BOMBERS INBOUND · ESCORTS BREAKING</em>`, 2800); break;
+    case 'opClear': flash(`${ev.id} DESTROYED`, 2200); break;
+    case 'tankerLost': flash('TANKER LOST', 2400); break;
+    case 'opEnd': banner(ev.result === 'success' ? `<small>MISSION COMPLETE</small>${'★'.repeat(ev.rating)}${'☆'.repeat(3 - ev.rating)}<em>+${ev.bonus} BONUS</em>` : `<small>MISSION FAILED</small>${ev.reason.toUpperCase()}`, 2600); break;
     default: break;
   }
 }
+let lastStrikeMsg = 0;
 
 // ── Per-frame update ──
 
@@ -189,12 +210,20 @@ export function updateCockpit(pose, cam, now) {
   const S = G.sortie, ship = SHIPS[G.sel];
   // Instruments
   setText(el.score, G.score.toLocaleString('en-US'));
-  const A = currentArea();
-  setText(el.wave, A.hostiles ? G.wave : '');
-  if (el.waveL) setText(el.waveL, A.hostiles ? 'WAVE' : 'HARROW INDUSTRIAL ZONE');
+  const A = currentArea(), op = S.op || null, st = op ? opStatus(op) : null;
+  if (op) {
+    setText(el.wave, op.id === 'shield' ? `${Math.min(op.wave + (op.phase === 'active' ? 1 : 0), op.waves)}/${op.waves}`
+      : op.id === 'convoy' ? `${op.ambush}/${op.ambushes}` : `${op.groups.filter(g => g.done).length}/${op.groups.length}`);
+    if (el.waveL) setText(el.waveL, op.id === 'shield' ? 'RAID' : op.id === 'convoy' ? 'AMBUSH' : 'GROUPS');
+    setText(el.left, st.hostile ? st.hostile + ' HOSTILE' : 'CLEAR');
+  } else {
+    setText(el.wave, A.hostiles ? G.wave : '');
+    if (el.waveL) setText(el.waveL, A.hostiles ? 'WAVE' : 'HARROW INDUSTRIAL ZONE');
+    setText(el.left, !A.hostiles ? 'FREE FLIGHT' : S.waveT > 0 ? 'CLEAR' : (G.eLeft + G.enemies.length) + ' HOSTILE');
+  }
   if (el.rl) setText(el.rl, radarRange(A) + 'u');
-  setText(el.left, !A.hostiles ? 'FREE FLIGHT' : S.waveT > 0 ? 'CLEAR' : (G.eLeft + G.enemies.length) + ' HOSTILE');
-  if (A.refinery) callouts(A, pose);
+  objectivePanel(st);
+  if (A.refinery && !op) callouts(A, pose); // during an operation the objective line and marker say where to go
   setText(el.combo, G.combo >= 2 ? '×' + G.combo + ' COMBO' : '');
   gauge(el.hull, G.hp, G.maxHp); gauge(el.sh, G.shield, G.maxShield); gauge(el.en, G.energy, G.maxEnergy);
   const speed = Math.hypot(S.flight.vx, S.flight.vz);
@@ -217,11 +246,66 @@ export function updateCockpit(pose, cam, now) {
   if (el.tcSec) { setVar(el.tcSec, '--p', pct(G.energy / G.maxEnergy)); toggleClass(el.tcSec, 'ready', boltReady); }
   setVar(root, '--accent', tone(ship.col));
 
-  drawSymbology(pose, cam, now);
-  if (domDash) drawRadar(pose);
+  drawSymbology(pose, cam, now, st);
+  if (domDash) drawRadar(pose, st);
 }
 
-function drawSymbology(pose, cam, now) {
+// The mission's objective panel: operation, current objective, and the one gauge that decides it.
+function objectivePanel(st) {
+  toggleClass(el.op, 'off', !st);
+  hudState.objective = st ? st.line : null;
+  if (!st) return;
+  setText(el['op-k'], st.title);
+  setText(el['op-l'], st.line);
+  const g = st.gauge;
+  toggleClass(el['op-g'], 'off', !g);
+  if (g) {
+    setText(el['op-g'].firstElementChild, g.label);
+    setVar(el['op-g'], '--f', pct(Math.max(0, Math.min(1, g.value))));
+    setText(el['op-g'].lastElementChild, g.text);
+    toggleClass(el['op-g'], 'low', g.warn);
+  }
+}
+
+// The objective marker: a diamond with name and range on the thing to fly to (the sector under attack, the
+// tanker, the contact estimate), or a hollow chevron at the screen edge when it is out of view.
+const MARK_COL = { objective: '#ffd27a', alert: '#ff6a55', friend: '#7dffb2', contact: '#d9a6ff' };
+function drawObjective(c, mk, pose, cam, W, H, scale) {
+  const col = MARK_COL[mk.kind] || MARK_COL.objective, d = Math.hypot(mk.x - pose.x, mk.z - pose.z);
+  const p = project(mk.x, 0, mk.z, cam);
+  c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 1.8 * scale;
+  hudState.marker = { kind: mk.kind, label: mk.label, d: Math.round(d), onScreen: false };
+  if (mk.r && !p.behind) {
+    // The contact's uncertainty, drawn on the flight plane.
+    c.globalAlpha = .55; c.setLineDash([5 * scale, 5 * scale]); c.beginPath();
+    for (let i = 0; i <= 32; i++) {
+      const a = i / 32 * TAU, q = project(mk.x + Math.cos(a) * mk.r, 0, mk.z + Math.sin(a) * mk.r, cam);
+      if (q.behind) { c.moveTo(q.x, q.y); continue; }
+      if (i === 0) c.moveTo(q.x, q.y); else c.lineTo(q.x, q.y);
+    }
+    c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
+  }
+  const onScreen = !p.behind && p.x > 30 && p.x < W - 30 && p.y > 40 && p.y < H - 40;
+  if (onScreen) {
+    hudState.marker.onScreen = true;
+    const k = 9 * scale;
+    c.beginPath(); c.moveTo(p.x, p.y - k); c.lineTo(p.x + k, p.y); c.lineTo(p.x, p.y + k); c.lineTo(p.x - k, p.y); c.closePath(); c.stroke();
+    c.globalAlpha = .9; c.fillText(mk.label, p.x, p.y - k - 6 * scale);
+    c.fillText(Math.round(d) + 'u', p.x, p.y + k + 13 * scale); c.globalAlpha = 1;
+  } else {
+    const rel = wrapAngle(bearingTo(pose.x, pose.z, mk.x, mk.z) - pose.h);
+    const ax = W / 2 + Math.sin(rel) * W * .44, ay = H * .47 - Math.cos(rel) * H * .4, a = rel - Math.PI / 2, sz = 13 * scale;
+    c.lineWidth = 2.4 * scale; c.beginPath();
+    c.moveTo(ax + Math.cos(a + 2.3) * sz, ay + Math.sin(a + 2.3) * sz); c.lineTo(ax + Math.cos(a) * sz, ay + Math.sin(a) * sz);
+    c.lineTo(ax + Math.cos(a - 2.3) * sz, ay + Math.sin(a - 2.3) * sz); c.stroke();
+    const side = Math.sin(rel) > .3 ? 1 : Math.sin(rel) < -.3 ? -1 : 0;
+    c.textAlign = side > 0 ? 'right' : side < 0 ? 'left' : 'center';
+    c.globalAlpha = .9; c.fillText(`${mk.label} · ${Math.round(d)}u`, ax - side * 20 * scale, ay + Math.cos(rel) * 22 * scale + (side ? 24 * scale : 4)); c.globalAlpha = 1;
+    c.textAlign = 'center';
+  }
+}
+
+function drawSymbology(pose, cam, now, st) {
   const W = innerWidth, H = innerHeight, c = cx;
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.clearRect(0, 0, W, H);
@@ -234,12 +318,14 @@ function drawSymbology(pose, cam, now) {
   let lock = null, lockT = Infinity;
   const ex = m0.x + f.x * BOLT.RANGE, ez = m0.z + f.z * BOLT.RANGE;
   for (const e of G.enemies) {
+    if (e.hid) continue;
     const t = segmentCircle(m0.x, m0.z, ex, ez, e.pos.x, e.pos.z, enemyRadius(e.ti));
     if (t >= 0 && t < lockT) { lockT = t; lock = e; }
   }
   // Designated target: the nearest enemy in front within weapon range (for the lead marker and range readout).
   let tgt = null, best = Infinity;
   for (const e of G.enemies) {
+    if (e.hid) continue;
     const dx = e.pos.x - pose.x, dz = e.pos.z - pose.z, d = Math.hypot(dx, dz);
     const off = Math.abs(wrapAngle(Math.atan2(dx, -dz) - pose.h));
     if (d < BOLT.RANGE + 10 && off < .7 && d + off * 30 < best) { best = d + off * 30; tgt = e; }
@@ -265,6 +351,7 @@ function drawSymbology(pose, cam, now) {
   c.font = `600 ${Math.round(11 * scale)}px 'Saira Condensed','Arial Narrow',sans-serif`; c.textAlign = 'center';
   hudState.lead = null;
   for (const e of G.enemies) {
+    if (e.hid) continue; // a group running dark shows only as the sensor estimate until identified
     const p = project(e.pos.x, 0, e.pos.z, cam);
     const onScreen = !p.behind && p.x > 0 && p.x < W && p.y > 0 && p.y < H;
     const ecol = tone(e.col);
@@ -312,6 +399,8 @@ function drawSymbology(pose, cam, now) {
     }
   }
   hudState.brackets = brackets; hudState.threats = threats;
+  hudState.marker = null;
+  if (st && st.marker) drawObjective(c, st.marker, pose, cam, W, H, scale);
 
   // Heading tape on the canopy bow.
   const deg = ((pose.h * 180 / Math.PI) % 360 + 360) % 360, tw = Math.min(W * .5, 360), ty = tapeY || Math.max(14, H * .045) + 6;
@@ -366,7 +455,7 @@ function callouts(A, pose) {
 }
 export const zoneQA = { status: null, callouts: [] };
 
-function drawRadar(pose) {
+function drawRadar(pose, st) {
   const A = currentArea();
   const c = rx, w = radar.width, h = radar.height, R = Math.min(w, h) / 2 - 2, k = R / radarRange(A);
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, h);
@@ -387,7 +476,16 @@ function drawRadar(pose) {
     if (b.type !== 'enemy') continue;
     const [x, y] = toR(b.pos.x, b.pos.z); c.fillStyle = 'rgba(255,120,90,.85)'; c.fillRect(x - 1, y - 1, 2, 2);
   }
+  if (st && st.marker) {
+    const mk = st.marker, col = MARK_COL[mk.kind] || MARK_COL.objective;
+    let [x, y] = toR(mk.x, mk.z); const dd = Math.hypot(x, y);
+    if (dd > R - 6) { x *= (R - 6) / dd; y *= (R - 6) / dd; } // beyond range: pinned to the rim on its bearing
+    c.strokeStyle = col; c.lineWidth = 1.5;
+    if (mk.r) { c.setLineDash([3, 3]); c.beginPath(); c.arc(x, y, Math.max(3, mk.r * k), 0, TAU); c.stroke(); c.setLineDash([]); }
+    c.beginPath(); c.moveTo(x, y - 5); c.lineTo(x + 5, y); c.lineTo(x, y + 5); c.lineTo(x - 5, y); c.closePath(); c.stroke();
+  }
   for (const e of G.enemies) {
+    if (e.hid) continue;
     let [x, y] = toR(e.pos.x, e.pos.z);
     const d = Math.hypot(x, y); if (d > R - 4) { x *= (R - 4) / d; y *= (R - 4) / d; }
     const a = (e.heading || 0) - pose.h, s = 4 + e.ti;
