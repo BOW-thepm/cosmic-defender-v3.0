@@ -5,7 +5,7 @@ import { createController } from './controller.js';
 import { createTriggers } from './triggers.js';
 import { createAudioManager } from './audioManager.js';
 import { createSubtitles } from './subtitles.js';
-import { LIBRARY, LINES, linesFor } from '../data/comms/harrow.js';
+import { LIBRARY, LINES, linesFor, clipKeysOf } from '../data/comms/harrow.js';
 import { SPEAKERS, callsignKey, callsignName } from '../data/comms/speakers.js';
 import { SHIPS } from '../data/ships.js';
 
@@ -38,7 +38,7 @@ export function createComms({ root, read, getCtx, duck, settings, fetchFn }) {
     const words = tx.text.split(/\s+/).length, textMs = Math.max(MIN_SHOW, words / WORDS_PER_S * 1000);
     const handle = { busyUntil: t0 + textMs, stop: () => { if (h) h.stop(); subs.hideAfter(250); } };
     let h = null;
-    last = { id: tx.line.id, text: tx.text, parts: tx.parts, p: tx.p, voice: cfg.voice ? 'pending' : 'off', subtitle: cfg.subs, at: Math.round(t0) };
+    last = { id: tx.line.id, k: tx.variant, text: tx.text, parts: tx.parts, p: tx.p, voice: cfg.voice ? 'pending' : 'off', subtitle: cfg.subs, at: Math.round(t0) };
     const caption = (ms) => { if (cfg.subs && !stopped) { subs.show(label, tx.text); subs.hideAfter(ms + LINGER); } };
     let stopped = false;
     const stop0 = handle.stop; handle.stop = () => { stopped = true; stop0(); };
@@ -63,7 +63,7 @@ export function createComms({ root, read, getCtx, duck, settings, fetchFn }) {
   const enabled = () => cfg.voice || cfg.subs;
 
   const shipVars = G => { const id = (SHIPS[G.sel] && SHIPS[G.sel].id) || 'viper'; return { cs: callsignKey(id), name: callsignName(id) }; };
-  const keysFor = (mission, v, essential) => [...new Set(linesFor(mission).filter(l => !!l.essential === essential).flatMap(l => l.parts(v)))];
+  const keysFor = (mission, v, essential) => [...new Set(linesFor(mission).filter(l => !!l.essential === essential).flatMap(l => clipKeysOf(l, v)))];
 
   let bgT = 0;
   /** A mission starts: forget the last one, fetch what this one needs first, the rest when idle. */
@@ -110,6 +110,6 @@ export function createComms({ root, read, getCtx, duck, settings, fetchFn }) {
     // Test hooks: forget the clips held in memory (so the next use reads the offline store), load one clip.
     qaRelease() { audio.release([]); },
     qaLoad: key => audio.load(key).then(b => (b ? b.byteLength : 0)),
-    qa: () => ({ loaded: true, cfg: { ...cfg }, state: ctrl.state(), log: ctrl.log(), last, caption: subs.text(), audio: audio.info(), voiceLog: voiceLog.slice() }),
+    qa: () => ({ loaded: true, cfg: { ...cfg }, state: ctrl.state(), log: ctrl.log(), history: ctrl.history(), last, caption: subs.text(), audio: audio.info(), voiceLog: voiceLog.slice() }),
   };
 }

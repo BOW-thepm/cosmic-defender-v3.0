@@ -1,75 +1,52 @@
-// Harrow communications library (Phase 2.3c-5, Stage B prototype).
+// Harrow communications library (Phase 2.3c-5, Stage C): the Captain's lines for Operation Shield,
+// Convoy and Intercept, plus the shared pilot lines. Line format and callsign rules: harrow/lines.js.
 //
-// A line is what the Captain says; a clip is one audio file. A line plays one or more clips in order
-// (the callsign is its own clip). Every line names the mission state that must be true for it to be
-// said: the triggers (src/comms/triggers.js) offer a line only on a real simulation event or state
-// change, and the controller checks `valid` again right before it is spoken.
-//
-// Priorities (1 = most urgent): 1 failure / ship lost, 2 completion, 3 critical damage,
-// 4 detection and escalation, 5 objective progress, 6 deployment, 7 acknowledgement.
-// ttl: seconds of mission time a line may wait for the channel before it is out of date.
-// cooldown: seconds of mission time before the same line (or `group`) may be said again.
-//
-// Stage B holds the prototype set: the Shield deployment, Shield sector damage (one variant per
-// sector the raids attack), both Shield outcomes, the Convoy failure, the Intercept bomber warning,
-// critical hull and ship lost. The rest of the Harrow script is Stage C.
-import { SPEAKERS, CALLSIGNS } from './speakers.js';
+// Every line names the mission state that must be true for it to be said: the triggers
+// (src/comms/missions/*.js) offer a line only on a real simulation event or state change, and the
+// controller checks `valid` again right before it is spoken.
+import { CALLSIGNS } from './speakers.js';
+import { SHIELD, SECTOR_IDS } from './harrow/shield.js';
+import { CONVOY } from './harrow/convoy.js';
+import { INTERCEPT } from './harrow/intercept.js';
+import { SHARED } from './harrow/shared.js';
+import { MAX_WORDS, partsOf, render } from './harrow/lines.js';
 
+export { SECTOR_IDS, MAX_WORDS, partsOf, render };
 export const LIBRARY = 'harrow';
-const cap = SPEAKERS.captain.id;
+export const MISSION_IDS = ['shield', 'convoy', 'intercept'];
 
-// Sector damage: one recording per sector the Shield raids aim at (A, C, D, E, F; see missions.js).
-const SECTOR_LINES = {
-  A: 'Refinery control reports damage to Sector A. Break off those attackers.',
-  C: 'Refinery control reports damage to Sector C. Break off those attackers.',
-  D: 'Refinery control reports damage to Sector D. Break off those attackers.',
-  E: 'Refinery control reports damage to Sector E. Break off those attackers.',
-  F: 'Refinery control reports damage to Sector F, the tank farm. Break off those attackers.',
-};
-export const SECTOR_IDS = Object.keys(SECTOR_LINES);
-
-export const LINES = [
-  { id: 'shield.deploy', mission: 'shield', speaker: cap, p: 6, ttl: 8, once: true, essential: true,
-    parts: v => [v.cs, 'shield.deploy'],
-    text: v => `${v.name}, this is Command. Welcome to Harrow Industrial Zone. The refinery is operating at full capacity. We have unidentified contacts approaching the perimeter. Keep that installation operational.` },
-  ...SECTOR_IDS.map(s => ({ id: 'shield.sector.' + s, mission: 'shield', speaker: cap, p: 3, ttl: 4, group: 'shield.sector', cooldown: 30, essential: true,
-    parts: () => ['shield.sector.' + s], text: () => SECTOR_LINES[s] })),
-  { id: 'shield.success.high', mission: 'shield', speaker: cap, p: 2, ttl: 6, once: true, end: true, group: 'end', essential: true,
-    parts: () => ['shield.success.high'],
-    text: () => 'Excellent work, pilot. The refinery is secure. Harrow control reports all sectors operational.' },
-  { id: 'shield.success.low', mission: 'shield', speaker: cap, p: 2, ttl: 6, once: true, end: true, group: 'end', essential: true,
-    parts: () => ['shield.success.low'],
-    text: () => "Excellent work, pilot. The refinery is secure. Harrow control reports heavy damage, but she's still running." },
-  { id: 'shield.fail', mission: 'shield', speaker: cap, p: 1, ttl: 6, once: true, end: true, group: 'end', essential: true,
-    parts: v => [v.cs, 'shield.fail'],
-    text: v => `${v.name}, we've lost the installation. Disengage. We'll regroup and reassess.` },
-  { id: 'convoy.fail', mission: 'convoy', speaker: cap, p: 1, ttl: 6, once: true, end: true, group: 'end', essential: true,
-    parts: () => ['convoy.fail'], text: () => "We've lost the convoy. Return to Harrow." },
-  { id: 'intercept.bombers', mission: 'intercept', speaker: cap, p: 4, ttl: 4, group: 'intercept.bombers', cooldown: 40,
-    parts: () => ['intercept.bombers'],
-    text: () => 'Those bombers are maintaining their course. Do not let them cross the refinery perimeter.' },
-  { id: 'hull.critical', mission: '*', speaker: cap, p: 3, ttl: 4, cooldown: 45, essential: true,
-    parts: v => [v.cs, 'hull.critical'], text: v => `${v.name}, Command. Your hull is critical. Watch yourself out there.` },
-  { id: 'ship.destroyed', mission: '*', speaker: cap, p: 1, ttl: 6, once: true, end: true, group: 'end', essential: true,
-    parts: v => ['ship.destroyed', v.cs], text: v => `Command to all stations. We've lost contact with ${v.name}.` },
-];
+export const LINES = [...SHIELD, ...CONVOY, ...INTERCEPT, ...SHARED];
 export const LINE = Object.fromEntries(LINES.map(l => [l.id, l]));
 
 /** Lines a mission can use (its own plus the shared ones). */
 export const linesFor = mission => LINES.filter(l => l.mission === '*' || l.mission === mission);
 
-// Audio clips. Stage B ships tone placeholders only (no voice): `tone` is what scripts/comms/build.mjs
-// synthesises. A real recording later replaces a placeholder under the same key.
+/** Every clip a line can play for a ship (all variants, callsign included). */
+export const clipKeysOf = (line, vars) => [...new Set(line.variants.flatMap(v => render(v, vars).parts))];
+
+// Audio clips. Stage C still ships tone placeholders only (no voice): `tone` is what
+// scripts/comms/build.mjs synthesises. The pitch contour tells the line's class apart by ear:
+// falling = loss / failure, rising = progress / success, high and falling = damage warning.
+// A real recording later replaces a placeholder under the same key, with no code change.
 const T = (f1, f2, d) => ({ f1, f2, d });
+const CONTOUR = {
+  1: [620, 400, .40],   // failure / imminent loss
+  2: [660, 990, .36],   // completion
+  3: [1040, 780, .30],  // damage
+  4: [880, 740, .30],   // detection / new wave
+  5: [600, 760, .26],   // objective progress
+  6: [660, 880, .30],   // deployment
+  7: [700, 820, .22],   // acknowledgement
+};
+const lineClips = {};
+for (const l of LINES) {
+  l.variants.forEach((v, i) => {
+    const [f1, f2, d] = CONTOUR[l.p];
+    lineClips[v.k] = { placeholder: true, tone: T(f1 + i * 25, f2 + i * 25, d) };
+  });
+}
 export const CLIPS = {
   ...Object.fromEntries(Object.keys(CALLSIGNS).map((id, i) => ['cs.' + id, { placeholder: true, tone: T(700 + i * 40, 700 + i * 40, .16) }])),
-  'shield.deploy': { placeholder: true, tone: T(660, 880, .3) },
-  ...Object.fromEntries(SECTOR_IDS.map((s, i) => ['shield.sector.' + s, { placeholder: true, tone: T(990 - i * 30, 740, .3) }])),
-  'shield.success.high': { placeholder: true, tone: T(660, 990, .36) },
-  'shield.success.low': { placeholder: true, tone: T(660, 880, .36) },
-  'shield.fail': { placeholder: true, tone: T(520, 390, .4) },
-  'convoy.fail': { placeholder: true, tone: T(520, 390, .4) },
-  'intercept.bombers': { placeholder: true, tone: T(880, 740, .3) },
-  'hull.critical': { placeholder: true, tone: T(1040, 780, .3) },
-  'ship.destroyed': { placeholder: true, tone: T(440, 330, .45) },
+  'cmd.to': { placeholder: true, tone: T(760, 760, .12) },
+  ...lineClips,
 };

@@ -11,6 +11,7 @@ import { PILOT } from './lib-pilot.mjs';
 const require = createRequire(import.meta.url);
 let chromium; try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require('/opt/node22/lib/node_modules/playwright')); }
 
+const { LINE } = await import('../../src/data/comms/harrow.js');
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const OUT = path.join(ROOT, 'tests/e2e/artifacts/comms');
 mkdirSync(OUT, { recursive: true });
@@ -112,7 +113,7 @@ async function K1() {
   await shot(page, 'k1-deploy-desktop');
   await ctx.close();
   record('K1', 'Loading: the comms module arrives on its own after boot; with no mission chosen nothing is fetched; with a mission chosen its essential clips arrive during the briefing, the rest after LAUNCH; the deployment goes out with its voice',
-    loaded && !!chunk && arenaReq === 0 && firstThree && q.last && q.last.voice === 'placeholder' && !!manifest && manifest.status === 200 && first && /^Viper, this is Command\./.test(first.caption) && tFirst < 1500 && files.every(f => f.status === 200) && /^(opus|aac)$/.test(q.audio.format),
+    loaded && !!chunk && arenaReq === 0 && firstThree && q.last && q.last.voice === 'placeholder' && !!manifest && manifest.status === 200 && first && /^Viper, /.test(first.caption) && tFirst < 1500 && files.every(f => f.status === 200) && /^(opus|aac)$/.test(q.audio.format),
     JSON.stringify({ chunkAfterMs: metrics.loading.commsChunkRequestedAfterMs, arenaReq, briefing: before, briefingBytes: beforeBytes, waitMs: q.last && q.last.waitMs, launchToCaptionMs: tFirst, files: files.length, bytes, format: q.audio.format, voice: q.last && q.last.voice }));
 }
 
@@ -127,7 +128,7 @@ async function K2() {
     await fly(page, { ticks: 6, every: 3 });
     const q = await until(() => qa(page).then(q => q.last && q.last.id === 'shield.deploy' && q.last.voice !== 'pending' ? q : null), 4000, 20);
     rows.push({ id, parts: q && q.last.parts, caption: q && q.caption.slice(0, 32), voice: q && q.last.voice,
-      fetched: net.some(n => new RegExp(`/cs\\.${id}\\.[0-9a-f]{8}\\.(webm|m4a)$`).test(n.path) && n.status === 200), ok: !!q && q.last.parts[0] === 'cs.' + id && q.caption.startsWith(name + ', this is Command.') && q.last.voice === 'placeholder' });
+      fetched: net.some(n => new RegExp(`/cs\\.${id}\\.[0-9a-f]{8}\\.(webm|m4a)$`).test(n.path) && n.status === 200), ok: !!q && q.last.parts[0] === 'cs.' + id && q.caption.startsWith(name + ', ') && q.last.voice === 'placeholder' });
     if (i === 1) await shot(page, 'k2-titan-deploy');
     await ctx.close();
   }
@@ -214,15 +215,16 @@ async function K6() {
   await launch(page);
   // Real time for the deployment (about 12 s on air), mission time fast-forwarded until refinery damage arrives.
   await fly(page, { ticks: 6, every: 3 });
-  await fly(page, { ticks: 60 * 60, every: 30, until: 'op.integrity < op.maxIntegrity * .9' });
+  await fly(page, { ticks: 60 * 60, every: 90, until: 'op.integrity < op.maxIntegrity * .9' });
   await fly(page, { ticks: 60 * 4, every: 6 });
   const q = await qa(page);
   await ctx.close();
-  const order = q.log.filter(e => ['played', 'interrupted', 'queued', 'dropped', 'replaced'].includes(e.what)).map(e => `${e.what}:${e.id}${e.why ? '(' + e.why + ')' : ''}`);
+  const order = q.log.filter(e => ['played', 'interrupted', 'queued', 'dropped', 'replaced', 'done'].includes(e.what)).map(e => `${e.what}:${e.id}${e.why ? '(' + e.why + ')' : ''}`);
   const iDeploy = order.indexOf('played:shield.deploy'), iWarn = order.findIndex(x => /^played:shield\.sector/.test(x));
   const interrupted = order.some(x => /^interrupted:shield\.deploy\(urgent shield\.sector/.test(x));
-  const wall = q.log.find(e => e.what === 'played' && /^shield\.sector/.test(e.id)), dep = q.log.find(e => e.id === 'shield.deploy' && e.what === 'played');
-  const deployStillOn = wall && dep && wall.wall - dep.wall < 11000;
+  // Either the deployment was still on air when the warning came (then it must have been cut off), or it had already finished.
+  const iDone = order.indexOf('done:shield.deploy');
+  const deployStillOn = !(iDone >= 0 && iDone < iWarn);
   record('K6', 'Priority: a refinery warning that arrives while the deployment is on air cuts it off (urgent beats routine); nothing waits behind it in a backlog',
     iDeploy >= 0 && iWarn > iDeploy && (deployStillOn ? interrupted : true) && !q.state.pending, JSON.stringify({ order, deployStillOn: !!deployStillOn }));
 }
@@ -362,6 +364,141 @@ async function K12() {
     JSON.stringify({ paused: { caption: paused.caption, state: paused.state }, restoredLog: restored && restored.log.map(e => e.what + ':' + e.id) }));
 }
 
+// ── Stage C ──
+// K13: each mission flown to its end by the scripted pilot (success) and by an idle pilot (failure),
+// in real time so transmissions take their real length. The played history is checked line by line
+// against the facts the trigger recorded from the simulation, and for repeats, chatter and callsigns.
+const RT = process.env.COMMS_FAST ? false : true;
+const SHIP_NAMES = SHIP_IDS.map(id => id[0].toUpperCase() + id.slice(1));
+const CATEGORY = id => (/\.deploy$/.test(id) ? 'deploy' : /^(shield\.sector|convoy\.damage|intercept\.bombers)/.test(id) ? 'warning'
+  : /^(shield|convoy)\.critical$|^intercept\.imminent$/.test(id) ? 'imminent' : LINE[id] && LINE[id].end ? 'completion' : null);
+// What the facts recorded with a line must show for its words to be true.
+const FACT = {
+  'shield.contact': f => f.alive > 0, 'shield.wave.2': f => f.alive > 0, 'shield.wave.3': f => f.alive > 0, 'shield.wave.4': f => f.alive > 0 && f.wave === 4,
+  'shield.clean': f => f.unchanged === true, 'shield.critical': f => f.integrity <= 25 && f.integrity > 0,
+  'shield.success.high': f => f.integrity >= 60, 'shield.success.low': f => f.integrity < 60, 'shield.fail': f => f.integrity === 0,
+  'convoy.ambush.1': f => f.alive > 0 && f.ambush === 1, 'convoy.ambush.2': f => f.alive > 0, 'convoy.ambush.3': f => f.alive > 0, 'convoy.ambush.4': f => f.alive > 0 && f.ambush === f.of,
+  'convoy.slowed': f => f.hull < 50, 'convoy.critical': f => f.hull <= 20 && f.hull > 0, 'convoy.half': f => f.route >= .5 && f.route < .62, 'convoy.buoy': f => f.route >= .92,
+  'convoy.clear': f => f.ambush < f.of, 'convoy.success.high': f => f.hull >= 60 && f.arrived, 'convoy.success.low': f => f.hull < 60 && f.arrived, 'convoy.fail': f => f.hull === 0,
+  'intercept.closing': f => f.error <= 28, 'intercept.ident.1': f => f.bombers > 0, 'intercept.ident.2': f => f.bombers > 0, 'intercept.imminent': f => f.distance > 0 && f.distance <= 25,
+  'intercept.fail': f => /perimeter/i.test(f.reason), 'hull.critical': f => f.hull <= 25, 'shields.down': f => f.shield === 0 && f.hull > 25, 'ship.destroyed': f => f.hp <= 0,
+};
+const captured = {};
+async function missionRun(mission, pilot, ship, view = 'desktop') {
+  const { ctx, page } = await open({ view, query: `&mission=${mission}&ship=${SHIP_IDS[ship]}` });
+  await commsLoaded(page); await sleep(800);
+  await launch(page, mission, ship);
+  let lastId = null;
+  for (let k = 0; k < 700; k++) {
+    const r = await fly(page, { ticks: 60, pilot, every: 6, realtime: RT });
+    const q = await qa(page);
+    if (q.last && q.caption && q.last.id !== lastId) {
+      lastId = q.last.id;
+      const cat = CATEGORY(q.last.id), name = `kc-${mission}-${cat}-${view}`;
+      if (cat && !captured[name]) { captured[name] = q.last.id; await shot(page, name); }
+    }
+    if (!r.n) break;
+  }
+  // Let the end line go out, then keep rendering: nothing may follow it.
+  await until(() => qa(page).then(q => q.last && LINE[q.last.id] && LINE[q.last.id].end && q.last.voice !== 'pending' ? q : null), 5000, 50);
+  const qEnd = await qa(page);
+  if (qEnd.last && qEnd.caption) { const cat = CATEGORY(qEnd.last.id), name = `kc-${mission}-${cat}-${view}`; if (cat && !captured[name]) { captured[name] = qEnd.last.id; await shot(page, name); } }
+  for (let i = 0; i < 10; i++) { await fly(page, { ticks: 0 }); await sleep(150); }
+  const q = await qa(page);
+  const op = await page.evaluate(() => { const G = window.__CD__.G, o = G.sortie.op; return { result: o.result, reason: o.reason, t: +o.t.toFixed(1), hp: G.hp,
+    integrity: o.maxIntegrity ? Math.round(o.integrity / o.maxIntegrity * 100) : null, hull: o.tanker ? Math.round(o.tanker.hull / o.tanker.maxHull * 100) : null }; });
+  await ctx.close();
+  return { mission, pilot, ship: SHIP_IDS[ship], op, history: q.history, log: q.log };
+}
+function verify(run) {
+  const bad = [], H = run.history, name = SHIP_NAMES[SHIP_IDS.indexOf(run.ship)];
+  const endAt = H.findIndex(e => LINE[e.id] && LINE[e.id].end);
+  if (endAt < 0) bad.push('no end line'); else if (endAt !== H.length - 1) bad.push('lines after the end: ' + H.slice(endAt + 1).map(e => e.id));
+  const end = endAt >= 0 ? H[endAt].id : null, o = run.op, M = run.mission;
+  const lost = /destroyed/i.test(o.reason || '') && o.hp <= 0;
+  const want = lost ? 'ship.destroyed'
+    : M === 'shield' ? (o.result === 'success' ? (o.integrity >= 60 ? 'shield.success.high' : 'shield.success.low') : 'shield.fail')
+    : M === 'convoy' ? (o.result === 'success' ? (o.hull >= 60 ? 'convoy.success.high' : 'convoy.success.low') : 'convoy.fail')
+    : (o.result === 'success' ? 'intercept.success' : 'intercept.fail');
+  if (end !== want) bad.push(`end line ${end}, expected ${want}`);
+  const seen = {}, lastAt = {};
+  const starts = [];
+  for (const e of H) {
+    const L = LINE[e.id];
+    if (!L) { bad.push('unknown ' + e.id); continue; }
+    if (L.mission !== '*' && L.mission !== M) bad.push(`${e.id} in ${M}`);
+    if (FACT[e.id] && !(e.facts && FACT[e.id](e.facts))) bad.push(`${e.id} facts ${JSON.stringify(e.facts)}`);
+    if (L.once && seen[e.id]) bad.push('repeated ' + e.id);
+    for (const k of [e.id, L.group]) if (k && L.cooldown && lastAt[k] !== undefined && e.t - lastAt[k] < L.cooldown - .01) bad.push(`${e.id} ${+(e.t - lastAt[k]).toFixed(1)} s after the last`);
+    seen[e.id] = 1; lastAt[e.id] = e.t; if (L.group) lastAt[L.group] = e.t;
+    for (const n of SHIP_NAMES) if (n !== name && e.text.includes(n)) bad.push(`${e.id} names ${n}`);
+    if (L.p >= 4) { starts.push(e.t); const win = starts.filter(t => e.t - t < 20); if (win.length > 3) bad.push(`chatter at ${e.t}`); }
+  }
+  return bad;
+}
+async function K13() {
+  const runs = [];
+  for (const [mission, pilot, ship] of [['shield', 'ace', 0], ['shield', 'idle', 3], ['convoy', 'ace', 1], ['convoy', 'idle', 4], ['intercept', 'ace', 2], ['intercept', 'idle', 5]]) {
+    const run = await missionRun(mission, pilot, ship);
+    run.bad = verify(run);
+    runs.push(run);
+  }
+  const coverage = [...new Set(runs.flatMap(r => r.history.map(e => e.id)))].sort();
+  metrics.missions = runs.map(r => ({ mission: r.mission, pilot: r.pilot, ship: r.ship, op: r.op, lines: r.history.map(e => `${e.t}s ${e.k}`),
+    dropped: r.log.filter(e => e.what === 'dropped').map(e => `${e.id}:${e.why}`), bad: r.bad }));
+  metrics.coverage = { played: coverage, never: Object.keys(LINE).filter(id => !coverage.includes(id)), captures: captured };
+  record('K13', 'Full missions: Shield, Convoy and Intercept flown to success and to failure; every line played after its real event with the state behind its words, no repeats inside cooldowns, at most 3 non-urgent lines per 20 s, the right end line and nothing after it, only the flying ship\'s callsign',
+    runs.every(r => !r.bad.length), JSON.stringify(runs.map(r => ({ m: r.mission, pilot: r.pilot, result: r.op.result, n: r.history.length, end: r.history.at(-1) && r.history.at(-1).id, bad: r.bad }))));
+}
+
+// K14: determinism in Convoy and Intercept (Shield is K9): same seed and inputs, comms on / off / failing.
+async function K14() {
+  const modes = [['on', {}], ['voice+subs off', { settings: { commsVoice: 'off', commsSubs: 'off' } }], ['?comms=off', { query: '&comms=off' }], ['files 404', { route: r => r.fulfill({ status: 404, body: '' }) }]];
+  const rows = [];
+  for (const mission of ['convoy', 'intercept']) {
+    for (const [label, opts] of modes) {
+      const { ctx, page } = await open(opts);
+      if (label !== '?comms=off') await commsLoaded(page); else await sleep(1000);
+      await launch(page, mission);
+      await fly(page, { ticks: 1800, pilot: 'ace', every: 6 });
+      const h1 = await page.evaluate(() => window.__CD__.sortie.hash());
+      await fly(page, { ticks: 1800, pilot: 'ace', every: 6 });
+      const h2 = await page.evaluate(() => window.__CD__.sortie.hash());
+      const q = await qa(page);
+      rows.push({ mission, label, h1, h2, tick: await page.evaluate(() => window.__CD__.G.tick), lines: q.history ? q.history.length : 0 });
+      await ctx.close();
+    }
+  }
+  const same = ['convoy', 'intercept'].every(m => { const r = rows.filter(x => x.mission === m); return r.every(x => x.h1 === r[0].h1 && x.h2 === r[0].h2); });
+  record('K14', 'Determinism in Convoy and Intercept: identical simulation hashes at ticks 1800 and 3600 with communications on, disabled, not loaded or failing',
+    same && rows.filter(r => r.label === 'on').every(r => r.lines > 0), JSON.stringify(rows));
+}
+
+// K15: restore into a fresh page (a reload resuming the mission): nothing already announced is said again.
+async function K15() {
+  const rows = [];
+  for (const [mission, cond] of [['shield', 'op.wave >= 2 && op.phase === "active"'], ['convoy', 'op.ambush >= 2'], ['intercept', 'op.groups[0].ident']]) {
+    const a = await open({ query: `&mission=${mission}` });
+    await commsLoaded(a.page); await sleep(500);
+    await launch(a.page, mission);
+    await fly(a.page, { ticks: 60 * 400, pilot: 'ace', every: 6, until: cond });
+    await fly(a.page, { ticks: 120, pilot: 'ace', every: 6, realtime: true });
+    const snap = await a.page.evaluate(() => JSON.stringify(window.__CD__.snapshot()));
+    const before = (await qa(a.page)).history.map(e => e.id);
+    await a.ctx.close();
+    const b = await open({ query: `&mission=${mission}` });
+    await commsLoaded(b.page); await sleep(500);
+    await b.page.evaluate(s => { window.__CD__.sortie.restore(s); window.__CD__.sortie.hold(true); }, snap);
+    await fly(b.page, { ticks: 60 * 25, pilot: 'ace', every: 6, realtime: true });
+    const after = (await qa(b.page)).history.map(e => e.id);
+    await b.ctx.close();
+    const repeated = after.filter(id => before.includes(id) && (LINE[id].once || /\.(deploy|undock|contact|ambush|wave|ident)/.test(id)));
+    rows.push({ mission, before, after, repeated });
+  }
+  record('K15', 'Restore: resuming a mission in a fresh page announces nothing that was already announced (deployment, waves, ambushes, contacts, identifications, one-off warnings); new events are still reported',
+    rows.every(r => !r.repeated.length && r.before.length > 0), JSON.stringify(rows));
+}
+
 try {
   await buildAndServe();
   browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
@@ -370,7 +507,7 @@ try {
   const sum = f => Object.values(man.clips).reduce((a, c) => a + c[f].bytes, 0);
   metrics.library = { clips: Object.keys(man.clips).length, opusBytes: sum('opus'), aacBytes: sum('aac'), manifestBytes: readFileSync(path.join(ROOT, 'public/comms/harrow/manifest.json')).length,
     inShellPrecache: /\/comms\//.test(readFileSync(path.join(DIST, 'sw.js'), 'utf8')) };
-  for (const [id, fn] of [['K1', K1], ['K2', K2], ['K3', K3], ['K4', K4], ['K5', K5], ['K6', K6], ['K7', K7], ['K8', K8], ['K9', K9], ['K10', K10], ['K11', K11], ['K12', K12]]) {
+  for (const [id, fn] of [['K1', K1], ['K2', K2], ['K3', K3], ['K4', K4], ['K5', K5], ['K6', K6], ['K7', K7], ['K8', K8], ['K9', K9], ['K10', K10], ['K11', K11], ['K12', K12], ['K13', K13], ['K14', K14], ['K15', K15]]) {
     if (!want(id)) continue;
     try { await fn(); } catch (e) { record(id, 'threw', false, String(e && e.stack || e).slice(0, 600)); }
   }
