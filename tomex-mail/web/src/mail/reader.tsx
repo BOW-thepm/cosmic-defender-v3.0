@@ -58,10 +58,11 @@ function Deliveries({ m }: { m: Message }) {
 
 function AuthBadge({ m }: { m: Message }) {
   if (!m.auth) return null;
-  const ok = m.auth.dmarc === 'pass' || m.auth.dkim === 'pass';
+  // Older messages were filed before Tomex recorded which domain was proven.
+  const ok = m.auth.verified === undefined ? m.auth.dmarc === 'pass' : m.auth.verified !== null;
   const bad = m.auth.dmarc === 'fail';
   const Icon = ok ? ShieldCheck : bad ? ShieldAlert : ShieldQuestion;
-  return <p className="auth-line small"><Icon size={16} style={{ color: ok ? 'var(--ok)' : 'var(--danger)' }} aria-hidden />{ok ? `Confirmed as sent by ${m.from.address.split('@')[1]}` : bad ? 'This may not be from who it says. Be careful with links and requests.' : 'Tomex couldn’t confirm who sent this.'}</p>;
+  return <p className="auth-line small"><Icon size={16} style={{ color: ok ? 'var(--ok)' : 'var(--danger)' }} aria-hidden />{ok ? `Confirmed as sent by ${m.from.address.split('@')[1]}${m.auth.trusted ? ', on your company’s trusted list' : ''}` : bad ? 'This may not be from who it says. Be careful with links and requests.' : 'Tomex couldn’t confirm who sent this.'}</p>;
 }
 
 export function Report({ m, onClose }: { m: Message; onClose: () => void }) {
@@ -78,7 +79,7 @@ export function Report({ m, onClose }: { m: Message; onClose: () => void }) {
         {[['phishing', 'It’s trying to steal information'], ['spam', 'It’s unwanted advertising'], ['harassment', 'It’s threatening or abusive'], ['malware', 'It has a harmful file or link'], ['other', 'Something else']].map(([v, l]) => <label className="check" key={v}><input type="radio" name="reason" checked={reason === v} onChange={() => setReason(v!)} />{l}</label>)}
       </fieldset>
       <div className="field"><label htmlFor="r-note">Anything to add? (optional)</label><textarea id="r-note" className="input" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} /></div>
-      <label className="check"><input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} /><span>Include an excerpt of the message. Without it, staff see only the sender and subject.</span></label>
+      <label className="check"><input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} /><span>Include an excerpt of the message. Without it, staff see only the sender.</span></label>
       {action.error && <Notice kind="bad">{action.error.message}</Notice>}
       <div className="actions"><Button onClick={onClose}>Cancel</Button><Button kind="primary" busy={action.busy} onClick={async () => { if (await action.run(() => post(`/mail/messages/${m.id}/report`, { reason, note, shareExcerpt: share }))) { onClose(); if (['inbox', 'archive'].includes(m.folder)) act([m.id], 'spam'); toast('Reported. Thank you'); } }}>Send report</Button></div>
     </Dialog>

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { config } from '../config.ts';
 import { AppError } from '../lib/errors.ts';
 import { limit } from '../lib/ratelimit.ts';
+import { readChecked } from '../lib/storage.ts';
 import * as mail from '../services/mail.ts';
 import { id, parse, viewer, type Routes } from './http.ts';
 
@@ -101,7 +102,7 @@ export const mailRoutes: Routes = (app, ctx) => {
       .header('content-disposition', disposition)
       .header('content-security-policy', "default-src 'none'; sandbox")
       .header('cache-control', 'private, max-age=3600')
-      .send(await ctx.blobs.get(file.key));
+      .send(await readChecked(ctx.blobs, file.key, file.sha256));
   });
 
   app.get('/api/mail/contacts', async (req) => mail.contacts(ctx, await viewer(ctx, req), parse(z.object({ q: z.string().min(1).max(100) }), req.query).q));

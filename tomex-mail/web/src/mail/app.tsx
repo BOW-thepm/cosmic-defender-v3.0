@@ -1,7 +1,7 @@
 import { ChevronsUpDown, LogOut, Menu as MenuIcon, PenLine, Plus, Search, Settings, ShieldHalf, Inbox } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink } from 'react-router';
-import { post, queryClient, useCounts, useMe } from '../api.ts';
+import { signOut, useCounts, useMe } from '../api.ts';
 import { bytes, plural } from '../format.ts';
 import { Logo, Stamp } from '../stamp.tsx';
 import { Dialog, Menu, Meter, useTitle } from '../ui.tsx';
@@ -10,11 +10,6 @@ import { List } from './list.tsx';
 import { Reader } from './reader.tsx';
 import { BOXES, labelColor, useAct, useBox, useList, useStartDraft, type Action } from './shared.ts';
 
-export async function signOut() {
-  await post('/auth/logout').catch(() => {});
-  queryClient.clear();
-  location.assign('/login');
-}
 export const photoUrl = (me: ReturnType<typeof useMe>) => (me.hasPhoto ? `/api/account/photo?v=${me.photoVersion}` : null);
 
 function Folders({ onGo }: { onGo?: () => void }) {

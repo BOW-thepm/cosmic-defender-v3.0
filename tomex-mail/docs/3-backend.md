@@ -14,9 +14,9 @@ PostgreSQL holds everything except attachment bytes. Development uses embedded P
 
 | Group | Tables |
 | --- | --- |
-| People | `users`, `plans`, `retired_usernames`, `sessions`, `tokens`, `backup_codes`, `security_events` |
+| People | `users`, `mailbox_assignments`, `plans`, `retired_usernames`, `sessions`, `tokens`, `backup_codes`, `security_events` |
 | Mail | `messages`, `attachments`, `labels`, `message_labels`, `rules`, `sender_verdicts` |
-| Transport | `deliveries`, `inbound_queue`, `inbound_log`, `quarantine`, `blob_garbage`, `service_status` |
+| Transport | `trusted_senders`, `deliveries`, `inbound_queue`, `inbound_log`, `quarantine`, `blob_garbage`, `service_status` |
 | Running the service | `abuse_reports`, `audit_log`, `settings`, `rate_limits` |
 
 The schema is in `server/src/db/migrations/`. Development applies it at start. Production refuses to start until `npm run migrate` has been run. Child rows carry the owner's id in composite foreign keys, so the database itself refuses to attach one person's label or file to another's message.
@@ -24,6 +24,10 @@ The schema is in `server/src/db/migrations/`. Development applies it at start. P
 ## Security
 
 - Passwords use scrypt. Session, reset and recovery tokens are stored only as hashes.
+- Administrators never set, see or receive a password. They create a link, and the holder chooses one.
+- Every mailbox needs two-step sign-in. Until it is set up, the API refuses everything except setting it up.
+- The database itself refuses to change or delete activity log entries.
+- Each file's SHA-256 is recorded when it is checked. Files the servers read back must still match.
 - Two-step secrets are encrypted with `APP_SECRET`; a code can't be used twice.
 - Cookies are HttpOnly and SameSite, and changes also need an `x-tomex` header, which other sites can't send.
 - Message HTML is cleaned on the server and shown in a sandboxed frame without scripts.

@@ -58,7 +58,7 @@ docker compose --env-file mail.env run --rm worker node server/src/requeue.ts
 | Infected | No | Returns to Drafts with a notice | "Virus found", or "Removed: it contained a virus" |
 | Clean | Yes | Yes | "Virus-checked" |
 
-Infected files move to the private bucket, which the web app can't open, and are erased after 30 days. The scanner saves the exact bytes it checked under a new name, so replacing an upload afterwards has no effect. Incoming mail with an infected file goes to Spam, without the file.
+The holder gets a notice in their inbox when incoming files are late, when they become ready, and when one is removed. Infected files move to the private bucket, which the web app can't open, and are erased after 30 days. The scanner saves the exact bytes it checked under a new name, so replacing an upload afterwards has no effect. Incoming mail with an infected file goes to Spam, without the file.
 
 ## 5. Password recovery
 
@@ -78,6 +78,7 @@ Infected files move to the private bucket, which the web app can't open, and are
 | `DATABASE_URL` | `tomex_web`, pooled | `tomex_mail`, direct | S |
 | `DATABASE_CA` (text) or `DATABASE_CA_FILE` | If the provider has its own authority | Same | |
 | `APP_ORIGIN`, `MAIL_DOMAIN`, `MAIL_HOST` | Yes | Yes | |
+| `PUBLIC_SERVICE` | Leave out, or `false` | Same | |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET` | Yes, also while building | Yes | |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Files bucket only | Separate key, both buckets | S |
 | `S3_MAIL_BUCKET` | **No** | Yes | |
@@ -110,14 +111,14 @@ Put the value from `internal-secret.txt` into the mail host's `mail.env`, then d
 
 | Service | Requirements |
 | --- | --- |
-| Domain | Proven ownership and DNS control. Not checked for `tomex.com` |
+| Domain | Bought by the company, with DNS control. `tomex.com` has not been bought |
 | PostgreSQL 16 or newer | Encrypted connections, pooling, point-in-time recovery, near the Vercel region |
 | Object storage | S3-compatible, two private buckets, versioning, keys limited per bucket |
 | Mail host | Always-on Linux with Docker, about 4 GB memory, fixed IP, reverse DNS, **port 25 open inbound**. Confirm before paying |
-| Sending relay | Permits personal mail between people |
+| Sending relay | Permits ordinary mail between people, not only automated mail |
 | Uptime monitor | Alerts by a route that doesn't depend on Tomex mail |
 
-Vercel's Hobby plan is for personal, non-commercial use. Check its terms before opening to the public.
+Vercel's Hobby plan is for personal, non-commercial use, so company email needs a paid plan. Check its terms.
 
 **Storage rules for the files bucket:** allow `PUT` and `GET` from the app's address with the `content-type` header, and expire anything under `up/` after 7 days.
 
@@ -137,12 +138,14 @@ Vercel's Hobby plan is for personal, non-commercial use. Check its terms before 
    ```
 5. Put the web settings into Vercel and deploy.
 6. Check `/api/health` and `/api/health/mail`, then point the uptime monitor at both.
-7. Sign up and make yourself the owner, using the web login's database address:
+7. Create the first owner. Run this where the web settings are available, with the web login's database address:
 
    ```bash
-   DATABASE_URL='<tomex_web address>' NODE_ENV=production npm run admin -- your.username owner
+   DATABASE_URL='<tomex_web address>' NODE_ENV=production npm run admin -- create your.name --holder "Your Name" --contact you@elsewhere.example --purpose "Running Tomex" --role owner
    ```
-8. Send a 20 MB file between two accounts. Attach the harmless [EICAR file](https://www.eicar.org/download-anti-malware-testfile/) and see it caught. Stop the worker, see the alert, restart it.
+
+   The holder gets the setup link by email once the relay works. Until then it is printed. Create a second owner straight away, so one lost phone can't lock the company out.
+8. Send a 20 MB file between two mailboxes. Attach the harmless [EICAR file](https://www.eicar.org/download-anti-malware-testfile/) and see it caught. Stop the worker, see the alert, restart it.
 9. Restore a backup (section 9) before inviting anyone.
 10. Follow [the infrastructure plan](4-email-infrastructure.md) for outside mail, publishing MX last.
 
@@ -157,7 +160,7 @@ Vercel's Hobby plan is for personal, non-commercial use. Check its terms before 
 | Private bucket | Versioning. Holds mail not yet filed, and quarantine | 7 days |
 | `APP_SECRET`, `INTERNAL_SECRET`, DKIM key, `mail.env` | Password manager, held by two people | Always |
 
-**A database backup without `APP_SECRET` locks out everyone with two-step sign-in.** Take the database first and files second: files are never changed in place, so a later copy contains everything the database mentions. Keep deleted file versions for as long as database backups, or old backups will point at missing files. Backups contain private mail, so encrypt them. Closed accounts remain in them until they expire; the privacy page should say so.
+**A database backup without `APP_SECRET` locks out everyone with two-step sign-in.** Take the database first and files second: files are never changed in place, so a later copy contains everything the database mentions. Keep deleted file versions for as long as database backups, or old backups will point at missing files. Backups contain private mail, so encrypt them. They also hold the holder history and activity log.
 
 ```bash
 pg_dump --format=custom --file="tomex-$(date +%F).dump" '<owner address>'
@@ -185,7 +188,7 @@ pg_dump --format=custom --file="tomex-$(date +%F).dump" '<owner address>'
 
 **Losing the mail host:** nothing on it is unique except `mail.env` and the keys. Start a new one from the backup copies, update the A record and reverse DNS, and stop the old one.
 
-**A leaked secret:** replace it (section 6). For `APP_SECRET`, also turn off two-step sign-in for the affected accounts and ask them to set it up again. For a database login, end all sessions too.
+**A leaked secret:** replace it (section 6). For `APP_SECRET`, reset access for every mailbox, including two-step sign-in. For a database login, end all sessions too.
 
 Practise a restore before launch and every three months.
 
@@ -198,6 +201,8 @@ Practise a restore before launch and every three months.
 | Bad migration | Go back in code only. Migrations add and never remove, so the previous release keeps working. Restore a backup only if data was damaged |
 | Unwanted outgoing mail | `docker compose stop worker`. Mail waits |
 | Trouble with incoming mail | `docker compose stop smtp`. Other providers hold it. Don't remove the MX record, or mail bounces |
+
+**Mailbox states:** releases before `003_company.sql` know only "suspended". They would let the holder of a deactivated mailbox sign in again and reopen it, and they don't require two-step sign-in. If you must go back past it, suspend every deactivated mailbox first.
 
 **The exception:** never go back to a release from before this split (before `002_split.sql`). It doesn't understand locked files. No such release was ever deployed.
 

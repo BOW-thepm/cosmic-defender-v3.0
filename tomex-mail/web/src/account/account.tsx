@@ -1,13 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Check, ChevronRight, Crown, HardDrive, LogOut, Palette, ShieldCheck, Tags, Trash2, UserRound } from 'lucide-react';
-import qrcode from 'qrcode-generator';
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink, useParams } from 'react-router';
-import { api, get, post, useConfig, useCounts, useMe, type Label, type Me } from '../api.ts';
+import { api, get, post, signOut, useConfig, useCounts, useMe, type Label, type Me } from '../api.ts';
 import { bytes, fullDate, isEmail, longDate, shortDate } from '../format.ts';
-import { signOut } from '../mail/app.tsx';
 import { EditorContent, Toolbar, useRichText } from '../mail/editor.tsx';
 import { BOXES, LABEL_COLORS, labelColor } from '../mail/shared.ts';
+import { EnrolTwoStep } from '../pages/setup.tsx';
 import { Logo, Stamp } from '../stamp.tsx';
 import { applyLook, type Theme } from '../theme.ts';
 import { Button, Dialog, Field, IconButton, LoadError, Meter, Notice, SecretKey, Skeletons, useAction, useTitle, useToast } from '../ui.tsx';
@@ -21,7 +20,9 @@ const SECTIONS = [
 export function Account() {
   const { section } = useParams();
   const me = useMe();
-  const current = SECTIONS.find((s) => s.id === section);
+  const open = useConfig()?.publicService;
+  const sections = SECTIONS.filter((s) => s.id !== 'plan' || open);
+  const current = sections.find((s) => s.id === section);
   useTitle(current?.name ?? 'Account');
   const View = current?.view ?? Profile;
   return (
@@ -30,7 +31,7 @@ export function Account() {
         <Link to="/mail/inbox" className="row back-mail"><ArrowLeft size={18} aria-hidden />Back to mail</Link>
         <div className="row me-card"><Stamp address={me.address} name={me.firstName} size={52} photo={photo(me)} /><div className="grow"><b className="cut" style={{ display: 'block' }}>{me.firstName} {me.lastName}</b><span className="small muted cut" style={{ display: 'block' }}>{me.address}</span></div></div>
         <nav aria-label="Account"><ul className="nav-list">
-          {SECTIONS.map(({ id, name, icon: Icon }) => <li key={id}><NavLink to={`/account/${id}`} className={({ isActive }) => (isActive || (!section && id === 'profile') ? 'active' : '')}><Icon size={19} strokeWidth={1.9} aria-hidden /><span className="grow">{name}</span><ChevronRight size={17} className="chev" aria-hidden /></NavLink></li>)}
+          {sections.map(({ id, name, icon: Icon }) => <li key={id}><NavLink to={`/account/${id}`} className={({ isActive }) => (isActive || (!section && id === 'profile') ? 'active' : '')}><Icon size={19} strokeWidth={1.9} aria-hidden /><span className="grow">{name}</span><ChevronRight size={17} className="chev" aria-hidden /></NavLink></li>)}
           <li><button type="button" onClick={signOut}><LogOut size={19} strokeWidth={1.9} aria-hidden />Sign out</button></li>
         </ul></nav>
         <Logo size={22} />
@@ -52,6 +53,7 @@ export function Section({ title, about, children, danger }: { title: string; abo
 
 function Profile() {
   const me = useMe();
+  const open = useConfig()?.publicService;
   const refresh = useRefreshMe();
   const toast = useToast();
   const [f, setF] = useState({ firstName: me.firstName, lastName: me.lastName, signatureHtml: me.signatureHtml });
@@ -61,8 +63,8 @@ function Profile() {
   const upload = (file: File) => pic.run(async () => { const form = new FormData(); form.append('file', file); await api('PUT', '/account/photo', form); await refresh(); toast('Photo updated'); });
   return (
     <>
-      <Section title="Your address" about="It belongs to you for as long as you keep the account, and is never reissued.">
-        <div className="address-card"><Stamp address={me.address} name={me.firstName} size={88} photo={photo(me)} /><div className="grow"><b className="cut">{me.address}</b><p className="small muted">Yours since {longDate(me.createdAt)}</p></div></div>
+      <Section title="Your address" about={open ? 'It belongs to you for as long as you keep the account, and is never reissued.' : 'A company mailbox, assigned to you. Only you have its password. An administrator can assign it to someone else, along with the mail in it.'}>
+        <div className="address-card"><Stamp address={me.address} name={me.firstName} size={88} photo={photo(me)} /><div className="grow"><b className="cut">{me.address}</b><p className="small muted">{open ? 'Yours since' : 'Created'} {longDate(me.createdAt)}</p></div></div>
         <div className="row wrap">
           <label className="btn small">{pic.busy ? 'Uploading' : me.hasPhoto ? 'Change photo' : 'Add a photo'}<input type="file" className="sr" accept="image/png,image/jpeg,image/webp" onChange={(e) => { const x = e.target.files?.[0]; if (x) upload(x); e.target.value = ''; }} /></label>
           {me.hasPhoto && <Button kind="small quiet" onClick={() => pic.run(async () => { await api('DELETE', '/account/photo'); await refresh(); })}>Use my stamp instead</Button>}
@@ -78,7 +80,7 @@ function Profile() {
           <Button type="submit" kind="primary" busy={save.busy} style={{ justifySelf: 'start' }}>Save profile</Button>
         </form>
       </Section>
-      <CloseAccount />
+      {open && <CloseAccount />}
     </>
   );
 }
@@ -139,26 +141,28 @@ function TwoStep() {
   const me = useMe();
   const refresh = useRefreshMe();
   const toast = useToast();
+  const required = useConfig()?.requireTwoStep;
   const [gate, setGate] = useState(false);
+  const [move, setMove] = useState(false);
+  const [f, setF] = useState({ currentPassword: '', code: '' });
   const [setup, setSetup] = useState<{ secret: string; uri: string } | null>(null);
-  const [code, setCode] = useState('');
-  const [codes, setCodes] = useState<string[] | null>(null);
   const a = useAction();
-  const qr = setup && (() => { const q = qrcode(0, 'M'); q.addData(setup.uri); q.make(); return q.createDataURL(5, 8); })();
   return (
-    <Section title="Two-step sign-in" about="A code from your phone as well as your password. The single best protection for your account.">
-      <div className="row wrap"><span className={`tag ${me.twoStep ? 'good' : 'warn'}`}>{me.twoStep ? <><Check size={14} />On</> : 'Off'}</span><Button kind="small" onClick={() => setGate(true)}>{me.twoStep ? 'Turn off' : 'Turn on'}</Button></div>
-      {gate && <PasswordGate title={me.twoStep ? 'Turn off two-step sign-in?' : 'Turn on two-step sign-in'} about={me.twoStep ? 'Your account will be protected by your password alone.' : 'You’ll need an authenticator app on your phone.'} verb={me.twoStep ? 'Turn off' : 'Continue'} onClose={() => setGate(false)}
-        run={async (currentPassword) => { if (me.twoStep) { await post('/account/two-step/disable', { currentPassword }); await refresh(); toast('Two-step sign-in is off'); } else setSetup(await post('/account/two-step/begin', { currentPassword })); setGate(false); }} />}
-      {setup && !codes && <Dialog title="Scan this with your authenticator app" onClose={() => setSetup(null)}>
-        <form className="stack" onSubmit={(e) => { e.preventDefault(); a.run(async () => { setCodes((await post('/account/two-step/enable', { code })).backupCodes); await refresh(); }); }}>
-          <img src={qr!} alt="QR code for your authenticator app" width={210} height={210} style={{ justifySelf: 'center', borderRadius: 10, imageRendering: 'pixelated' }} />
-          <details><summary>Can’t scan it?</summary><p className="small" style={{ margin: '8px 0' }}>Type this key into the app instead:</p><div className="key" style={{ fontSize: 14 }}>{setup.secret}</div></details>
-          <Field label="Code from the app" value={code} onChange={(e) => { setCode(e.target.value); a.clear(); }} inputMode="numeric" autoComplete="one-time-code" maxLength={7} error={a.error?.message} />
-          <div className="actions"><Button onClick={() => setSetup(null)}>Cancel</Button><Button type="submit" kind="primary" busy={a.busy}>Turn on</Button></div>
+    <Section title="Two-step sign-in" about={`A code from your phone as well as your password. ${required ? 'Every Tomex mailbox uses it.' : 'The single best protection for your account.'}`}>
+      <div className="row wrap"><span className={`tag ${me.twoStep ? 'good' : 'warn'}`}>{me.twoStep ? <><Check size={14} />On</> : 'Off'}</span>
+        {me.twoStep && required ? <Button kind="small" onClick={() => { a.clear(); setMove(true); }}>Move to a new phone</Button> : <Button kind="small" onClick={() => setGate(true)}>{me.twoStep ? 'Turn off' : 'Turn on'}</Button>}</div>
+      {move && <Dialog title="Move to a new phone" onClose={() => setMove(false)}>
+        <form className="stack" onSubmit={(e) => { e.preventDefault(); a.run(async () => { await post('/account/two-step/disable', f); await refresh(); }); }}>
+          <p>Your old codes stop working, and you set up the new phone straight away. Your mail opens again once that’s done.</p>
+          <Field label="Your password" type="password" autoFocus value={f.currentPassword} onChange={(e) => { const { value } = e.target; setF((was) => ({ ...was, currentPassword: value })); a.clear(); }} autoComplete="current-password" error={a.on('currentPassword')} />
+          <Field label="Code from your old phone" value={f.code} onChange={(e) => { const { value } = e.target; setF((was) => ({ ...was, code: value })); a.clear(); }} autoComplete="one-time-code" error={a.on('code')} hint="A backup code works too." />
+          {a.general('currentPassword', 'code') && <Notice kind="bad">{a.general('currentPassword', 'code')}</Notice>}
+          <div className="actions"><Button onClick={() => setMove(false)}>Cancel</Button><Button type="submit" kind="primary" busy={a.busy}>Continue</Button></div>
         </form>
       </Dialog>}
-      {codes && <Dialog title="Save your backup codes" onClose={() => { setCodes(null); setSetup(null); }}><p>Each code works once, for when you don’t have your phone. They won’t be shown again.</p><SecretKey label="Backup codes" value={codes.join('  ')} /><div className="actions"><Button kind="primary" onClick={() => { setCodes(null); setSetup(null); }}>I’ve saved them</Button></div></Dialog>}
+      {gate && <PasswordGate title={me.twoStep ? 'Turn off two-step sign-in?' : 'Turn on two-step sign-in'} about={me.twoStep ? 'Your account will be protected by your password alone.' : 'You’ll need an authenticator app on your phone.'} verb={me.twoStep ? 'Turn off' : 'Continue'} onClose={() => setGate(false)}
+        run={async (currentPassword) => { if (me.twoStep) { await post('/account/two-step/disable', { currentPassword }); await refresh(); toast('Two-step sign-in is off'); } else setSetup(await post('/account/two-step/begin', { currentPassword })); setGate(false); }} />}
+      {setup && <Dialog title="Scan this with your authenticator app" onClose={() => { setSetup(null); refresh(); }}><EnrolTwoStep start={setup} onCancel={() => setSetup(null)} onDone={() => { setSetup(null); refresh(); }} /></Dialog>}
     </Section>
   );
 }
@@ -178,7 +182,7 @@ function Recovery() {
     <Section title="Getting back in" about="How you’ll recover the account if you forget your password.">
       <Field label="Recovery email" type="email" value={email} onChange={(e) => { setEmail(e.target.value); setTouched(false); }} onBlur={() => setTouched(true)} error={wrong}
         hint={me.recoveryEmail && email === me.recoveryEmail ? (me.recoveryEmailVerified ? <span style={{ color: 'var(--ok)' }}>Confirmed</span> : config?.outbound ? 'Not confirmed yet. Open the link we sent, or save again for a new one.' : 'Not confirmed. Tomex can’t email outside addresses yet.') : 'We’ll send a link to confirm it.'} />
-      <Field label="Recovery phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} hint="Saved for later. Recovery by text message isn’t available yet." />
+      {config?.publicService && <Field label="Recovery phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} hint="Saved for later. Recovery by text message isn’t available yet." />}
       <div className="row wrap"><Button onClick={() => { setTouched(true); if (!email || isEmail(email)) setGate('save'); }}>Save recovery details</Button><Button kind="quiet" onClick={() => setGate('key')}>Replace recovery key</Button></div>
       {gate === 'save' && <PasswordGate title="Save recovery details" about="Confirm it’s you before changing how the account is recovered." verb="Save" onClose={() => setGate(null)} run={async (currentPassword) => { await api('PUT', '/account/recovery', { currentPassword, recoveryEmail: email, recoveryPhone: phone }); await refresh(); setGate(null); toast('Recovery details saved'); }} />}
       {gate === 'key' && <PasswordGate title="Replace your recovery key" about="Your old key stops working straight away." verb="Replace key" onClose={() => setGate(null)} run={async (currentPassword) => { setKey((await post('/account/recovery-key', { currentPassword })).recoveryKey); setGate(null); }} />}
@@ -202,7 +206,7 @@ function Devices() {
 }
 
 export const EVENTS: Record<string, string> = {
-  account_created: 'Account created', sign_in: 'Signed in', sign_in_failed: 'Wrong password entered', password_changed: 'Password changed', password_reset: 'Password reset', reset_requested: 'Password reset requested',
+  account_created: 'Account created', mailbox_set_up: 'Mailbox set up', sign_in: 'Signed in', sign_in_failed: 'Wrong password entered', password_changed: 'Password changed', password_reset: 'Password reset', reset_requested: 'Password reset requested',
   recovery_updated: 'Recovery details changed', recovery_key_replaced: 'Recovery key replaced', two_step_on: 'Two-step sign-in turned on', two_step_off: 'Two-step sign-in turned off', account_closing: 'Account closed', account_reopened: 'Account reopened',
 };
 function Activity() {
@@ -228,6 +232,7 @@ const RULE_ACTIONS = { label: 'add a label', archive: 'archive it', star: 'star 
 
 function Organise() {
   const me = useMe();
+  const open = useConfig()?.publicService;
   const labels = useCounts()?.labels;
   const rules = useQuery({ queryKey: ['rules'], queryFn: () => get<Rule[]>('/mail/rules') });
   const client = useQueryClient();
@@ -239,11 +244,11 @@ function Organise() {
   const b = useAction();
   return (
     <>
-      <Section title="Labels" about={`A message can have several. ${me.plan.name} includes ${me.plan.maxLabels}.`}>
+      <Section title="Labels" about={`A message can have several. ${open ? `${me.plan.name} includes` : 'You can have'} ${me.plan.maxLabels}.`}>
         {!labels ? <Skeletons rows={3} /> : <ul className="rows">{labels.map((l) => <li key={l.id}><i className="dot" style={{ background: labelColor(l.color) }} /><b className="grow cut">{l.name}</b><Button kind="small quiet" onClick={() => { a.clear(); setEdit(l); }} aria-label={`Edit ${l.name}`}>Edit</Button><IconButton icon={Trash2} label={`Delete ${l.name}`} edge="right" onClick={() => setRemove(l)} /></li>)}{!labels.length && <li className="muted">No labels yet.</li>}</ul>}
         <Button style={{ justifySelf: 'start' }} onClick={() => { a.clear(); setEdit({ name: '', color: 'sea' }); }}>Add a label</Button>
       </Section>
-      <Section title="Rules" about={`Sort new mail as it arrives. ${me.plan.name} includes ${me.plan.maxRules}.`}>
+      <Section title="Rules" about={`Sort new mail as it arrives. ${open ? `${me.plan.name} includes` : 'You can have'} ${me.plan.maxRules}.`}>
         {rules.isPending ? <Skeletons rows={2} /> : rules.error ? <LoadError error={rules.error} retry={rules.refetch} /> : rules.data.length > 0 && <ul className="rows">{rules.data.map((x) => <li key={x.id}><p className="grow">When the {RULE_FIELDS[x.field as keyof typeof RULE_FIELDS]} contains <b>{x.contains}</b>, {x.action === 'label' ? <>label it <b>{labels?.find((l) => l.id === x.labelId)?.name}</b></> : RULE_ACTIONS[x.action as keyof typeof RULE_ACTIONS]}.</p><IconButton icon={Trash2} label="Delete rule" edge="right" onClick={() => b.run(async () => { await api('DELETE', `/mail/rules/${x.id}`); refresh(); })} /></li>)}</ul>}
         <form className="rule-form" onSubmit={(e) => { e.preventDefault(); b.run(async () => { await post('/mail/rules', { ...r, labelId: r.action === 'label' ? r.labelId || labels?.[0]?.id : undefined }); setR({ ...r, contains: '' }); refresh(); }); }}>
           <div className="field"><label htmlFor="rf">When the</label><select id="rf" className="input" value={r.field} onChange={(e) => setR({ ...r, field: e.target.value })}>{Object.entries(RULE_FIELDS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
@@ -269,13 +274,14 @@ function Appearance() {
   const refresh = useRefreshMe();
   const toast = useToast();
   const set = async (prefs: Partial<Me['prefs']>) => { try { applyLook(prefs as { theme?: Theme; accent?: string }); await api('PATCH', '/account/prefs', prefs); } catch (e) { toast((e as Error).message); } refresh(); };
+  const open = useConfig()?.publicService;
   const accent = me.prefs.accent ?? 'tomex';
   return (
     <>
       <Section title="Theme"><div className="theme-picks" role="radiogroup" aria-label="Theme">{([['system', 'Match device'], ['light', 'Light'], ['dark', 'Dark']] as const).map(([v, l]) => <label key={v}><input type="radio" name="theme" className="sr" checked={(me.prefs.theme ?? 'system') === v} onChange={() => set({ theme: v })} /><span className={`theme-pic ${v}`} aria-hidden><i /><i /><i /></span><span>{l}</span></label>)}</div></Section>
-      <Section title="Accent colour" about={me.plan.customAccent ? 'Used for buttons and unread markers.' : <>Choosing a colour is part of Premium. <Link to="/account/plan">See plans</Link></>}>
+      {(open || me.plan.customAccent) && <Section title="Accent colour" about={me.plan.customAccent ? 'Used for buttons and unread markers.' : <>Choosing a colour is part of Premium. <Link to="/account/plan">See plans</Link></>}>
         <div className="accents" role="radiogroup" aria-label="Accent colour">{([['tomex', 'Ink', 'var(--l-ink)'], ['sea', 'Sea', 'var(--l-sea)'], ['brick', 'Brick', 'var(--l-brick)'], ['plum', 'Plum', 'var(--l-plum)']] as const).map(([v, l, c]) => <label key={v} className={!me.plan.customAccent && v !== 'tomex' ? 'off' : ''}><input type="radio" name="accent" className="sr" disabled={!me.plan.customAccent && v !== 'tomex'} checked={accent === v} onChange={() => set({ accent: v })} /><i style={{ background: c }}>{accent === v && <Check size={16} aria-hidden />}</i>{l}</label>)}</div>
-      </Section>
+      </Section>}
       <Section title="Images in messages" about="Loading images can tell the sender when you opened their message."><label className="check"><input type="checkbox" checked={Boolean(me.prefs.loadImages)} onChange={(e) => set({ loadImages: e.target.checked })} /><span>Always load images</span></label></Section>
     </>
   );

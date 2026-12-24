@@ -1,10 +1,12 @@
 # Tomex Mail
 
-An independent personal email service: sign-up, webmail, account management, a staff control panel, and the mail server behind them.
+Email the company controls: administrators create each mailbox and assign it to one named person. It includes webmail, account security, a control panel, and the mail server behind them.
 
-**What is real today.** Mail between Tomex accounts is genuinely delivered. Mail to and from other providers is written and tested against local servers, but it stays off until a domain, DNS and a sending relay are set up. Until then outside mail is held and plainly marked "Not sent". No `@tomex.com` address works on the public internet yet.
+Sign-up, plans and public pages are switched off. They are kept in the code and return with `PUBLIC_SERVICE=true`.
 
-**Check first:** nobody has verified that you own `tomex.com`. If you don't, set `MAIL_DOMAIN` to a domain you control.
+**What is real today.** Mail between Tomex mailboxes is genuinely delivered. Mail to and from other providers is written and tested against local servers, but it stays off until a domain, DNS and a sending relay are set up. Until then outside mail is held and plainly marked "Not sent". No `@tomex.com` address works on the public internet yet.
+
+**The domain:** `tomex.com` has not been bought and may belong to someone else. It is only a placeholder. Set `MAIL_DOMAIN` to a domain you own before going live.
 
 ## Run it
 
@@ -23,30 +25,33 @@ npm run seed
 npm start
 ```
 
-Open http://localhost:4000. `npm run seed` prints the password for the sample accounts (set `DEMO_PASSWORD` to choose it):
+Open http://localhost:4000. `npm run seed` prints the sample accounts' password and a two-step key to add to an authenticator app. Choose your own with `DEMO_PASSWORD` and `DEMO_TWO_STEP_KEY`, or set `REQUIRE_TWO_STEP=false` to skip two-step setup during development.
 
 | Account | What it shows |
 | --- | --- |
-| `abraham` | A full Premium mailbox |
-| `david` | A Free account |
+| `abraham` | A full mailbox |
+| `david` | A nearly empty mailbox |
+| `noor` | Someone who still has to set up two-step sign-in |
 | `amara` | The owner, with the control panel at `/admin` |
 
 To start over, delete `.data`. For live reload, run `npm run dev` and `npm run dev:web` side by side.
 
-On a real installation nothing is seeded. Sign up normally, then make yourself the owner from the server's shell:
+On a real installation nothing is seeded. Create the first owner from the server's shell. It prints or emails a link where the holder chooses their own password:
 
 ```bash
-npm run admin -- your.username owner
+npm run admin -- create your.name --holder "Your Name" --contact you@elsewhere.example --purpose "Running Tomex" --role owner
 ```
+
+Everyone else is created in the control panel, under **Mailboxes**.
 
 ## Test it
 
 | Command | Covers |
 | --- | --- |
 | `npm run typecheck` | Server and web types |
-| `npm test` | Accounts, permissions, mail and real SMTP over sockets. See below for PostgreSQL |
+| `npm test` | Accounts, mailbox lifecycle, permissions, mail and SMTP over local sockets. See below for PostgreSQL |
 | `node e2e/split.mjs` | The Vercel half and the mail host as separate processes, with outages and a restore. Its header lists what it needs |
-| `npm run e2e` | Browser journeys and every screen at five sizes, light and dark. Needs Playwright and a build |
+| `npm run e2e` | Browser journeys, the public mode, and every screen at five sizes, light and dark. Needs Playwright and a build |
 
 To run the server tests on PostgreSQL, one file at a time. **This wipes the database it points at.**
 

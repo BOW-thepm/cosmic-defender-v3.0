@@ -1,6 +1,12 @@
 import { isBlockedFile } from '../lib/clamav.ts';
 
-export interface AuthResults { spf: string; dkim: string; dmarc: string; policy?: string }
+export interface AuthResults {
+  spf: string; dkim: string; dmarc: string; policy?: string;
+  /** The From domain, set only when a DMARC pass or a DKIM signature from that same organisation proves it. */
+  verified?: string | null;
+  /** On the company's trusted list, and verified. */
+  trusted?: boolean;
+}
 
 const PHRASES = [
   /\byou(?:'ve| have) (?:been selected|won)\b/i, /\b(?:claim|collect) your (?:prize|reward|winnings)\b/i, /\bwire transfer\b/i,

@@ -197,7 +197,7 @@ function Writer({ draft, box }: { draft: Message; box: Box }) {
               <button type="button" onClick={() => send(tomorrow)}><CalendarClock size={17} />Tomorrow at 8:00</button>
               <button type="button" onClick={() => send(monday)}><CalendarClock size={17} />Monday at 8:00</button>
               <button type="button" onClick={() => setScheduling(true)}><CalendarClock size={17} />Choose a time</button>
-            </> : <Link to="/account/plan"><CalendarClock size={17} />Send later is part of Premium</Link>}
+            </> : config?.publicService && <Link to="/account/plan"><CalendarClock size={17} />Send later is part of Premium</Link>}
           </Menu>
         </div>
       </div>

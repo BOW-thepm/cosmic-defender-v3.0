@@ -3,18 +3,20 @@ import type { Ctx } from './context.ts';
 import { purgeClosed } from './services/accounts.ts';
 import { deliverExternal, dispatchDue } from './services/delivery.ts';
 import { processInbound } from './services/inbound.ts';
-import { scanDue } from './services/scanning.ts';
+import { noticeDelays, scanDue } from './services/scanning.ts';
 import { beat, BEAT_SECONDS, type Role } from './services/status.ts';
 
-export const TRASH_DAYS = 30, QUARANTINE_DAYS = 30;
+export const TRASH_DAYS = 30, QUARANTINE_DAYS = 30, LOG_DAYS = 90;
 
 export async function sweep(ctx: Ctx) {
   await purgeClosed(ctx);
-  await ctx.db.query(`delete from messages where folder in ('trash','spam') and trashed_at < now() - interval '${TRASH_DAYS} days'`);
+  // Only the holder of a working mailbox can have looked through Trash and Spam first. Everyone else's stays as it was.
+  await ctx.db.query(`delete from messages where folder in ('trash','spam') and trashed_at < now() - interval '${TRASH_DAYS} days'
+    and user_id in (select id from users where status in ('active','closing') and setup_pending is null)`);
   await ctx.db.query('delete from sessions where expires_at < now()');
   await ctx.db.query('delete from tokens where expires_at < now()');
   await ctx.db.query('delete from rate_limits where resets_at < now()');
-  await ctx.db.query(`delete from inbound_log where created_at < now() - interval '30 days'`);
+  await ctx.db.query(`delete from inbound_log where last_at < now() - interval '${LOG_DAYS} days'`);
   await ctx.db.query(`delete from quarantine where created_at < now() - interval '${QUARANTINE_DAYS} days'`);
   await ctx.db.query(`delete from service_status where seen_at < now() - interval '30 days'`);
   await ctx.db.query(`delete from attachments where scan_status = 'uploading' and created_at < now() - interval '1 day'`);
@@ -59,6 +61,6 @@ export function startWorker(ctx: Ctx) {
   return loops([
     [() => beat(ctx.db, 'worker'), BEAT_SECONDS],
     [() => scanDue(ctx), 1], [() => processInbound(ctx), 1], [() => dispatchDue(ctx), 1], [() => deliverExternal(ctx), 1],
-    [() => sweep(ctx), 10 * 60],
+    [() => noticeDelays(ctx), 30], [() => sweep(ctx), 10 * 60],
   ]);
 }

@@ -23,6 +23,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
   const e = data?.error;
   // A session that ended elsewhere: let the route guards take the person to sign in.
   if (res.status === 401 && e?.code === 'signed_out' && path !== '/me') queryClient.setQueryData(['me'], null);
+  if (e?.code === 'two_step_required') queryClient.invalidateQueries({ queryKey: ['me'] });
   throw new ApiError(res.status, e?.code ?? 'server', e?.message ?? 'Tomex is having trouble. Try again in a moment.', e?.field);
 }
 export const get = <T = any>(path: string) => api<T>('GET', path);
@@ -34,11 +35,11 @@ export const queryClient = new QueryClient({
 
 export interface Person { name: string; address: string }
 export interface Plan { id: string; name: string; storage_bytes: number; daily_send_limit: number; max_labels: number; max_rules: number; schedule_send: boolean; custom_accent: boolean; priority_support: boolean }
-export interface Config { mailDomain: string; outbound: boolean; inbound: boolean; mailDelayed: boolean; directUploads: boolean; undoSeconds: number; maxAttachmentBytes: number; plans: Plan[] }
+export interface Config { mailDomain: string; outbound: boolean; inbound: boolean; mailDelayed: boolean; directUploads: boolean; undoSeconds: number; maxAttachmentBytes: number; publicService: boolean; requireTwoStep: boolean; plans: Plan[] }
 export interface Me {
   id: string; firstName: string; lastName: string; username: string; address: string; role: string; permissions: string[]; hasPhoto: boolean; photoVersion: string | null;
   signatureHtml: string; prefs: { theme?: 'system' | 'light' | 'dark'; accent?: string; loadImages?: boolean }; createdAt: string;
-  recoveryEmail: string | null; recoveryEmailVerified: boolean; recoveryPhone: string | null; twoStep: boolean; premiumInterest: boolean;
+  recoveryEmail: string | null; recoveryEmailVerified: boolean; recoveryPhone: string | null; twoStep: boolean; twoStepNeeded: boolean; premiumInterest: boolean;
   storage: { used: number; limit: number }; plan: { id: string; name: string; scheduleSend: boolean; customAccent: boolean; maxLabels: number; maxRules: number };
 }
 export interface Summary {
@@ -48,14 +49,15 @@ export interface Summary {
 export type Scan = 'uploading' | 'pending' | 'clean' | 'infected' | 'failed' | 'not_scanned';
 export interface FileInfo { id: string; filename: string; contentType: string; size: number; inline: boolean; scan: Scan }
 export interface Message extends Summary {
-  cc: Person[]; bcc: Person[]; html: string; quotedHtml: string; hasRemoteImages: boolean; sizeBytes: number; auth: { spf: string; dkim: string; dmarc: string } | null;
+  cc: Person[]; bcc: Person[]; html: string; quotedHtml: string; hasRemoteImages: boolean; sizeBytes: number; auth: { spf: string; dkim: string; dmarc: string; verified?: string | null; trusted?: boolean } | null;
   attachments: FileInfo[]; deliveries: { recipient: string; status: string; detail: string; at: string }[];
   thread: { id: string; from: Person; preview: string; date: string; folder: string; isRead: boolean }[];
 }
 export interface Label { id: string; name: string; color: string; unread: number }
 export interface Counts { folders: Record<string, { total: number; unread: number }>; starred: number; important: number; labels: Label[] }
 
-export const useConfig = () => useQuery({ queryKey: ['config'], queryFn: () => get<Config>('/config'), staleTime: 60_000, refetchInterval: 120_000 }).data;
+export const configQuery = { queryKey: ['config'], queryFn: () => get<Config>('/config'), staleTime: 60_000, refetchInterval: 120_000 };
+export const useConfig = () => useQuery(configQuery).data;
 export const meQuery = {
   queryKey: ['me'], staleTime: 30_000,
   queryFn: () => get<Me>('/me').catch((e) => { if (e.status === 401) return null; throw e; }),
@@ -63,3 +65,8 @@ export const meQuery = {
 /** Only for screens behind the sign-in guard, where the account is known to be loaded. */
 export const useMe = () => useQuery(meQuery).data!;
 export const useCounts = () => useQuery({ queryKey: ['counts'], queryFn: () => get<Counts>('/mail/counts'), refetchInterval: 15_000 }).data;
+export async function signOut() {
+  await post('/auth/logout').catch(() => {});
+  queryClient.clear();
+  location.assign('/login');
+}

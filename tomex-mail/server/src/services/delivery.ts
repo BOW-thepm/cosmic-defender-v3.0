@@ -4,13 +4,15 @@ import { config } from '../config.ts';
 import { setting, type Ctx } from '../context.ts';
 import type { Queryable, Row } from '../db/index.ts';
 import { addressOf, localKey, type Address } from '../lib/address.ts';
+import { readChecked } from '../lib/storage.ts';
 import { cleanHtml, escapeHtml, htmlToText, previewOf } from '../lib/html.ts';
 import { type LinkMail, writeLinkMail } from './links.ts';
 import { settleBlocked, usable, usableSql, type ScanStatus } from './scanning.ts';
 import { spamScore, type AuthResults } from './spam.ts';
+import { isTrusted } from './trusted.ts';
 
 export interface IncomingFile {
-  filename: string; contentType: string; size: number; storageKey: string | null; contentId?: string | null; scan: ScanStatus;
+  filename: string; contentType: string; size: number; storageKey: string | null; contentId?: string | null; scan: ScanStatus; sha256?: string | null;
 }
 export interface Incoming {
   from: Address; to: Address[]; cc: Address[]; subject: string; html: string; text: string;
@@ -30,16 +32,32 @@ const bytes = (...parts: string[]) => parts.reduce((n, p) => n + Buffer.byteLeng
 /** Addresses every mail domain has to answer (RFC 2142), plus DMARC reports. The longest-standing owner receives them. */
 const ROLE_KEYS = new Set(['postmaster', 'abuse', 'hostmaster', 'dmarc']);
 
-/** Finds an active mailbox for one of our addresses. */
-export async function findMailbox(q: Queryable, address: string): Promise<Row | null> {
+export type Lookup = { box: Row } | { box: null; mailboxId: string | null; reason: string };
+
+/**
+ * Says whether an address takes mail right now.
+ *   active, suspended   yes. A suspended holder can't sign in, but nothing sent to them is lost.
+ *   deactivated         yes for a grace period (a setting, 30 days at first), then refused.
+ *   archived, closing   refused.
+ * Every refusal has a reason, which callers log.
+ */
+export async function lookUp(q: Queryable, address: string): Promise<Lookup> {
+  const none = { box: null, mailboxId: null, reason: 'No such mailbox' };
   const key = localKey(address);
-  if (!key) return null;
-  const select = 'select u.id, u.username, u.storage_used, p.storage_bytes from users u join plans p on p.id = u.plan_id';
-  const [user] = ROLE_KEYS.has(key)
+  if (!key) return none;
+  const select = `select u.id, u.username, u.status, u.storage_used, p.storage_bytes, u.status = 'deactivated'
+      and u.status_changed_at > now() - make_interval(days => (select (value #>> '{}')::int from settings where key = 'deactivated_grace_days')) as in_grace
+    from users u join plans p on p.id = u.plan_id`;
+  const [u] = ROLE_KEYS.has(key)
     ? await q.query(`${select} where u.role = 'owner' and u.status = 'active' order by u.created_at limit 1`)
-    : await q.query(`${select} where u.username_key = $1 and u.status = 'active'`, [key]);
-  return user ?? null;
+    : await q.query(`${select} where u.username_key = $1`, [key]);
+  if (!u) return none;
+  if (!['active', 'suspended'].includes(u.status) && !u.in_grace) return { box: null, mailboxId: u.id, reason: u.status === 'closing' ? 'Mailbox closed' : `Mailbox ${u.status}` };
+  // Its holder can't make room while locked out, so there is as much again before mail has to wait.
+  if (u.status !== 'active') u.storage_bytes = Number(u.storage_bytes) * 2;
+  return { box: u };
 }
+export const findMailbox = async (q: Queryable, address: string): Promise<Row | null> => (await lookUp(q, address)).box;
 
 async function threadFor(q: Queryable, userId: string, ids: (string | null | undefined)[]): Promise<string> {
   const known = ids.filter(Boolean);
@@ -65,9 +83,15 @@ export async function deliverLocal(q: Queryable, mailbox: Row, m: Incoming): Pro
   // A sending server that missed our reply will retry; the same message must not land twice.
   const [copy] = await q.query(`select id, folder from messages where user_id = $1 and message_id = $2 and from_address = $3 and folder not in ('sent','drafts','outbox') limit 1`, [mailbox.id, m.messageId, sender]);
   if (copy) return { ok: true, id: copy.id, folder: copy.folder };
+  const trusted = !m.system && await isTrusted(q, sender, m.auth);
+  const auth = m.auth && { ...m.auth, trusted };
   const score = m.system ? 0 : spamScore({ ...m, html, text, attachments: m.files });
   const [verdict] = await q.query('select verdict from sender_verdicts where user_id = $1 and address = $2', [mailbox.id, sender]);
-  const isSpam = !m.system && (verdict ? verdict.verdict === 'spam' : score >= (await setting<number>(q, 'spam_threshold')));
+  // "Not spam" is remembered by address, and an address is easy to fake. It counts only when the message proves its sender,
+  // or came from inside Tomex, where senders are signed in.
+  const domain = sender.slice(sender.lastIndexOf('@') + 1);
+  const allowed = trusted || (verdict?.verdict === 'allow' && (!m.auth || m.auth.verified === domain));
+  const isSpam = !m.system && (verdict?.verdict === 'spam' || (!allowed && score >= (await setting<number>(q, 'spam_threshold'))));
 
   const infected = m.files.some((f) => f.scan === 'infected');
   const effects = { folder: isSpam || infected ? 'spam' : 'inbox', read: false, star: false, important: m.important ?? false, labels: new Set<string>() };
@@ -93,14 +117,15 @@ export async function deliverLocal(q: Queryable, mailbox: Row, m: Incoming): Pro
     [mailbox.id, await threadFor(q, mailbox.id, [m.inReplyTo, ...(m.references ?? [])]), effects.folder,
       effects.folder === 'inbox' ? null : 'inbox', m.from.name, sender, JSON.stringify(m.to), JSON.stringify(m.cc),
       recipientsText(m.to, m.cc), m.subject, previewOf(text), html, text, effects.read, effects.star, effects.important,
-      m.messageId, m.inReplyTo ?? null, m.references ?? [], size, score, m.auth ? JSON.stringify(m.auth) : null, m.date ?? new Date(),
+      m.messageId, m.inReplyTo ?? null, m.references ?? [], size, score, auth ? JSON.stringify(auth) : null, m.date ?? new Date(),
       ['trash', 'spam'].includes(effects.folder) ? new Date() : null]);
   for (const f of m.files) {
     await q.query(
-      `insert into attachments (user_id, message_id, filename, content_type, size_bytes, storage_key, content_id, scan_status)
-       values ($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [mailbox.id, row!.id, f.filename, f.contentType, f.size, f.storageKey, f.contentId ?? null, f.scan]);
+      `insert into attachments (user_id, message_id, filename, content_type, size_bytes, storage_key, content_id, scan_status, sha256)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [mailbox.id, row!.id, f.filename, f.contentType, f.size, f.storageKey, f.contentId ?? null, f.scan, f.sha256 ?? null]);
   }
+  if (!m.system) await q.query('update users set last_received_at = now() where id = $1', [mailbox.id]);
   for (const label of effects.labels) {
     await q.query('insert into message_labels (message_id, label_id, user_id) values ($1,$2,$3)', [row!.id, label, mailbox.id]);
   }
@@ -135,7 +160,7 @@ export async function sendSystemMail(q: Queryable, userId: string, to: string, k
     return;
   }
   // Asking twice sends one mail, not two.
-  await q.query(`delete from deliveries where user_id = $1 and message_id is null and status in ('queued','deferred') and system_mail->>'kind' = $2`, [userId, kind]);
+  await q.query(`delete from deliveries where user_id = $1 and message_id is null and status in ('queued','deferred') and system_mail->>'kind' = $2 and ($2 <> 'access_ended' or recipient = $3)`, [userId, kind, to]);
   await q.query(`insert into deliveries (user_id, system_mail, recipient, route, status) values ($1,$2::jsonb,$3,'external','queued')`, [userId, JSON.stringify({ kind }), to]);
 }
 
@@ -169,20 +194,21 @@ export async function dispatchDue(ctx: Ctx, batch = 25): Promise<number> {
         let route = 'external', status = config.outbound.smtpUrl ? 'queued' : 'held', detail = config.outbound.smtpUrl ? '' : HELD;
         if (localKey(address) !== null) {
           route = 'internal';
-          const mailbox = await findMailbox(q, address);
-          const result: LocalResult = mailbox
-            ? await deliverLocal(q, mailbox, {
+          const found = await lookUp(q, address);
+          const result: LocalResult = found.box
+            ? await deliverLocal(q, found.box, {
                 from: { name: m.from_name, address: m.from_address }, to: m.recipients_to, cc: m.recipients_cc, subject: m.subject,
                 html, text, messageId: m.message_id, inReplyTo: m.in_reply_to, references: m.reference_ids,
-                files: files.map((f) => ({ filename: f.filename, contentType: f.content_type, size: f.size_bytes, storageKey: f.storage_key, contentId: f.content_id, scan: f.scan_status })),
+                files: files.map((f) => ({ filename: f.filename, contentType: f.content_type, size: f.size_bytes, storageKey: f.storage_key, contentId: f.content_id, scan: f.scan_status, sha256: f.sha256 })),
               })
-            : { ok: false, reason: `There is no Tomex mailbox at ${address}.` };
+            : { ok: false, reason: found.mailboxId ? `${address} no longer accepts mail.` : `There is no Tomex mailbox at ${address}.` };
           status = result.ok ? 'delivered' : 'bounced';
           detail = result.ok ? '' : result.reason;
           if (!result.ok) await bounceNotice(q, m.user_id, m.subject, address, result.reason);
         }
         await q.query('insert into deliveries (user_id, message_id, recipient, route, status, detail) values ($1,$2,$3,$4,$5,$6)',
           [m.user_id, m.id, address, route, status, detail]);
+        if (status === 'delivered') await q.query('update users set last_sent_at = now() where id = $1', [m.user_id]);
       }
       return true;
     });
@@ -236,12 +262,13 @@ export async function deliverExternal(ctx: Ctx, batch = 20): Promise<number> {
       }
       const mail = await compose(ctx, d);
       if (!mail) {
-        await ctx.db.query(`update deliveries set status = 'bounced', detail = 'No longer needed: the recovery address changed.', updated_at = now() where id = $1`, [d.id]);
+        await ctx.db.query(`update deliveries set status = 'bounced', detail = 'Not sent. The mailbox or its recovery address changed first.', updated_at = now() where id = $1`, [d.id]);
         return;
       }
       const info = await relay().sendMail(mail);
       await ctx.db.query(`update deliveries set status = 'accepted', detail = $2, updated_at = now() where id = $1`,
         [d.id, String(info.response ?? '').slice(0, 300)]);
+      if (d.message_id) await ctx.db.query('update users set last_sent_at = now() where id = $1', [d.user_id]);
     } catch (err: any) {
       // Only a refusal of this message or recipient is permanent. A bad login or dead relay is ours to fix, so keep retrying.
       const refused = ['EENVELOPE', 'EMESSAGE'].includes(err.code) && err.responseCode >= 500;
@@ -280,7 +307,7 @@ async function compose(ctx: Ctx, d: Row) {
     subject: m!.subject, html: m!.body_html, text: m!.body_text, messageId: m!.message_id, date: m!.date,
     inReplyTo: m!.in_reply_to ?? undefined, references: m!.reference_ids,
     attachments: await Promise.all(files.map(async (f) => ({
-      filename: f.filename, contentType: f.content_type, content: await ctx.blobs.get(f.storage_key), cid: f.content_id ?? undefined,
+      filename: f.filename, contentType: f.content_type, content: await readChecked(ctx.blobs, f.storage_key, f.sha256), cid: f.content_id ?? undefined,
     }))),
     envelope: { from: m!.from_address, to: d.recipient },
   };

@@ -28,6 +28,10 @@ support sysadmin system team test tls tomex tomexmail tomexsecurity tomexsupport
 updates usenet uucp verify verification webmail webmaster www
 `.trim().split(/\s+/));
 
+/** Names Tomex writes from or answers itself. A person holding one could pose as the service, so even administrators can't assign them. */
+const SYSTEM = new Set(['security', 'hello', 'mailerdaemon', 'noreply', 'donotreply', 'root', 'undisclosedrecipients', 'postmaster', 'abuse', 'hostmaster', 'dmarc']);
+export const isSystemName = (username: string) => SYSTEM.has(usernameKey(username)) || usernameKey(username).startsWith('tomex');
+
 export function isReserved(username: string): boolean {
   const key = usernameKey(username);
   return RESERVED.has(key) || key.startsWith('tomex') || /^(admin|support|security|noreply)\d*$/.test(key);

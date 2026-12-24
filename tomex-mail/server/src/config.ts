@@ -9,6 +9,7 @@ const env = process.env;
 /** Vercel functions have no lasting disk, share many small instances, and cap requests at 4.5 MB (files go straight to storage). */
 const vercel = Boolean(env.VERCEL);
 const production = env.NODE_ENV === 'production' || vercel;
+const publicService = env.PUBLIC_SERVICE === 'true';
 const dataDir = resolve(env.DATA_DIR ?? join(root, '.data'));
 
 /** Comma-separated: any of api, worker, smtp. A Vercel function only ever serves the API. */
@@ -65,7 +66,11 @@ export const config = {
     /** Raw incoming mail and quarantined files. Only the mail host has this bucket's name and keys. */
     mailBucket: env.S3_MAIL_BUCKET, accessKeyId: need('S3_ACCESS_KEY_ID'), secretAccessKey: need('S3_SECRET_ACCESS_KEY'),
   } : undefined,
+  /** Off: a private company service where administrators create every mailbox. On: public sign-up, plans and marketing pages return. */
+  publicService,
   requireAdmin2fa: env.REQUIRE_ADMIN_2FA ? env.REQUIRE_ADMIN_2FA === 'true' : production,
+  /** Everyone, not only staff. A company installation in production can't turn it off. */
+  requireTwoStep: !publicService && (production || env.REQUIRE_TWO_STEP !== 'false'),
   outbound: {
     smtpUrl: env.OUTBOUND_SMTP_URL,
     dkimSelector: env.DKIM_SELECTOR ?? 'tomex1',

@@ -47,6 +47,14 @@ export function diskStore(root = join(config.dataDir, 'blobs')): BlobStore {
   };
 }
 
+export const sha256 = (data: Buffer) => createHash('sha256').update(data).digest('hex');
+/** Reads bytes back and proves they are the ones that were checked. Anything recorded before hashes were kept passes. */
+export async function readChecked(blobs: BlobStore, key: string, expected: string | null | undefined): Promise<Buffer> {
+  const data = await blobs.get(key);
+  if (expected && sha256(data) !== expected) throw new Error('A stored file no longer matches what was checked');
+  return data;
+}
+
 const UPLOAD_SECONDS = 600, DOWNLOAD_SECONDS = 60;
 
 export function s3Store(s3 = config.s3!): BlobStore {
@@ -74,7 +82,7 @@ export function s3Store(s3 = config.s3!): BlobStore {
     async put(area, data) {
       const key = newKey(area);
       // The hash makes storage refuse bytes that were damaged on the way.
-      await call('PUT', key, { body: new Uint8Array(data), headers: { 'x-amz-content-sha256': createHash('sha256').update(data).digest('hex') } });
+      await call('PUT', key, { body: new Uint8Array(data), headers: { 'x-amz-content-sha256': sha256(data) } });
       return key;
     },
     get: async (key) => Buffer.from(await (await call('GET', key)).arrayBuffer()),

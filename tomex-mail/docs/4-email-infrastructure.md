@@ -6,10 +6,11 @@
 
 | Part | State | What is missing |
 | --- | --- | --- |
-| Mail between Tomex accounts | Implemented and tested | |
+| Mail between Tomex mailboxes | Implemented and tested | |
 | Queue, retries, bounce notices | Implemented and tested | |
 | Rate limits, daily caps, abuse reports | Implemented and tested | |
-| Spam scoring | Implemented, basic | Rspamd before a public launch |
+| Spam scoring | Implemented, basic | Rspamd if the spam volume grows |
+| Trusted senders, by proven domain | Implemented and tested with messages signed by the tests | A real message from each trusted sender |
 | Sending to other providers | Outside setup | A relay account |
 | DKIM signing | Outside setup | A key and a DNS record |
 | Receiving, with SPF, DKIM and DMARC checks | Outside setup | A server with port 25 open, and MX records |
@@ -27,7 +28,7 @@ The control panel shows the live version under **Domain and systems**, including
 
 ### 1. Confirm the domain
 
-Establish that you own `tomex.com` and control its DNS. This has not been checked. **If the domain already handles mail, changing its MX records will cut that mail off.** Trying a spare domain or subdomain first is safer.
+`tomex.com` has not been bought. Choose a domain the company owns, control its DNS, and set `MAIL_DOMAIN`. **If the domain already handles mail, changing its MX records will cut that mail off**, so a subdomain or spare domain is safer.
 
 ### 2. Choose hosting
 
@@ -74,10 +75,11 @@ Don't call an address operational until all of these have happened:
 - [ ] A message to a non-existent outside address produces a bounce notice
 - [ ] The server refuses to relay mail between two outside addresses
 - [ ] ClamAV catches the harmless EICAR test file
+- [ ] A Claude sign-in email arrives in the inbox within a minute, and the reader says it was confirmed as sent by its domain
 
 ### 8. Open slowly
 
-Start with invited people and low caps. Read DMARC reports for a few weeks, then move from `p=none` to `quarantine` and `reject`. Watch bounce and complaint rates at the relay. Bounces reported later, by returned email or relay webhook, are not matched to the original message yet.
+Start with two or three mailboxes and low caps. Read DMARC reports for a few weeks, then move from `p=none` to `quarantine` and `reject`. Watch bounce and complaint rates at the relay. Bounces reported later, by returned email or relay webhook, are not matched to the original message yet.
 
 ## Building IMAP
 

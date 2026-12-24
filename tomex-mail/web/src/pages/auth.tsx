@@ -8,7 +8,7 @@ import { Logo, Stamp } from '../stamp.tsx';
 import { Button, Field, Notice, SecretKey, useAction, useTitle } from '../ui.tsx';
 import { cleanUsername, useAvailability } from './landing.tsx';
 
-function Shell({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
+export function Shell({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (
     <div className="auth">
       <header><Link to="/" aria-label="Tomex home" style={{ textDecoration: 'none' }}><Logo size={32} /></Link></header>
@@ -18,7 +18,7 @@ function Shell({ children, aside }: { children: ReactNode; aside?: ReactNode }) 
 }
 
 /** Waits for the new account to load, so the guard on the next page never sees the old signed-out answer. */
-const signedIn = () => queryClient.fetchQuery({ ...meQuery, staleTime: 0 });
+export const signedIn = () => queryClient.fetchQuery({ ...meQuery, staleTime: 0 });
 
 export function Login() {
   useTitle('Sign in');
@@ -30,6 +30,7 @@ export function Login() {
   const [code, setCode] = useState('');
   const action = useAction();
   const next = params.get('next');
+  const open = useConfig()?.publicService;
   const done = async (r: { step: string; ticket?: string }) => {
     if (r.step === 'code') return setTicket(r.ticket!);
     await signedIn();
@@ -56,7 +57,8 @@ export function Login() {
             <Field label="Tomex address" value={address} onChange={(e) => setAddress(e.target.value)} autoFocus autoComplete="username" autoCapitalize="none" spellCheck={false} error={action.on('address')} hint="You can leave out the part after @." />
             <Field label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" error={action.on('password')} />
             <Button type="submit" kind="primary full" busy={action.busy}>Sign in</Button>
-            <div className="row wrap" style={{ justifyContent: 'space-between' }}><Link to="/recover">Forgot your password?</Link><Link to="/register">Create an account</Link></div>
+            <div className="row wrap" style={{ justifyContent: 'space-between' }}><Link to="/recover">Forgot your password?</Link>{open && <Link to="/register">Create an account</Link>}</div>
+            {open === false && <p className="small muted">Mailboxes are created by your Tomex administrator. New here? Open the link they sent you.</p>}
           </>
         )}
       </form>
@@ -66,7 +68,7 @@ export function Login() {
 
 const STEPS = ['Name', 'Address', 'Password', 'Recovery'];
 
-function strength(p: string) {
+export function strength(p: string) {
   if (!p) return null;
   if (p.length < 10) return { label: `${10 - p.length} more to go`, value: p.length / 25 };
   const variety = new Set(p).size;
@@ -237,7 +239,7 @@ export function Recover() {
         </div>
       ) : (
         <form className="stack" onSubmit={submit} noValidate>
-          <div><h1>{token ? 'Choose a new password' : 'Get back into your account'}</h1>{!token && <p className="muted">Use the recovery key from when you signed up, or a link sent to your recovery email.</p>}</div>
+          <div><h1>{token ? 'Choose a new password' : 'Get back into your account'}</h1>{!token && <p className="muted">Use the recovery key you saved when you set it up, or a link sent to your recovery email.</p>}</div>
           {action.general('address', 'recoveryKey', 'password') && <Notice kind="bad">{action.general('address', 'recoveryKey', 'password')}</Notice>}
           {token ? newPassword : <>
             <div className="segmented" role="radiogroup" aria-label="Recovery method">

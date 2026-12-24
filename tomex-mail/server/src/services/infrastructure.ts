@@ -11,11 +11,11 @@ export function components(ctx: Ctx, mail: MailStatus): { name: string; state: S
   const age = mail.lastSeen ? `Last heard from ${new Date(mail.lastSeen * 1000).toISOString().replace('T', ' ').slice(0, 16)} UTC.` : 'It has never reported.';
   const down = mail.worker === 'down' || mail.smtp === 'down';
   const [scannerOn, version] = [!['none', 'down'].includes(mail.scanner), mail.scanner.replace('/', ', definitions ').replace('/', ' of ')];
-  return [
+  const all: { name: string; state: State; detail: string }[] = [
     { name: 'Mail host', state: mail.worker !== 'up' ? 'down' : down ? 'down' : 'working', detail: mail.worker !== 'up' ? `Not responding. Messages wait safely in the queue until it is back. ${age}` : mail.smtp === 'down' ? 'Sending works, but the incoming mail server has stopped. Other providers will keep trying for several days.' : 'Reporting every 15 seconds.' },
     { name: 'File storage', state: ctx.blobs.direct ? 'working' : 'needs_setup', detail: ctx.blobs.direct ? 'Private object storage, reached with links that expire.' : 'Files are on this machine’s disk. Set S3_BUCKET before running the web app and mail host separately.' },
     { name: 'Mail between Tomex accounts', state: 'working', detail: 'Delivered directly into the recipient’s mailbox.' },
-    { name: 'Spam scoring and sender choices', state: 'working', detail: 'Built-in heuristics. Plan to put Rspamd in front before opening to the public.' },
+    { name: 'Spam scoring and sender choices', state: 'working', detail: 'Built-in heuristics. Trusted senders skip scoring only when their signature checks out.' },
     { name: 'Rate limits and daily send caps', state: 'working', detail: 'Enforced in the database across all processes.' },
     { name: 'Delivery queue, retries and bounce notices', state: 'working', detail: 'Eight attempts over about two days, then a notice to the sender.' },
     { name: 'Database', state: ctx.db.kind === 'postgres' ? 'working' : 'needs_setup', detail: ctx.db.kind === 'postgres' ? 'PostgreSQL.' : 'Running on the embedded development database. Set DATABASE_URL to use PostgreSQL.' },
@@ -28,6 +28,7 @@ export function components(ctx: Ctx, mail: MailStatus): { name: string; state: S
     { name: 'IMAP and app passwords', state: 'not_built', detail: 'Mail apps cannot connect yet. See the infrastructure plan.' },
     { name: 'Payments', state: 'not_built', detail: 'Plans can be granted here by staff. No payment provider is connected.' },
   ];
+  return config.publicService ? all : all.filter((c) => c.name !== 'Payments');
 }
 
 export function expectedRecords(mail: MailStatus) {

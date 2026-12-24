@@ -1,8 +1,11 @@
 import { z } from 'zod';
 import { config } from '../config.ts';
+import { setting } from '../context.ts';
+import { AppError } from '../lib/errors.ts';
 import { limit } from '../lib/ratelimit.ts';
 import * as accounts from '../services/accounts.ts';
-import { clientOf, COOKIE, optionalEmail, optionalPhone, parse, setSession, type Routes } from './http.ts';
+import { completeSetup, setupInfo } from '../services/mailboxes.ts';
+import { clientOf, COOKIE, optionalEmail, optionalPhone, parse, publicOnly, setSession, type Routes } from './http.ts';
 import { hashToken } from '../lib/crypto.ts';
 import { mailStatus, sending, type MailStatus } from '../services/status.ts';
 
@@ -15,15 +18,18 @@ export const authRoutes: Routes = (app, ctx) => {
   app.get('/api/config', async () => ({
     mailDomain: config.mailDomain, ...outside(await mailStatus(ctx.db)), directUploads: Boolean(ctx.blobs.direct),
     undoSeconds: config.undoSeconds, maxAttachmentBytes: config.maxAttachmentBytes,
-    plans: (await ctx.db.query('select * from plans order by storage_bytes')).map((p) => ({ ...p, storage_bytes: Number(p.storage_bytes) })),
+    publicService: config.publicService, requireTwoStep: config.requireTwoStep,
+    plans: config.publicService ? (await ctx.db.query('select * from plans order by storage_bytes')).map((p) => ({ ...p, storage_bytes: Number(p.storage_bytes) })) : [],
   }));
 
   app.get('/api/auth/username', async (req) => {
+    publicOnly();
     await limit(ctx.db, `username:${req.ip}`, 120, 60);
     return accounts.checkUsername(ctx.db, parse(z.object({ u: z.string().max(100) }), req.query).u);
   });
 
   app.post('/api/auth/register', async (req, reply) => {
+    if (!config.publicService || !(await setting<boolean>(ctx.db, 'registration_open'))) throw new AppError(403, 'registration_closed', config.publicService ? 'Tomex is not accepting new accounts at the moment.' : 'Mailboxes here are created by an administrator.');
     const body = parse(z.object({
       firstName: name('first name'), lastName: name('last name'), username: z.string().max(100), password,
       recoveryEmail: optionalEmail, recoveryPhone: optionalPhone,
@@ -48,6 +54,20 @@ export const authRoutes: Routes = (app, ctx) => {
     const body = parse(z.object({ ticket: z.string().max(100), code: z.string().min(6, 'Enter the 6-digit code.').max(30) }), req.body);
     return finish(reply, await accounts.loginWithCode(ctx, body.ticket, body.code, clientOf(req)));
   });
+  // An administrator's setup link. The token travels in the body, so it stays out of server logs.
+  const token = z.string().min(20, 'That link is incomplete. Open it again from your email.').max(100);
+  app.post('/api/auth/setup/check', async (req) => {
+    await limit(ctx.db, `setup:${req.ip}`, 30, 3600);
+    return setupInfo(ctx, parse(z.object({ token }), req.body).token);
+  });
+  app.post('/api/auth/setup', async (req, reply) => {
+    await limit(ctx.db, `setup:${req.ip}`, 30, 3600);
+    const body = parse(z.object({ token, password }), req.body);
+    const { session, ...rest } = await completeSetup(ctx, body.token, body.password, clientOf(req));
+    if (session) setSession(reply, session);
+    return { ...rest, signedIn: Boolean(session) };
+  });
+
   app.post('/api/auth/logout', async (req, reply) => {
     const token = req.cookies[COOKIE];
     if (token) await ctx.db.query('delete from sessions where token_hash = $1', [hashToken(token)]);

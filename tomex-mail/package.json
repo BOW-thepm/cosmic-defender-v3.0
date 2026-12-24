@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Tomex Mail: an independent personal email service",
+  "description": "Tomex Mail: company-controlled email",
   "engines": {
     "node": ">=22.18"
   },

@@ -1,3 +1,4 @@
+import './public.ts';
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { boot, PASSWORD } from './helpers.ts';
@@ -162,5 +163,10 @@ test('admin: members are refused everywhere, roles are enforced, suspension is i
   assert.equal((await member.get('/api/me')).status, 401);
   assert.equal((await member.post('/api/auth/login', { address: 'plain', password: PASSWORD })).status, 403);
   assert.equal((await support.post(`/api/admin/users/${plain}/restore`)).status, 200);
-  assert.ok((await owner.get('/api/admin/audit')).body.some((e: any) => e.detail === 'Sent spam'));
+  assert.ok((await owner.get('/api/admin/audit')).body.entries.some((e: any) => e.detail.includes('Sent spam')));
+  const soon = new Date(Date.now() + 3.6e6).toISOString();
+  assert.equal((await member.signIn('plain')).status, 200);
+  assert.equal((await member.post(`/api/mail/drafts/${await member.draft(['boss@tomex.com'], 'Later')}/send`, { sendAt: soon })).body.error.code, 'plan', 'Premium features stay behind their plan');
+  assert.equal((await owner.get('/api/config')).body.plans.length, 2);
+  assert.equal((await owner.post('/api/account/premium-interest')).status, 200);
 });

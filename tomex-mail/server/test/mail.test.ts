@@ -146,7 +146,9 @@ test('limits: program files, plan features, storage and daily sends', async () =
   const id = await ada.draft(['ben@tomex.com'], 'Files');
   const exe = await ada.call('POST', `/api/mail/drafts/${id}/attachments`, '--x\r\ncontent-disposition: form-data; name="file"; filename="run.exe"\r\n\r\nMZ\r\n--x--\r\n', { 'content-type': 'multipart/form-data; boundary=x' });
   assert.equal(exe.status, 415);
-  assert.equal((await ada.post(`/api/mail/drafts/${id}/send`, { sendAt: new Date(Date.now() + 3.6e6).toISOString() })).body.error.code, 'plan');
+  const later = await ada.draft(['ben@tomex.com'], 'Later');
+  assert.equal((await ada.post(`/api/mail/drafts/${later}/send`, { sendAt: new Date(Date.now() + 3.6e6).toISOString() })).status, 200, 'every company mailbox can send later');
+  assert.equal((await ada.post(`/api/mail/messages/${later}/unsend`)).status, 200);
   assert.equal((await ada.post(`/api/mail/drafts/${await ada.draft([], 'x')}/send`)).body.error.code, 'no_recipients');
   assert.equal((await ada.post(`/api/mail/drafts/${await ada.draft(['not-an-address'], 'x')}/send`)).body.error.code, 'bad_address');
   await t.db.query(`update settings set value = '1' where key = 'new_account_daily_limit'`);

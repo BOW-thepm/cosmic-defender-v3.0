@@ -234,8 +234,8 @@ export async function createDraft(ctx: Ctx, viewer: Viewer, mode: DraftMode, sou
         recipientsText(draft.to, draft.cc), draft.subject, body, htmlToText(body), '', draft.quoted, newMessageId(), draft.inReplyTo, draft.references, Buffer.byteLength(body + draft.quoted)]);
     if (mode === 'forward') {
       await q.query(
-        `insert into attachments (user_id, message_id, filename, content_type, size_bytes, storage_key, content_id, scan_status)
-         select user_id, $1, filename, content_type, size_bytes, storage_key, content_id, scan_status from attachments where message_id = $2 and user_id = $3 and scan_status not in ('infected','uploading')`, [row!.id, source!.id, viewer.id]);
+        `insert into attachments (user_id, message_id, filename, content_type, size_bytes, storage_key, content_id, scan_status, sha256)
+         select user_id, $1, filename, content_type, size_bytes, storage_key, content_id, scan_status, sha256 from attachments where message_id = $2 and user_id = $3 and scan_status not in ('infected','uploading')`, [row!.id, source!.id, viewer.id]);
       await resize(q, row!.id);
     }
     return { id: row!.id as string };
@@ -326,18 +326,18 @@ export async function removeAttachment(ctx: Ctx, viewer: Viewer, draftId: string
 }
 
 export async function getAttachment(ctx: Ctx, viewer: Viewer, id: string) {
-  const [file] = await ctx.db.query('select filename, content_type, storage_key, size_bytes, scan_status from attachments where id = $1 and user_id = $2', [id, viewer.id]);
+  const [file] = await ctx.db.query('select filename, content_type, storage_key, size_bytes, scan_status, sha256 from attachments where id = $1 and user_id = $2', [id, viewer.id]);
   if (!file) throw notFound('That file');
   if (file.scan_status === 'infected') throw new AppError(410, 'infected', `${file.filename} was removed because it contains a virus.`);
   if (!usable(file.scan_status)) throw new AppError(423, 'not_checked', `${file.filename} hasn't passed the virus check yet. Try again in a minute.`);
-  return { filename: file.filename as string, contentType: file.content_type as string, key: file.storage_key as string, size: file.size_bytes as number };
+  return { filename: file.filename as string, contentType: file.content_type as string, key: file.storage_key as string, sha256: file.sha256 as string | null, size: file.size_bytes as number };
 }
 
 const RECIPIENTS = 'jsonb_array_length(recipients_to) + jsonb_array_length(recipients_cc) + jsonb_array_length(recipients_bcc)';
 
 /** Validates a draft and places it in the outbox. The worker dispatches it once the undo window closes. */
 export async function sendDraft(ctx: Ctx, viewer: Viewer, id: string, sendAt?: Date) {
-  if (sendAt && !viewer.schedule_send) throw new AppError(403, 'plan', 'Scheduled sending is part of Premium.');
+  if (sendAt && !viewer.schedule_send) throw new AppError(403, 'plan', config.publicService ? 'Scheduled sending is part of Premium.' : 'Sending later isn’t turned on for this mailbox. Ask your administrator.');
   if (sendAt && (sendAt.getTime() < Date.now() + 30_000 || sendAt.getTime() > Date.now() + 366 * 86_400_000)) throw new AppError(400, 'invalid', 'Choose a time in the next year.', 'sendAt');
   return ctx.db.tx(async (q) => {
     await q.query('select 1 from users where id = $1 for update', [viewer.id]); // serialises the daily-limit check
@@ -391,7 +391,7 @@ const duplicate = (err: any) => {
 
 export async function createLabel(ctx: Ctx, viewer: Viewer, name: string, color: string) {
   const [n] = await ctx.db.query('select count(*)::int as n from labels where user_id = $1', [viewer.id]);
-  if (n!.n >= viewer.max_labels) throw new AppError(403, 'plan', `The ${viewer.plan_name} plan includes ${viewer.max_labels} labels. Delete one to add another.`);
+  if (n!.n >= viewer.max_labels) throw new AppError(403, 'plan', `${config.publicService ? `The ${viewer.plan_name} plan includes` : 'A mailbox can have'} ${viewer.max_labels} labels. Delete one to add another.`);
   const [row] = await ctx.db.query('insert into labels (user_id, name, color) values ($1,$2,$3) returning id, name, color', [viewer.id, name, color]).catch(duplicate);
   return row!;
 }
@@ -407,7 +407,7 @@ export const listRules = (ctx: Ctx, viewer: Viewer) =>
 
 export async function createRule(ctx: Ctx, viewer: Viewer, r: { field: string; contains: string; action: string; labelId?: string }) {
   const [n] = await ctx.db.query('select count(*)::int as n from rules where user_id = $1', [viewer.id]);
-  if (n!.n >= viewer.max_rules) throw new AppError(403, 'plan', `The ${viewer.plan_name} plan includes ${viewer.max_rules} rules. Delete one to add another.`);
+  if (n!.n >= viewer.max_rules) throw new AppError(403, 'plan', `${config.publicService ? `The ${viewer.plan_name} plan includes` : 'A mailbox can have'} ${viewer.max_rules} rules. Delete one to add another.`);
   if (r.action === 'label') {
     const [label] = await ctx.db.query('select 1 from labels where id = $1 and user_id = $2', [r.labelId ?? null, viewer.id]);
     if (!label) throw new AppError(400, 'invalid', 'Choose a label for this rule.', 'labelId');
@@ -419,7 +419,7 @@ export const deleteRule = (ctx: Ctx, viewer: Viewer, id: string) => ctx.db.query
 export async function reportMessage(ctx: Ctx, viewer: Viewer, id: string, reason: string, note: string, shareExcerpt: boolean) {
   const m = await own(ctx.db, viewer, id);
   await ctx.db.query('insert into abuse_reports (reporter_id, sender, subject, reason, note, excerpt) values ($1,$2,$3,$4,$5,$6)',
-    [viewer.id, m.from_address, m.subject, reason, note, shareExcerpt ? m.body_text.slice(0, 2000) : null]);
+    [viewer.id, m.from_address, shareExcerpt ? m.subject : '', reason, note, shareExcerpt ? m.body_text.slice(0, 2000) : null]);
 }
 
 /** People you've written to or heard from, for the recipient field. */
