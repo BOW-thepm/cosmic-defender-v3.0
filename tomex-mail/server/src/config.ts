@@ -6,7 +6,9 @@ const root = resolve(import.meta.dirname, '../..');
 if (existsSync(join(root, '.env'))) process.loadEnvFile(join(root, '.env'));
 
 const env = process.env;
-const production = env.NODE_ENV === 'production';
+/** Vercel functions have no lasting disk, share many small instances, and cap requests at 4.5 MB. */
+const vercel = Boolean(env.VERCEL);
+const production = env.NODE_ENV === 'production' || vercel;
 const dataDir = resolve(env.DATA_DIR ?? join(root, '.data'));
 
 /** Production must supply APP_SECRET. Development keeps a generated one in .data so restarts don't break 2FA. */
@@ -30,13 +32,14 @@ export const config = {
   dataDir,
   host: env.HOST ?? '127.0.0.1',
   port: Number(env.PORT ?? 4000),
-  origin: env.APP_ORIGIN ?? `http://localhost:${env.PORT ?? 4000}`,
+  origin: env.APP_ORIGIN ?? (env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : `http://localhost:${env.PORT ?? 4000}`),
   /** Set only when running behind a reverse proxy that overwrites X-Forwarded-For. */
-  trustProxy: env.TRUST_PROXY === 'true',
+  trustProxy: vercel || env.TRUST_PROXY === 'true',
   mailDomain: (env.MAIL_DOMAIN ?? 'tomex.com').toLowerCase(),
   mailHost: env.MAIL_HOST ?? `mx1.${env.MAIL_DOMAIN ?? 'tomex.com'}`,
   secret: appSecret(),
   databaseUrl: env.DATABASE_URL,
+  databasePool: vercel ? 4 : 20,
   /** Comma-separated: any of api, worker, smtp. */
   processes: (env.PROCESSES ?? 'api,worker,smtp').split(',').map((s) => s.trim()),
   requireAdmin2fa: env.REQUIRE_ADMIN_2FA ? env.REQUIRE_ADMIN_2FA === 'true' : production,
@@ -51,7 +54,7 @@ export const config = {
     tlsKey: env.INBOUND_TLS_KEY_FILE ? readFileSync(env.INBOUND_TLS_KEY_FILE) : undefined,
   },
   clamd: env.CLAMD_HOST ? { host: env.CLAMD_HOST, port: Number(env.CLAMD_PORT ?? 3310) } : undefined,
-  maxAttachmentBytes: 20 * 1024 * 1024,
+  maxAttachmentBytes: (vercel ? 4 : 20) * 1024 * 1024,
   maxMessageBytes: 25 * 1024 * 1024,
   /** How long a sent message waits in the outbox so it can be called back. */
   undoSeconds: 10,

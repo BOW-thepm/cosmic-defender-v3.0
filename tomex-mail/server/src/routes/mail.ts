@@ -60,7 +60,7 @@ export const mailRoutes: Routes = (app, ctx) => {
     const draftId = parse(id, req.params).id;
     const file = await req.file({ limits: { fileSize: config.maxAttachmentBytes } });
     if (!file) throw new AppError(400, 'invalid', 'Choose a file to attach.');
-    const data = await file.toBuffer().catch(() => { throw new AppError(413, 'too_large', `${file.filename} is over 20 MB. Share a link to it instead.`); });
+    const data = await file.toBuffer().catch(() => { throw new AppError(413, 'too_large', `${file.filename} is over ${config.maxAttachmentBytes / 1024 / 1024} MB. Share a link to it instead.`); });
     const filename = (file.filename || 'attachment').replace(/[\r\n\0/\\]/g, '_').slice(0, 200);
     return mail.addAttachment(ctx, v, draftId, { filename, contentType: file.mimetype, data });
   });

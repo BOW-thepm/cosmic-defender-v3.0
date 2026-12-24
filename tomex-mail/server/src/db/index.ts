@@ -15,7 +15,7 @@ export interface Database extends Queryable {
 async function connectPostgres(url: string): Promise<Database> {
   const { default: pg } = await import('pg');
   pg.types.setTypeParser(20, Number); // bigint: every value here fits a double
-  const pool = new pg.Pool({ connectionString: url, max: 20 });
+  const pool = new pg.Pool({ connectionString: url, max: config.databasePool, idleTimeoutMillis: 5000 });
   pool.on('error', (err) => console.error('postgres pool error', err.message));
   const wrap = (c: { query: (t: string, p?: any[]) => Promise<{ rows: any[] }> }): Queryable => ({
     query: async (text, params) => (await c.query(text, params as any[])).rows,
@@ -58,12 +58,16 @@ async function connectEmbedded(dir?: string): Promise<Database> {
 }
 
 async function migrate(db: Database) {
-  await db.query('create table if not exists migrations (name text primary key, applied_at timestamptz not null default now())');
+  // Several copies can start at once; the first one applies each step and the rest wait, then see it done.
+  const lock = (q: Queryable) => q.query('select pg_advisory_xact_lock(7236401)');
+  await db.tx(async (q) => { await lock(q); await q.query('create table if not exists migrations (name text primary key, applied_at timestamptz not null default now())'); });
   const dir = join(import.meta.dirname, 'migrations');
   const applied = new Set((await db.query('select name from migrations')).map((r) => r.name));
   for (const name of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
     if (applied.has(name)) continue;
     await db.tx(async (q) => {
+      await lock(q);
+      if ((await q.query('select 1 from migrations where name = $1', [name])).length) return;
       for (const statement of splitSql(readFileSync(join(dir, name), 'utf8'))) await q.query(statement);
       await q.query('insert into migrations (name) values ($1)', [name]);
     });

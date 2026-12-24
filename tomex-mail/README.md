@@ -63,4 +63,5 @@ All in [`.env.example`](.env.example). Production requires `APP_SECRET`, and sho
 - [Brand and design system](docs/2-design-system.md)
 - [Backend and database](docs/3-backend.md)
 - [Email infrastructure: what works, what needs setup, how to go live](docs/4-email-infrastructure.md)
+- [Running on Vercel](docs/6-vercel.md)
 - [Quality report and known limits](docs/5-quality.md)
