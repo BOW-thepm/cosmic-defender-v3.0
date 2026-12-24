@@ -1,0 +1,412 @@
+import { config } from '../config.ts';
+import { setting, type Ctx, type Viewer } from '../context.ts';
+import type { Queryable, Row } from '../db/index.ts';
+import { addressOf, isEmail, type Address } from '../lib/address.ts';
+import { isBlockedFile, scan } from '../lib/clamav.ts';
+import { AppError, notFound } from '../lib/errors.ts';
+import { cleanHtml, escapeHtml, htmlToText, previewOf } from '../lib/html.ts';
+import { HELD, newMessageId, recipientsText } from './delivery.ts';
+
+export const FOLDERS = ['inbox', 'sent', 'drafts', 'outbox', 'archive', 'spam', 'trash'] as const;
+export type Folder = (typeof FOLDERS)[number];
+const PAGE = 40;
+
+export interface ListQuery {
+  folder?: Folder; view?: 'starred' | 'important'; label?: string; q?: string;
+  unread?: boolean; attachments?: boolean; cursor?: string;
+}
+
+/** Every query starts from the viewer's id. There is no function here that reads mail without one. */
+class Where {
+  params: unknown[];
+  parts: string[];
+  constructor(userId: string) {
+    this.params = [userId];
+    this.parts = ['m.user_id = $1'];
+  }
+  add(make: (n: string) => string, ...values: unknown[]) {
+    const start = this.params.length;
+    this.params.push(...values);
+    this.parts.push(make(`$${start + 1}`));
+  }
+  raw(sql: string) { this.parts.push(sql); }
+  toString() { return this.parts.join(' and '); }
+}
+
+const like = (text: string) => `%${text.replace(/[\\%_]/g, '\\$&')}%`;
+
+/** Understands from: to: subject: label: in: is: has: before: after:, quoted values, and plain words. */
+export function applySearch(where: Where, input: string) {
+  let scoped = false;
+  const words: string[] = [];
+  for (const match of input.matchAll(/(?:(\w+):)?(?:"([^"]*)"|(\S+))/g)) {
+    const op = match[1]?.toLowerCase();
+    const value = (match[2] ?? match[3] ?? '').trim();
+    if (!value) continue;
+    if (op === 'from') where.add((n) => `(m.from_name || ' ' || m.from_address) ilike ${n}`, like(value));
+    else if (op === 'to') where.add((n) => `m.recipients_text ilike ${n}`, like(value));
+    else if (op === 'subject') where.add((n) => `m.subject ilike ${n}`, like(value));
+    else if (op === 'label') where.add((n) => `exists (select 1 from message_labels x join labels l on l.id = x.label_id where x.message_id = m.id and lower(l.name) = lower(${n}))`, value);
+    else if (op === 'in' && (FOLDERS as readonly string[]).includes(value.toLowerCase())) { scoped = true; where.add((n) => `m.folder = ${n}`, value.toLowerCase()); }
+    else if (op === 'is' && ['unread', 'read', 'starred', 'important'].includes(value)) where.raw({ unread: 'not m.is_read', read: 'm.is_read', starred: 'm.is_starred', important: 'm.is_important' }[value]!);
+    else if (op === 'has' && value.startsWith('attach')) where.raw('exists (select 1 from attachments a where a.message_id = m.id)');
+    else if ((op === 'before' || op === 'after') && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value))) where.add((n) => `m.date ${op === 'before' ? '<' : '>='} ${n}::date`, value);
+    else words.push(op ? `${op} ${value}` : value);
+  }
+  const terms = words.join(' ').match(/[\p{L}\p{N}]+/gu);
+  if (terms) where.add((n) => `m.search @@ to_tsquery('simple', ${n})`, terms.map((t) => `${t}:*`).join(' & '));
+  if (!scoped) where.raw(`m.folder not in ('spam','trash')`);
+}
+
+const LABELS = `(select coalesce(json_agg(x.label_id), '[]'::json) from message_labels x where x.message_id = m.id) as labels`;
+
+const summary = (m: Row) => ({
+  id: m.id, threadId: m.thread_id, folder: m.folder, from: { name: m.from_name, address: m.from_address }, to: m.recipients_to,
+  subject: m.subject, preview: m.preview, date: m.date, sendAt: m.send_at, isRead: m.is_read, isStarred: m.is_starred, isImportant: m.is_important,
+  attachmentCount: m.attachment_count, labels: m.labels, undelivered: m.undelivered ?? false,
+});
+
+export async function listMessages(ctx: Ctx, viewer: Viewer, query: ListQuery) {
+  const where = new Where(viewer.id);
+  if (query.folder) where.add((n) => `m.folder = ${n}`, query.folder);
+  else if (query.q !== undefined) applySearch(where, query.q);
+  else where.raw(`m.folder not in ('spam','trash','drafts','outbox')`);
+  if (query.view === 'starred') where.raw('m.is_starred');
+  if (query.view === 'important') where.raw('m.is_important');
+  if (query.label) where.add((n) => `exists (select 1 from message_labels x where x.message_id = m.id and x.label_id = ${n})`, query.label);
+  if (query.unread) where.raw('not m.is_read');
+  if (query.attachments) where.raw('exists (select 1 from attachments a where a.message_id = m.id)');
+  if (query.cursor) {
+    const [date, id] = query.cursor.split('_');
+    if (!date || Number.isNaN(Date.parse(date)) || !/^[0-9a-f-]{36}$/.test(id ?? '')) throw new AppError(400, 'invalid', 'Reload the list and try again.');
+    where.add((n) => `(date_trunc('milliseconds', m.date), m.id) < (${n}::timestamptz, $${where.params.length}::uuid)`, date, id);
+  }
+  const rows = await ctx.db.query(
+    `select m.id, m.thread_id, m.folder, m.from_name, m.from_address, m.recipients_to, m.subject, m.preview, m.date, m.send_at, m.is_read, m.is_starred,
+            m.is_important, ${LABELS}, (select count(*)::int from attachments a where a.message_id = m.id) as attachment_count,
+            m.folder = 'sent' and exists (select 1 from deliveries d where d.message_id = m.id and d.status in ('held','bounced')) as undelivered
+     from messages m where ${where} order by date_trunc('milliseconds', m.date) desc, m.id desc limit ${PAGE + 1}`, where.params);
+  const more = rows.length > PAGE;
+  const items = rows.slice(0, PAGE);
+  const last = items.at(-1);
+  return { items: items.map(summary), nextCursor: more && last ? `${last.date.toISOString()}_${last.id}` : null };
+}
+
+export async function counts(ctx: Ctx, viewer: Viewer) {
+  const [folders, [flags], labels] = await Promise.all([
+    ctx.db.query('select folder, count(*)::int as total, (count(*) filter (where not is_read))::int as unread from messages where user_id = $1 group by folder', [viewer.id]),
+    ctx.db.query(`select (count(*) filter (where is_starred))::int as starred, (count(*) filter (where is_important))::int as important
+                  from messages where user_id = $1 and folder not in ('spam','trash','drafts','outbox')`, [viewer.id]),
+    ctx.db.query(`select l.id, l.name, l.color, (count(m.id) filter (where not m.is_read and m.folder not in ('spam','trash')))::int as unread
+                  from labels l left join message_labels x on x.label_id = l.id left join messages m on m.id = x.message_id
+                  where l.user_id = $1 group by l.id order by lower(l.name)`, [viewer.id]),
+  ]);
+  return {
+    folders: Object.fromEntries(FOLDERS.map((f) => [f, folders.find((r) => r.folder === f) ?? { total: 0, unread: 0 }]).map(([k, v]: any) => [k, { total: v.total, unread: v.unread }])),
+    starred: flags!.starred, important: flags!.important, labels,
+  };
+}
+
+async function own(q: Queryable, viewer: Viewer, id: string, lock = false): Promise<Row> {
+  const [m] = await q.query(`select * from messages where id = $1 and user_id = $2 ${lock ? 'for update' : ''}`, [id, viewer.id]);
+  if (!m) throw notFound('That message');
+  return m;
+}
+
+export async function getMessage(ctx: Ctx, viewer: Viewer, id: string) {
+  const [m] = await ctx.db.query(`select m.*, ${LABELS} from messages m where m.id = $1 and m.user_id = $2`, [id, viewer.id]);
+  if (!m) throw notFound('That message');
+  const [files, thread, deliveries] = await Promise.all([
+    ctx.db.query('select id, filename, content_type, size_bytes, content_id, scan_status from attachments where message_id = $1 order by filename', [id]),
+    ctx.db.query(
+      `select id, from_name, from_address, preview, date, folder, is_read from messages
+       where user_id = $1 and thread_id = $2 and (folder not in ('trash','spam','drafts','outbox') or id = $3) order by date`, [viewer.id, m.thread_id, id]),
+    m.folder === 'sent' ? ctx.db.query('select recipient, status, detail, updated_at from deliveries where message_id = $1 order by created_at', [id]) : [],
+  ]);
+  const byCid = new Map(files.filter((f) => f.content_id).map((f) => [f.content_id, f.id]));
+  const html = (m.body_html as string).replace(/src="cid:([^"]+)"/g, (_, cid) => (byCid.has(cid) ? `src="/api/mail/attachments/${byCid.get(cid)}?inline=1"` : 'src=""'));
+  return {
+    ...summary({ ...m, attachment_count: files.length }),
+    cc: m.recipients_cc, bcc: m.recipients_bcc, html, quotedHtml: m.quoted_html,
+    hasRemoteImages: /<img[^>]+src="https?:/i.test(html), sizeBytes: m.size_bytes, auth: m.auth_results,
+    attachments: files.map((f) => ({ id: f.id, filename: f.filename, contentType: f.content_type, size: f.size_bytes, inline: byCid.has(f.content_id) && html.includes(f.id), scan: f.scan_status })),
+    deliveries: deliveries.map((d) => ({ recipient: d.recipient, status: d.status, detail: d.detail, at: d.updated_at })),
+    thread: thread.map((t) => ({ id: t.id, from: { name: t.from_name, address: t.from_address }, preview: t.preview, date: t.date, folder: t.folder, isRead: t.is_read })),
+  };
+}
+
+export const ACTIONS = ['read', 'unread', 'star', 'unstar', 'important', 'unimportant', 'archive', 'inbox', 'trash', 'spam', 'not_spam', 'restore', 'label', 'unlabel', 'delete'] as const;
+export type Action = (typeof ACTIONS)[number];
+
+export async function act(ctx: Ctx, viewer: Viewer, ids: string[], action: Action, labelId?: string) {
+  const args = [viewer.id, ids];
+  const mine = 'user_id = $1 and id = any($2::uuid[])';
+  const flag = { read: 'is_read = true', unread: 'is_read = false', star: 'is_starred = true', unstar: 'is_starred = false', important: 'is_important = true', unimportant: 'is_important = false' }[action as string];
+  // previous_folder makes every move reversible. Drafts and sent mail only ever move to and from Trash.
+  const move = (to: string, from: string) =>
+    `update messages set previous_folder = folder, folder = '${to}', trashed_at = ${to === 'trash' || to === 'spam' ? 'now()' : 'null'} where ${mine} and folder in (${from}) returning id`;
+  return ctx.db.tx(async (q) => {
+    let changed: Row[] = [];
+    if (flag) changed = await q.query(`update messages set ${flag} where ${mine} returning id`, args);
+    else if (action === 'archive') changed = await q.query(move('archive', `'inbox'`), args);
+    else if (action === 'inbox') changed = await q.query(move('inbox', `'archive','spam'`), args);
+    else if (action === 'trash') changed = await q.query(move('trash', `'inbox','archive','spam','sent','drafts'`), args);
+    else if (action === 'spam' || action === 'not_spam') {
+      changed = await q.query(action === 'spam' ? move('spam', `'inbox','archive'`) : move('inbox', `'spam'`), args);
+      if (changed.length) {
+        await q.query(
+          `insert into sender_verdicts (user_id, address, verdict) select distinct user_id, from_address, $3 from messages
+           where user_id = $1 and id = any($2::uuid[]) and from_address <> '' on conflict (user_id, address) do update set verdict = excluded.verdict`,
+          [viewer.id, changed.map((r) => r.id), action === 'spam' ? 'spam' : 'allow']);
+      }
+    } else if (action === 'restore') {
+      const before = await q.query(`select id, folder, from_address from messages where ${mine} and previous_folder is not null`, args);
+      changed = await q.query(`update messages set folder = previous_folder, previous_folder = null, trashed_at = null where ${mine} and previous_folder is not null and folder <> 'outbox' returning id`, args);
+      const unspam = before.filter((b) => b.folder === 'spam').map((b) => b.from_address);
+      if (unspam.length) await q.query(`delete from sender_verdicts where user_id = $1 and verdict = 'spam' and address = any($2::text[])`, [viewer.id, unspam]);
+    } else if (action === 'delete') {
+      changed = await q.query(`delete from messages where ${mine} and folder in ('trash','spam','drafts') returning id`, args);
+    } else {
+      const [label] = await q.query('select id from labels where id = $1 and user_id = $2', [labelId ?? null, viewer.id]);
+      if (!label) throw notFound('That label');
+      changed = action === 'label'
+        ? await q.query(`insert into message_labels (message_id, label_id, user_id) select id, $3, user_id from messages where ${mine} on conflict do nothing returning message_id as id`, [...args, labelId])
+        : await q.query('delete from message_labels where user_id = $1 and message_id = any($2::uuid[]) and label_id = $3 returning message_id as id', [...args, labelId]);
+    }
+    return { changed: changed.map((r) => r.id as string) };
+  });
+}
+
+export async function emptyFolder(ctx: Ctx, viewer: Viewer, folder: 'trash' | 'spam') {
+  return { deleted: (await ctx.db.query('delete from messages where user_id = $1 and folder = $2 returning id', [viewer.id, folder])).length };
+}
+
+// --- Writing ---
+
+export interface DraftInput { to: Address[]; cc: Address[]; bcc: Address[]; subject: string; html: string; keepQuote?: boolean }
+export type DraftMode = 'new' | 'reply' | 'reply_all' | 'forward';
+
+const me = (viewer: Viewer): Address => ({ name: `${viewer.first_name} ${viewer.last_name}`, address: addressOf(viewer.username) });
+const show = (a: Address) => escapeHtml(a.name ? `${a.name} <${a.address}>` : a.address);
+const prefixed = (prefix: string, subject: string) => (new RegExp(`^${prefix}:`, 'i').test(subject) ? subject : `${prefix}: ${subject}`);
+
+async function assertRoom(viewer: Viewer, extra = 0) {
+  if (viewer.storage_used + extra > viewer.storage_bytes) {
+    throw new AppError(413, 'storage_full', 'Your storage is full. Empty Trash or delete large messages, then try again.');
+  }
+}
+
+export async function createDraft(ctx: Ctx, viewer: Viewer, mode: DraftMode, sourceId?: string, to?: Address[]) {
+  await assertRoom(viewer);
+  const self = me(viewer);
+  const draft = { to: to ?? [], cc: [] as Address[], subject: '', quoted: '', inReplyTo: null as string | null, references: [] as string[] };
+  return ctx.db.tx(async (q) => {
+    const source = mode === 'new' ? null : await own(q, viewer, sourceId ?? '00000000-0000-0000-0000-000000000000');
+    if (source) {
+      const from: Address = { name: source.from_name, address: source.from_address };
+      const when = source.date.toUTCString().replace(/:\d\d GMT/, ' UTC');
+      if (mode === 'forward') {
+        draft.subject = prefixed('Fwd', source.subject);
+        draft.quoted = `<p>Forwarded message</p><p>From: ${show(from)}<br>Date: ${when}<br>Subject: ${escapeHtml(source.subject)}<br>To: ${source.recipients_to.map(show).join(', ')}</p>${source.body_html}`;
+      } else {
+        const isMine = (a: Address) => a.address.toLowerCase() === self.address;
+        const wasMine = isMine(from);
+        draft.to = wasMine ? source.recipients_to : [from];
+        if (mode === 'reply_all') {
+          const seen = new Set(draft.to.map((a) => a.address.toLowerCase()));
+          draft.cc = [...(wasMine ? [] : source.recipients_to), ...source.recipients_cc].filter((a: Address) => !isMine(a) && !seen.has(a.address.toLowerCase()) && seen.add(a.address.toLowerCase()));
+        }
+        draft.subject = prefixed('Re', source.subject);
+        draft.inReplyTo = source.message_id;
+        draft.references = [...source.reference_ids, source.message_id].slice(-30);
+        draft.quoted = `<p>On ${when}, ${show(from)} wrote:</p><blockquote style="margin:0 0 0 12px;padding-left:12px;border-left:2px solid #9db0c6">${source.body_html}</blockquote>`;
+      }
+    }
+    const body = viewer.signature_html ? `<p></p><p></p>${viewer.signature_html}` : '';
+    const [row] = await q.query(
+      `insert into messages (user_id, thread_id, folder, from_name, from_address, recipients_to, recipients_cc, recipients_text, subject, body_html, body_text, preview, quoted_html,
+         is_read, message_id, in_reply_to, reference_ids, size_bytes)
+       values ($1, coalesce($2::uuid, gen_random_uuid()), 'drafts', $3,$4,$5::jsonb,$6::jsonb,$7,$8,$9,$10,$11,$12,true,$13,$14,$15::text[],$16) returning id`,
+      [viewer.id, mode === 'forward' ? null : source?.thread_id ?? null, self.name, self.address, JSON.stringify(draft.to), JSON.stringify(draft.cc),
+        recipientsText(draft.to, draft.cc), draft.subject, body, htmlToText(body), '', draft.quoted, newMessageId(), draft.inReplyTo, draft.references, Buffer.byteLength(body + draft.quoted)]);
+    if (mode === 'forward') {
+      await q.query(
+        `insert into attachments (user_id, message_id, filename, content_type, size_bytes, storage_key, content_id, scan_status)
+         select user_id, $1, filename, content_type, size_bytes, storage_key, content_id, scan_status from attachments where message_id = $2 and user_id = $3`, [row!.id, source!.id, viewer.id]);
+      await resize(q, row!.id);
+    }
+    return { id: row!.id as string };
+  });
+}
+
+const resize = (q: Queryable, id: string) => q.query(
+  `update messages m set size_bytes = octet_length(body_html) + octet_length(body_text) + octet_length(quoted_html) + octet_length(subject)
+     + coalesce((select sum(size_bytes) from attachments a where a.message_id = m.id), 0)::bigint where id = $1`, [id]);
+
+async function ownDraft(q: Queryable, viewer: Viewer, id: string) {
+  const m = await own(q, viewer, id, true);
+  if (m.folder !== 'drafts') throw new AppError(409, 'not_a_draft', 'This message has already been sent.');
+  return m;
+}
+
+export async function saveDraft(ctx: Ctx, viewer: Viewer, id: string, input: DraftInput) {
+  await assertRoom(viewer);
+  const html = cleanHtml(input.html);
+  const text = htmlToText(html);
+  await ctx.db.tx(async (q) => {
+    await ownDraft(q, viewer, id);
+    await q.query(
+      `update messages set recipients_to = $2::jsonb, recipients_cc = $3::jsonb, recipients_bcc = $4::jsonb, recipients_text = $5, subject = $6,
+         body_html = $7, body_text = $8, preview = $9, quoted_html = case when $10::boolean then quoted_html else '' end, date = now() where id = $1`,
+      [id, JSON.stringify(input.to), JSON.stringify(input.cc), JSON.stringify(input.bcc), recipientsText(input.to, input.cc, input.bcc), input.subject, html, text, previewOf(text), input.keepQuote ?? true]);
+    await resize(q, id);
+  });
+}
+
+export async function addAttachment(ctx: Ctx, viewer: Viewer, draftId: string, file: { filename: string; contentType: string; data: Buffer }) {
+  if (isBlockedFile(file.filename)) throw new AppError(415, 'blocked_file', `${file.filename} can't be attached. Programs and scripts are blocked to protect the people you write to.`);
+  await assertRoom(viewer, file.data.length);
+  const draft = await own(ctx.db, viewer, draftId);
+  if (draft.size_bytes + file.data.length > config.maxMessageBytes) throw new AppError(413, 'too_large', 'Attachments can add up to 25 MB per message. Remove one or share a link.');
+  let verdict: Awaited<ReturnType<typeof scan>>;
+  try {
+    verdict = await scan(file.data);
+  } catch {
+    throw new AppError(503, 'scan_unavailable', "The file couldn't be checked for viruses. Try attaching it again in a minute.");
+  }
+  if (verdict === 'infected') throw new AppError(422, 'infected', `${file.filename} contains a virus and wasn't attached.`);
+  const key = await ctx.blobs.put(file.data);
+  try {
+    return await ctx.db.tx(async (q) => {
+      await ownDraft(q, viewer, draftId);
+      const [row] = await q.query(
+        `insert into attachments (user_id, message_id, filename, content_type, size_bytes, storage_key, scan_status) values ($1,$2,$3,$4,$5,$6,$7) returning id`,
+        [viewer.id, draftId, file.filename, file.contentType, file.data.length, key, verdict]);
+      await resize(q, draftId);
+      return { id: row!.id as string, filename: file.filename, contentType: file.contentType, size: file.data.length, inline: false, scan: verdict };
+    });
+  } catch (err) {
+    await ctx.blobs.remove(key);
+    throw err;
+  }
+}
+
+export async function removeAttachment(ctx: Ctx, viewer: Viewer, draftId: string, attachmentId: string) {
+  await ctx.db.tx(async (q) => {
+    await ownDraft(q, viewer, draftId);
+    await q.query('delete from attachments where id = $1 and message_id = $2', [attachmentId, draftId]);
+    await resize(q, draftId);
+  });
+}
+
+export async function getAttachment(ctx: Ctx, viewer: Viewer, id: string) {
+  const [file] = await ctx.db.query('select filename, content_type, storage_key from attachments where id = $1 and user_id = $2', [id, viewer.id]);
+  if (!file) throw notFound('That file');
+  return { filename: file.filename as string, contentType: file.content_type as string, data: await ctx.blobs.get(file.storage_key) };
+}
+
+const RECIPIENTS = 'jsonb_array_length(recipients_to) + jsonb_array_length(recipients_cc) + jsonb_array_length(recipients_bcc)';
+
+/** Validates a draft and places it in the outbox. The worker dispatches it once the undo window closes. */
+export async function sendDraft(ctx: Ctx, viewer: Viewer, id: string, sendAt?: Date) {
+  if (sendAt && !viewer.schedule_send) throw new AppError(403, 'plan', 'Scheduled sending is part of Premium.');
+  if (sendAt && (sendAt.getTime() < Date.now() + 30_000 || sendAt.getTime() > Date.now() + 366 * 86_400_000)) throw new AppError(400, 'invalid', 'Choose a time in the next year.', 'sendAt');
+  return ctx.db.tx(async (q) => {
+    await q.query('select 1 from users where id = $1 for update', [viewer.id]); // serialises the daily-limit check
+    const m = await ownDraft(q, viewer, id);
+    const all: Address[] = [...m.recipients_to, ...m.recipients_cc, ...m.recipients_bcc];
+    if (!all.length) throw new AppError(400, 'no_recipients', 'Add at least one recipient.', 'to');
+    if (all.length > 100) throw new AppError(400, 'too_many', 'Send to 100 people or fewer at a time.', 'to');
+    const bad = all.find((a) => !isEmail(a.address));
+    if (bad) throw new AppError(400, 'bad_address', `“${bad.address}” isn't a complete email address.`, 'to');
+
+    const fresh = Date.now() - viewer.created_at.getTime() < 86_400_000;
+    const cap = fresh ? Math.min(viewer.daily_send_limit, await setting<number>(q, 'new_account_daily_limit')) : viewer.daily_send_limit;
+    const [used] = await q.query(
+      `select ((select count(*) from deliveries where user_id = $1 and message_id is not null and created_at > now() - interval '1 day')
+        + (select coalesce(sum(${RECIPIENTS}), 0) from messages where user_id = $1 and folder = 'outbox'))::int as n`, [viewer.id]);
+    if (used!.n + all.length > cap) throw new AppError(429, 'daily_limit', `This would pass your limit of ${cap} recipients a day${fresh ? ' for new accounts' : ''}. Your draft is saved.`);
+
+    const at = sendAt ?? new Date(Date.now() + config.undoSeconds * 1000);
+    await q.query(`update messages set folder = 'outbox', send_at = $2, date = now() where id = $1`, [id, at]);
+    return { id, sendAt: at, scheduled: Boolean(sendAt) };
+  });
+}
+
+export async function unsend(ctx: Ctx, viewer: Viewer, id: string) {
+  const [row] = await ctx.db.query(`update messages set folder = 'drafts', send_at = null where id = $1 and user_id = $2 and folder = 'outbox' returning id`, [id, viewer.id]);
+  if (!row) throw new AppError(409, 'already_sent', 'Too late to undo. The message has been sent.');
+}
+
+export async function retryDelivery(ctx: Ctx, viewer: Viewer, id: string) {
+  await own(ctx.db, viewer, id);
+  if (!config.outbound.smtpUrl) throw new AppError(409, 'outbound_off', HELD);
+  const rows = await ctx.db.query(
+    `update deliveries set status = 'queued', attempts = 0, next_attempt_at = now(), detail = '', updated_at = now()
+     where message_id = $1 and user_id = $2 and route = 'external' and status in ('held','bounced') returning id`, [id, viewer.id]);
+  return { queued: rows.length };
+}
+
+// --- Organising ---
+
+export const LABEL_COLORS = ['ink', 'sky', 'sea', 'leaf', 'marigold', 'brick', 'rose', 'plum'] as const;
+
+const duplicate = (err: any) => {
+  if (err.code === '23505') throw new AppError(409, 'duplicate', 'You already have a label with that name.', 'name');
+  throw err;
+};
+
+export async function createLabel(ctx: Ctx, viewer: Viewer, name: string, color: string) {
+  const [n] = await ctx.db.query('select count(*)::int as n from labels where user_id = $1', [viewer.id]);
+  if (n!.n >= viewer.max_labels) throw new AppError(403, 'plan', `The ${viewer.plan_name} plan includes ${viewer.max_labels} labels. Delete one to add another.`);
+  const [row] = await ctx.db.query('insert into labels (user_id, name, color) values ($1,$2,$3) returning id, name, color', [viewer.id, name, color]).catch(duplicate);
+  return row!;
+}
+export async function updateLabel(ctx: Ctx, viewer: Viewer, id: string, name: string, color: string) {
+  const [row] = await ctx.db.query('update labels set name = $3, color = $4 where id = $1 and user_id = $2 returning id, name, color', [id, viewer.id, name, color]).catch(duplicate);
+  if (!row) throw notFound('That label');
+  return row;
+}
+export const deleteLabel = (ctx: Ctx, viewer: Viewer, id: string) => ctx.db.query('delete from labels where id = $1 and user_id = $2', [id, viewer.id]);
+
+export const listRules = (ctx: Ctx, viewer: Viewer) =>
+  ctx.db.query('select id, field, contains, action, label_id as "labelId" from rules where user_id = $1 order by created_at', [viewer.id]);
+
+export async function createRule(ctx: Ctx, viewer: Viewer, r: { field: string; contains: string; action: string; labelId?: string }) {
+  const [n] = await ctx.db.query('select count(*)::int as n from rules where user_id = $1', [viewer.id]);
+  if (n!.n >= viewer.max_rules) throw new AppError(403, 'plan', `The ${viewer.plan_name} plan includes ${viewer.max_rules} rules. Delete one to add another.`);
+  if (r.action === 'label') {
+    const [label] = await ctx.db.query('select 1 from labels where id = $1 and user_id = $2', [r.labelId ?? null, viewer.id]);
+    if (!label) throw new AppError(400, 'invalid', 'Choose a label for this rule.', 'labelId');
+  }
+  await ctx.db.query('insert into rules (user_id, field, contains, action, label_id) values ($1,$2,$3,$4,$5)', [viewer.id, r.field, r.contains, r.action, r.action === 'label' ? r.labelId : null]);
+}
+export const deleteRule = (ctx: Ctx, viewer: Viewer, id: string) => ctx.db.query('delete from rules where id = $1 and user_id = $2', [id, viewer.id]);
+
+export async function reportMessage(ctx: Ctx, viewer: Viewer, id: string, reason: string, note: string, shareExcerpt: boolean) {
+  const m = await own(ctx.db, viewer, id);
+  await ctx.db.query('insert into abuse_reports (reporter_id, sender, subject, reason, note, excerpt) values ($1,$2,$3,$4,$5,$6)',
+    [viewer.id, m.from_address, m.subject, reason, note, shareExcerpt ? m.body_text.slice(0, 2000) : null]);
+}
+
+/** People you've written to or heard from, for the recipient field. */
+export const contacts = (ctx: Ctx, viewer: Viewer, q: string) => ctx.db.query(
+  `select address, max(name) as name from (
+     select from_address as address, from_name as name, date from messages where user_id = $1 and folder in ('inbox','archive')
+     union all
+     select lower(r->>'address'), r->>'name', date from messages, jsonb_array_elements(recipients_to || recipients_cc) r where user_id = $1 and folder = 'sent'
+   ) p where (name || ' ' || address) ilike $2 and address <> $3 and address !~ '^(mailer-daemon|security|hello|noreply|no-reply)@' group by address order by max(date) desc limit 6`,
+  [viewer.id, like(q), addressOf(viewer.username)]);
+
+export async function storageBreakdown(ctx: Ctx, viewer: Viewer) {
+  const [folders, largest, [files]] = await Promise.all([
+    ctx.db.query('select folder, count(*)::int as count, sum(size_bytes)::bigint as bytes from messages where user_id = $1 group by folder order by 3 desc', [viewer.id]),
+    ctx.db.query(`select id, folder, subject, from_name, from_address, date, size_bytes from messages where user_id = $1 and folder <> 'outbox' order by size_bytes desc limit 8`, [viewer.id]),
+    ctx.db.query('select coalesce(sum(size_bytes), 0)::bigint as bytes from attachments where user_id = $1', [viewer.id]),
+  ]);
+  return {
+    used: Number(viewer.storage_used), limit: Number(viewer.storage_bytes), attachments: Number(files!.bytes),
+    folders: folders.map((f) => ({ ...f, bytes: Number(f.bytes) })),
+    largest: largest.map((m) => ({ id: m.id, folder: m.folder, subject: m.subject, from: m.from_name || m.from_address, date: m.date, size: Number(m.size_bytes) })),
+  };
+}

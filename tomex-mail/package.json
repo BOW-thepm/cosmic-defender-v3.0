@@ -1,0 +1,62 @@
+{
+  "name": "tomex-mail",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Tomex Mail: an independent personal email service",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node server/src/main.ts",
+    "dev": "node --watch server/src/main.ts",
+    "dev:web": "vite --config web/vite.config.ts",
+    "build": "vite build --config web/vite.config.ts",
+    "seed": "node server/src/seed.ts",
+    "admin": "node server/src/admin-cli.ts",
+    "typecheck": "tsc -p tsconfig.server.json && tsc -p tsconfig.web.json",
+    "test": "node --test \"server/test/**/*.test.ts\"",
+    "e2e": "node e2e/run.mjs"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/helmet": "^13.2.1",
+    "@fastify/multipart": "^10.1.10",
+    "@fastify/static": "^11.0.0",
+    "fastify": "^5.12.10",
+    "mailauth": "^8.2.3",
+    "mailparser": "^3.15.10",
+    "nodemailer": "^11.1.0",
+    "pg": "^8.23.1",
+    "sanitize-html": "^2.19.0",
+    "smtp-server": "^3.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@fontsource-variable/schibsted-grotesk": "^5.3.1",
+    "@tanstack/react-query": "^5.108.9",
+    "@tiptap/pm": "^3.35.3",
+    "@tiptap/react": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
+    "@types/mailparser": "^3.9.0",
+    "@types/node": "^22.20.8",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/sanitize-html": "^2.16.2",
+    "@types/smtp-server": "^3.5.13",
+    "@vitejs/plugin-react": "^6.4.0",
+    "lucide-react": "^1.96.0",
+    "qrcode-generator": "^2.0.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^8.5.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  },
+  "overrides": {
+    "domutils": "^4.0.3"
+  }
+}

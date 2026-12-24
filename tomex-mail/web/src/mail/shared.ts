@@ -1,0 +1,100 @@
+import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
+import { Archive, Clock, FileText, Flag, Inbox, Send, ShieldAlert, Star, Trash2, type LucideIcon } from 'lucide-react';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
+import { get, post, useCounts, type Message, type Person, type Summary } from '../api.ts';
+import { plural } from '../format.ts';
+import { useToast } from '../ui.tsx';
+
+export const BOXES: { id: string; name: string; icon: LucideIcon }[] = [
+  { id: 'inbox', name: 'Inbox', icon: Inbox }, { id: 'starred', name: 'Starred', icon: Star }, { id: 'important', name: 'Important', icon: Flag },
+  { id: 'sent', name: 'Sent', icon: Send }, { id: 'drafts', name: 'Drafts', icon: FileText }, { id: 'outbox', name: 'Outbox', icon: Clock },
+  { id: 'archive', name: 'Archive', icon: Archive }, { id: 'spam', name: 'Spam', icon: ShieldAlert }, { id: 'trash', name: 'Trash', icon: Trash2 },
+];
+export const LABEL_COLORS = ['ink', 'sky', 'sea', 'leaf', 'marigold', 'brick', 'rose', 'plum'];
+export const labelColor = (c: string) => `var(--l-${c})`;
+
+/** The open mailbox, message and draft all live in the URL, so back, reload and links behave. */
+export function useBox() {
+  const { box = 'inbox', id } = useParams();
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const counts = useCounts();
+  const labelId = box.startsWith('label-') ? box.slice(6) : undefined;
+  const q = params.get('q') ?? '';
+  const filter = params.get('filter') ?? '';
+  const compose = params.get('compose');
+  const query = new URLSearchParams();
+  if (labelId) query.set('label', labelId);
+  else if (box === 'search') query.set('q', q);
+  else if (box === 'starred' || box === 'important') query.set('view', box);
+  else query.set('folder', box);
+  if (filter) query.set(filter, '1');
+  const keep = (drop: string[] = []) => { const p = new URLSearchParams(params); drop.forEach((d) => p.delete(d)); const s = p.toString(); return s ? `?${s}` : ''; };
+  return {
+    box, id, q, filter, compose, labelId, query: query.toString(),
+    name: labelId ? counts?.labels.find((l) => l.id === labelId)?.name ?? 'Label' : box === 'search' ? 'Search' : BOXES.find((b) => b.id === box)?.name ?? 'Mail',
+    open: (messageId: string) => navigate(`/mail/${box}/${messageId}${keep(['compose'])}`, { replace: Boolean(id) }),
+    close: () => navigate(`/mail/${box}${keep(['compose'])}`),
+    write: (draftId: string) => { const p = new URLSearchParams(params); p.set('compose', draftId); navigate(`${location.pathname}?${p}`, { replace: Boolean(compose) }); },
+    stopWriting: () => navigate(`${location.pathname}${keep(['compose'])}`, { replace: true }),
+    setFilter: (f: string) => { const p = new URLSearchParams(params); if (f) p.set('filter', f); else p.delete('filter'); navigate(`/mail/${box}?${p}`, { replace: true }); },
+  };
+}
+
+interface Page { items: Summary[]; nextCursor: string | null }
+export const useList = (query: string, enabled = true) => useInfiniteQuery({
+  queryKey: ['list', query], enabled, initialPageParam: '', refetchInterval: 15_000,
+  queryFn: ({ pageParam }) => get<Page>(`/mail/messages?${query}${pageParam && `&cursor=${encodeURIComponent(pageParam)}`}`),
+  getNextPageParam: (last) => last.nextCursor ?? undefined,
+});
+
+export type Action = 'read' | 'unread' | 'star' | 'unstar' | 'important' | 'unimportant' | 'archive' | 'inbox' | 'trash' | 'spam' | 'not_spam' | 'restore' | 'label' | 'unlabel' | 'delete';
+const PATCH: Partial<Record<Action, Partial<Summary>>> = {
+  read: { isRead: true }, unread: { isRead: false }, star: { isStarred: true }, unstar: { isStarred: false }, important: { isImportant: true }, unimportant: { isImportant: false },
+};
+const MOVED: Partial<Record<Action, string>> = { archive: 'archived', trash: 'moved to Trash', spam: 'marked as spam', inbox: 'moved to Inbox', not_spam: 'moved to Inbox', restore: 'restored', delete: 'deleted for good' };
+
+/** Applies an action at once in the interface, then on the server. Moves offer Undo; failures roll back. */
+export function useAct() {
+  const client = useQueryClient();
+  const toast = useToast();
+  const refresh = () => { client.invalidateQueries({ queryKey: ['list'] }); client.invalidateQueries({ queryKey: ['counts'] }); client.invalidateQueries({ queryKey: ['message'] }); client.invalidateQueries({ queryKey: ['me'] }); };
+  const mutation = useMutation({
+    mutationFn: (v: { ids: string[]; action: Action; labelId?: string }) => post<{ changed: string[] }>('/mail/act', v),
+    onMutate: async ({ ids, action, labelId }) => {
+      await client.cancelQueries({ queryKey: ['list'] });
+      const before = client.getQueriesData<InfiniteData<Page>>({ queryKey: ['list'] });
+      const hit = new Set(ids);
+      const change = (m: Summary): Summary => ({
+        ...m, ...PATCH[action],
+        ...(action === 'label' ? { labels: [...new Set([...m.labels, labelId!])] } : action === 'unlabel' ? { labels: m.labels.filter((l) => l !== labelId) } : {}),
+      });
+      client.setQueriesData<InfiniteData<Page>>({ queryKey: ['list'] }, (data) => data && {
+        ...data, pages: data.pages.map((p) => ({ ...p, items: MOVED[action] ? p.items.filter((m) => !hit.has(m.id)) : p.items.map((m) => (hit.has(m.id) ? change(m) : m)) })),
+      });
+      if (!MOVED[action]) for (const id of ids) client.setQueryData<Message>(['message', id], (m) => m && ({ ...m, ...change(m) }));
+      return { before };
+    },
+    onError: (e, _v, ctx) => { ctx?.before.forEach(([key, data]) => client.setQueryData(key, data)); toast(e.message); },
+    onSuccess: ({ changed }, { action }) => {
+      if (!MOVED[action] || !changed.length) return;
+      toast(`${plural(changed.length, 'message')} ${MOVED[action]}`, ['delete', 'restore'].includes(action) ? undefined : { label: 'Undo', run: () => mutation.mutate({ ids: changed, action: 'restore' }) });
+    },
+    onSettled: refresh,
+  });
+  return { act: (ids: string[], action: Action, labelId?: string) => { if (ids.length) mutation.mutate({ ids, action, labelId }); }, refresh };
+}
+
+export function useStartDraft() {
+  const { write } = useBox();
+  const toast = useToast();
+  const client = useQueryClient();
+  return async (mode: 'new' | 'reply' | 'reply_all' | 'forward' = 'new', sourceId?: string, to?: Person[]) => {
+    try {
+      const { id } = await post('/mail/drafts', { mode, sourceId, to });
+      client.invalidateQueries({ queryKey: ['counts'] });
+      write(id);
+    } catch (e) { toast((e as Error).message); }
+  };
+}

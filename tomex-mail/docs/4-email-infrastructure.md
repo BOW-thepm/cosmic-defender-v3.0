@@ -1,0 +1,81 @@
+# Email infrastructure
+
+## Where things stand
+
+**Implemented and tested** means automated tests exercise it. "Outside setup" means the code is tested against local servers with simulated DNS, but it has never exchanged mail with a real provider.
+
+| Part | State | What is missing |
+| --- | --- | --- |
+| Mail between Tomex accounts | Implemented and tested | |
+| Queue, retries, bounce notices | Implemented and tested | |
+| Rate limits, daily caps, abuse reports | Implemented and tested | |
+| Spam scoring | Implemented, basic | Rspamd before a public launch |
+| Sending to other providers | Outside setup | A relay account |
+| DKIM signing | Outside setup | A key and a DNS record |
+| Receiving, with SPF, DKIM and DMARC checks | Outside setup | A server with port 25 open, and MX records |
+| TLS for incoming mail | Outside setup | A certificate |
+| Virus scanning | Outside setup | ClamAV. Not tested against a real scanner |
+| MTA-STS and TLS reports | Not built | A policy file at `mta-sts.<domain>` |
+| IMAP and app passwords | Not built | See below |
+| Recovery by text message | Not built | An SMS provider |
+| Payments | Not built | A payment provider |
+
+The control panel shows the live version under **Domain and systems**, including the exact DNS records to publish and a check of what DNS currently says.
+
+## Going live
+
+### 1. Confirm the domain
+
+Establish that you own `tomex.com` and control its DNS. This has not been checked. **If the domain already handles mail, changing its MX records will cut that mail off.** Trying a spare domain or subdomain first is safer.
+
+### 2. Choose hosting
+
+Receiving needs a server with a fixed IP and port 25 open. Many cloud providers block it, and serverless platforms can't do it. Ask for a reverse DNS record matching `MAIL_HOST`.
+
+### 3. Create the signing key
+
+```bash
+openssl genrsa -out dkim.pem 2048
+```
+
+Set `DKIM_PRIVATE_KEY_FILE`, restart, and copy the DNS value from the control panel. Keep the key out of the repository.
+
+### 4. Publish DNS
+
+| Record | Name | Value |
+| --- | --- | --- |
+| A | `mx1.<domain>` | The server's IP |
+| MX | `<domain>` | `10 mx1.<domain>` |
+| TXT | `<domain>` | `v=spf1 mx include:<your-relay> -all` |
+| TXT | `tomex1._domainkey.<domain>` | From the control panel |
+| TXT | `_dmarc.<domain>` | `v=DMARC1; p=none; rua=mailto:dmarc@<domain>` |
+
+Publish MX last, once receiving is ready.
+
+### 5. Turn on sending
+
+Use an established relay that permits **personal mail between people**; some only allow transactional mail. Set `OUTBOUND_SMTP_URL` (for example `smtps://user:password@host:465`). A new IP has no reputation, so sending directly would mostly land in spam.
+
+### 6. Turn on receiving
+
+Set `INBOUND_SMTP_PORT=25`, the two TLS files, and `HOST=0.0.0.0` for the `smtp` process. The default only listens locally. Ideally run it separately with `PROCESSES=smtp`. Binding to port 25 needs permission from the operating system.
+
+`postmaster@`, `abuse@`, `hostmaster@` and `dmarc@` go to the longest-standing owner. Without an owner, they are refused.
+
+### 7. Prove it
+
+Don't call an address operational until all of these have happened:
+
+- [ ] Mail arrives from two other large providers, and replies return
+- [ ] The received headers there show SPF, DKIM and DMARC passing
+- [ ] A message to a non-existent outside address produces a bounce notice
+- [ ] The server refuses to relay mail between two outside addresses
+- [ ] ClamAV catches the harmless EICAR test file
+
+### 8. Open slowly
+
+Start with invited people and low caps. Read DMARC reports for a few weeks, then move from `p=none` to `quarantine` and `reject`. Watch bounce and complaint rates at the relay. Bounces reported later, by returned email or relay webhook, are not matched to the original message yet.
+
+## Building IMAP
+
+Put Dovecot, or a Node IMAP server, in front of the same tables. It needs per-folder message numbers that never change, stored original messages (today only the parsed parts are kept), and separate app passwords so two-step sign-in isn't bypassed. Treat it as its own project.

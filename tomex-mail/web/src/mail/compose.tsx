@@ -1,0 +1,249 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, CalendarClock, ChevronDown, LoaderCircle, Paperclip, Send, Trash2, X } from 'lucide-react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
+import { api, get, post, useConfig, useMe, type FileInfo, type Message, type Person } from '../api.ts';
+import { bytes, fullDate, isEmail, who } from '../format.ts';
+import { Stamp } from '../stamp.tsx';
+import { Button, Dialog, Field, IconButton, LoadError, Menu, Notice, Skeletons, useTitle, useToast } from '../ui.tsx';
+import { EditorContent, Toolbar, useRichText } from './editor.tsx';
+import { MessageBody } from './reader.tsx';
+import { useAct, type useBox } from './shared.ts';
+
+type Box = ReturnType<typeof useBox>;
+
+function parsePeople(text: string): Person[] {
+  return text.split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean).map((s) => {
+    const m = s.match(/^"?(.*?)"?\s*<([^>]+)>$/);
+    return m ? { name: m[1]!.trim(), address: m[2]!.trim().toLowerCase() } : { name: '', address: s.toLowerCase() };
+  });
+}
+
+function Recipients({ label, value, onChange, domain, autoFocus, children, invalid }: { label: string; value: Person[]; onChange: (p: Person[]) => void; domain: string; autoFocus?: boolean; children?: ReactNode; invalid?: boolean }) {
+  const [text, setText] = useState('');
+  const [pick, setPick] = useState(0);
+  const id = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const { data: found = [] } = useQuery({ queryKey: ['contacts', text], queryFn: () => get<Person[]>(`/mail/contacts?q=${encodeURIComponent(text.trim())}`), enabled: text.trim().length > 0, staleTime: 60_000 });
+  const options = text.trim() ? found.filter((f) => !value.some((v) => v.address === f.address)) : [];
+  const add = (people: Person[]) => {
+    // A bare word means a Tomex address: "sarah" becomes sarah@tomex.com.
+    const full = people.map((p) => (p.address.includes('@') ? p : { ...p, address: `${p.address}@${domain}` }));
+    onChange([...value, ...full.filter((p, i) => !value.some((v) => v.address === p.address) && full.findIndex((q) => q.address === p.address) === i)]);
+    setText(''); setPick(0);
+  };
+  return (
+    <div className={`recipients ${invalid ? 'invalid' : ''}`} onClick={(e) => { if (e.target === e.currentTarget) input.current?.focus(); }}>
+      <label htmlFor={id}>{label}</label>
+      <div className="chips">
+        {value.map((p) => (
+          <span key={p.address} className={`chip ${isEmail(p.address) ? '' : 'bad'}`} title={p.address}>
+            <Stamp address={p.address} name={who(p)} size={22} /><span className="cut">{who(p)}</span>
+            <button type="button" aria-label={`Remove ${p.address}`} onClick={() => onChange(value.filter((v) => v !== p))}><X size={14} /></button>
+          </span>
+        ))}
+        <input ref={input} id={id} value={text} autoFocus={autoFocus} autoComplete="off" autoCapitalize="none" spellCheck={false} inputMode="email" role="combobox" aria-expanded={options.length > 0} aria-controls={`${id}-list`} aria-autocomplete="list" aria-activedescendant={options.length ? `${id}-${pick}` : undefined}
+          onChange={(e) => { if (/[,;]/.test(e.target.value)) add(parsePeople(e.target.value)); else { setText(e.target.value); setPick(0); } }}
+          onPaste={(e) => { const t = e.clipboardData.getData('text'); if (/[,;\n]/.test(t)) { e.preventDefault(); add(parsePeople(t)); } }}
+          onBlur={() => { if (text.trim()) add(parsePeople(text)); }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (options.length) { e.preventDefault(); setPick((pick + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length); } }
+            else if ((e.key === 'Enter' || (e.key === 'Tab' && options.length)) && text.trim()) { e.preventDefault(); add(options[pick] ? [options[pick]] : parsePeople(text)); }
+            else if (e.key === 'Escape' && text) { e.stopPropagation(); setText(''); }
+            else if (e.key === 'Backspace' && !text && value.length) onChange(value.slice(0, -1));
+          }} />
+        {options.length > 0 && (
+          <ul className="menu suggest" id={`${id}-list`} role="listbox">
+            {options.map((o, i) => <li key={o.address} id={`${id}-${i}`} role="option" aria-selected={i === pick} onMouseDown={(e) => { e.preventDefault(); add([o]); }}><Stamp address={o.address} name={who(o)} size={30} /><span className="grow"><b className="cut" style={{ display: 'block' }}>{o.name || o.address}</b>{o.name && <span className="small muted cut" style={{ display: 'block' }}>{o.address}</span>}</span></li>)}
+          </ul>
+        )}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+export function Compose({ id, box }: { id: string; box: Box }) {
+  const { data, error, isPending, refetch } = useQuery({ queryKey: ['draft', id], queryFn: () => get<Message>(`/mail/messages/${id}`), staleTime: Infinity, gcTime: 0 });
+  if (isPending) return <div className="reader" style={{ padding: 32 }}><Skeletons rows={5} height={40} /></div>;
+  if (error || data.folder !== 'drafts') return <div className="reader"><LoadError error={error ?? new Error('This message has already been sent.')} retry={() => refetch()} /></div>;
+  return <Writer key={id} draft={data} box={box} />;
+}
+
+function Writer({ draft, box }: { draft: Message; box: Box }) {
+  useTitle(draft.subject || 'New message');
+  const config = useConfig();
+  const me = useMe();
+  const client = useQueryClient();
+  const toast = useToast();
+  const { act, refresh } = useAct();
+  const [f, setF] = useState({ to: draft.to, cc: draft.cc, bcc: draft.bcc, subject: draft.subject, html: draft.html, keepQuote: Boolean(draft.quotedHtml) });
+  const [more, setMore] = useState(draft.cc.length + draft.bcc.length > 0);
+  const [files, setFiles] = useState<FileInfo[]>(draft.attachments);
+  const [uploading, setUploading] = useState<{ name: string }[]>([]);
+  const [state, setState] = useState<'saved' | 'dirty' | 'saving' | 'failed'>('saved');
+  const [problem, setProblem] = useState<{ message: string; field?: string } | null>(null);
+  const [sending, setSending] = useState(false);
+  const [quoteOpen, setQuoteOpen] = useState(false);
+  const [scheduling, setScheduling] = useState(false);
+  const [askSubject, setAskSubject] = useState<{ at?: Date } | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+  const latest = useRef(f); latest.current = f;
+  const dirty = useRef(false);
+  const over = useRef(false); // sent or discarded: stop saving
+  const saving = useRef<Promise<void>>(Promise.resolve());
+  const domain = config?.mailDomain ?? '';
+
+  /** Saves run one after another, so an older version can never land on top of a newer one. */
+  const save = useCallback((keepalive = false) => {
+    saving.current = saving.current.catch(() => {}).then(async () => {
+      if (!dirty.current || over.current) return;
+      dirty.current = false; setState('saving');
+      try { await api('PUT', `/mail/drafts/${draft.id}`, latest.current, { keepalive }); setState(dirty.current ? 'dirty' : 'saved'); }
+      catch (e) { dirty.current = true; setState('failed'); throw e; }
+    });
+    return saving.current;
+  }, [draft.id]);
+
+  const update = (patch: Partial<typeof f>) => { setF((v) => ({ ...v, ...patch })); dirty.current = true; setState('dirty'); setProblem(null); };
+  useEffect(() => { if (state !== 'dirty') return; const t = setTimeout(() => save().catch(() => {}), 800); return () => clearTimeout(t); }, [f, state, save]);
+  const editor = useRichText(draft.html, 'Message', (html) => update({ html }));
+
+  const filesRef = useRef(files); filesRef.current = files;
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    const leaving = () => { if (dirty.current) save(true).catch(() => {}); };
+    window.addEventListener('pagehide', leaving);
+    return () => {
+      window.removeEventListener('pagehide', leaving);
+      mounted.current = false;
+      // Deferred, so React's development remount doesn't count as leaving.
+      setTimeout(() => { if (!mounted.current && !over.current) finish(); });
+    };
+    function finish() {
+      const v = latest.current;
+      const blank = !v.to.length && !v.cc.length && !v.bcc.length && !v.subject && !filesRef.current.length && !draft.quotedHtml && !v.html.replace(/<[^>]+>/g, '').replace(me.signatureHtml.replace(/<[^>]+>/g, ''), '').trim();
+      (blank ? post('/mail/act', { ids: [draft.id], action: 'delete' }) : save()).catch(() => {}).then(refresh);
+    }
+  }, []);
+
+  const attach = async (list: Iterable<File>) => {
+    for (const file of list) {
+      const entry = { name: file.name };
+      setUploading((u) => [...u, entry]);
+      try {
+        if (config && file.size > config.maxAttachmentBytes) throw new Error(`${file.name} is over ${bytes(config.maxAttachmentBytes)}. Share a link to it instead.`);
+        const form = new FormData(); form.append('file', file);
+        const saved = await api<FileInfo>('POST', `/mail/drafts/${draft.id}/attachments`, form);
+        setFiles((x) => [...x, saved]);
+      } catch (e) { setProblem({ message: (e as Error).message }); }
+      setUploading((u) => u.filter((x) => x !== entry));
+    }
+  };
+  const detach = async (a: FileInfo) => { setFiles((x) => x.filter((y) => y.id !== a.id)); try { await api('DELETE', `/mail/drafts/${draft.id}/attachments/${a.id}`); } catch (e) { setFiles((x) => [...x, a]); setProblem({ message: (e as Error).message }); } };
+
+  const everyone = [...f.to, ...f.cc, ...f.bcc];
+  const outside = everyone.filter((p) => isEmail(p.address) && !p.address.endsWith(`@${domain}`));
+
+  const send = async (at?: Date, confirmed = false) => {
+    if (sending) return;
+    (document.activeElement as HTMLElement | null)?.blur?.(); // commits a half-typed recipient
+    await new Promise((r) => setTimeout(r));
+    const v = latest.current;
+    if (![...v.to, ...v.cc, ...v.bcc].length) return setProblem({ message: 'Add at least one recipient.', field: 'to' });
+    const bad = [...v.to, ...v.cc, ...v.bcc].find((p) => !isEmail(p.address));
+    if (bad) return setProblem({ message: `“${bad.address}” isn’t a complete email address.`, field: 'to' });
+    if (uploading.length) return setProblem({ message: 'Wait for your files to finish attaching.' });
+    if (!v.subject.trim() && !confirmed) return setAskSubject({ at });
+    setAskSubject(null); setSending(true); setProblem(null);
+    try {
+      await save();
+      await post(`/mail/drafts/${draft.id}/send`, at ? { sendAt: at.toISOString() } : {});
+      over.current = true;
+      client.removeQueries({ queryKey: ['message', draft.id] });
+      refresh();
+      box.stopWriting();
+      const wait = config?.undoSeconds ?? 10;
+      toast(at ? `Scheduled for ${fullDate(at.toISOString())}` : `Sending in ${wait} seconds`, {
+        label: 'Undo', run: async () => { try { await post(`/mail/messages/${draft.id}/unsend`); refresh(); box.write(draft.id); } catch (e) { toast((e as Error).message); } },
+      }, wait * 1000);
+      if (!at) setTimeout(refresh, (wait + 2) * 1000);
+    } catch (e: any) { setProblem({ message: e.message, field: e.field }); setSending(false); }
+  };
+  const discard = async () => { await saving.current.catch(() => {}); over.current = true; act([draft.id], 'trash'); box.stopWriting(); };
+
+  const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1); tomorrow.setHours(8, 0, 0, 0);
+  const monday = new Date(tomorrow); monday.setDate(monday.getDate() + ((8 - monday.getDay()) % 7 || (tomorrow.getDay() === 1 ? 7 : 0)));
+  if (!editor) return null;
+  return (
+    <section className={`reader writer ${dragging ? 'dragging' : ''}`} aria-label="Write a message"
+      onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }}
+      onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true); } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }}
+      onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); setDragging(false); attach(e.dataTransfer.files); } }}>
+      <div className="reader-bar">
+        <IconButton icon={ArrowLeft} label="Save and close" onClick={box.stopWriting} />
+        <span className="small muted" role="status">{{ saved: 'Saved to drafts', dirty: 'Saving', saving: 'Saving', failed: 'Not saved. Trying again when you type' }[state]}</span>
+        <span className="grow" />
+        <IconButton icon={Trash2} label="Discard draft" edge="right" onClick={discard} />
+        <div className="send-split">
+          <Button kind="primary" busy={sending} onClick={() => send()}><Send size={17} />Send</Button>
+          <Menu align="right" trigger={(p) => <button type="button" className="btn primary" aria-label="Send later" {...p}><ChevronDown size={17} /></button>}>
+            {me.plan.scheduleSend ? <>
+              <button type="button" onClick={() => send(tomorrow)}><CalendarClock size={17} />Tomorrow at 8:00</button>
+              <button type="button" onClick={() => send(monday)}><CalendarClock size={17} />Monday at 8:00</button>
+              <button type="button" onClick={() => setScheduling(true)}><CalendarClock size={17} />Choose a time</button>
+            </> : <Link to="/account/plan"><CalendarClock size={17} />Send later is part of Premium</Link>}
+          </Menu>
+        </div>
+      </div>
+      <div className="reader-scroll">
+        <div className="write-fields">
+          <Recipients label="To" value={f.to} onChange={(to) => update({ to })} domain={domain} autoFocus={!f.to.length} invalid={problem?.field === 'to'}>{!more && <button type="button" className="link-btn small" onClick={() => setMore(true)}>Cc, Bcc</button>}</Recipients>
+          {more && <><Recipients label="Cc" value={f.cc} onChange={(cc) => update({ cc })} domain={domain} /><Recipients label="Bcc" value={f.bcc} onChange={(bcc) => update({ bcc })} domain={domain} /></>}
+          <div className="recipients"><label htmlFor="subject">Subject</label><input id="subject" value={f.subject} maxLength={998} onChange={(e) => update({ subject: e.target.value })} /></div>
+        </div>
+        {problem && <div className="pad"><Notice kind="bad">{problem.message}</Notice></div>}
+        {config && !config.outbound && outside.length > 0 && <div className="pad"><Notice>Tomex isn’t connected to other email providers yet. Your message to {outside.length === 1 ? outside[0]!.address : `${outside.length} outside addresses`} will be kept in Sent and marked as not sent.</Notice></div>}
+        <EditorContent editor={editor} className="write-body" />
+        {f.keepQuote && (
+          <div className="pad quote-box">
+            <div className="row"><button type="button" className="link-btn small" aria-expanded={quoteOpen} onClick={() => setQuoteOpen(!quoteOpen)}>{quoteOpen ? 'Hide' : 'Show'} the original message</button><span className="small muted">Included below yours</span><span className="grow" /><button type="button" className="link-btn small" onClick={() => update({ keepQuote: false })}>Leave it out</button></div>
+            {quoteOpen && <MessageBody html={draft.quotedHtml} images={false} title="Original message" />}
+          </div>
+        )}
+        {(files.length > 0 || uploading.length > 0) && (
+          <ul className="write-files pad" aria-label="Attached files">
+            {files.map((a) => <li key={a.id}><Paperclip size={16} aria-hidden /><span className="cut grow">{a.filename}</span><span className="small muted nowrap">{bytes(a.size)}</span><IconButton icon={X} size={16} label={`Remove ${a.filename}`} edge="right" onClick={() => detach(a)} /></li>)}
+            {uploading.map((u, i) => <li key={i}><LoaderCircle size={16} className="spin" aria-hidden /><span className="cut grow">{u.name}</span><span className="small muted">Attaching</span></li>)}
+          </ul>
+        )}
+      </div>
+      <div className="write-foot">
+        <Toolbar editor={editor} />
+        <span className="grow" />
+        <input ref={picker} type="file" multiple hidden onChange={(e) => { if (e.target.files) attach([...e.target.files]); e.target.value = ''; }} />
+        <Button kind="quiet small" onClick={() => picker.current!.click()}><Paperclip size={18} />Attach</Button>
+      </div>
+      {dragging && <div className="drop">Drop files to attach them</div>}
+      {askSubject && <Dialog title="Send without a subject?" onClose={() => setAskSubject(null)}><p>A subject helps people find your message later.</p><div className="actions"><Button onClick={() => setAskSubject(null)}>Add a subject</Button><Button kind="primary" onClick={() => send(askSubject.at, true)}>Send anyway</Button></div></Dialog>}
+      {scheduling && <Schedule onClose={() => setScheduling(false)} onPick={(d) => { setScheduling(false); send(d); }} />}
+    </section>
+  );
+}
+
+function Schedule({ onClose, onPick }: { onClose: () => void; onPick: (d: Date) => void }) {
+  const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  const [value, setValue] = useState(local(new Date(Date.now() + 3_600_000)));
+  const date = new Date(value);
+  const ok = date.getTime() > Date.now() + 60_000;
+  return (
+    <Dialog title="Send later" onClose={onClose}>
+      <form className="stack" onSubmit={(e) => { e.preventDefault(); if (ok) onPick(date); }}>
+        <Field label="Date and time" type="datetime-local" value={value} min={local(new Date())} onChange={(e) => setValue(e.target.value)} error={ok ? null : 'Choose a time in the future.'} hint="In your own time zone. The message waits in your Outbox." />
+        <div className="actions"><Button onClick={onClose}>Cancel</Button><Button type="submit" kind="primary">Schedule</Button></div>
+      </form>
+    </Dialog>
+  );
+}

@@ -1,0 +1,69 @@
+import cookie from '@fastify/cookie';
+import helmet from '@fastify/helmet';
+import multipart from '@fastify/multipart';
+import fastifyStatic from '@fastify/static';
+import Fastify from 'fastify';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { config } from './config.ts';
+import type { Ctx } from './context.ts';
+import { AppError } from './lib/errors.ts';
+import { accountRoutes } from './routes/account.ts';
+import { adminRoutes } from './routes/admin.ts';
+import { authRoutes } from './routes/auth.ts';
+import { mailRoutes } from './routes/mail.ts';
+
+export async function buildApp(ctx: Ctx, opts: { logger?: boolean } = {}) {
+  const app = Fastify({
+    trustProxy: config.trustProxy, bodyLimit: 3 * 1024 * 1024,
+    logger: opts.logger ? { level: 'warn', redact: ['req.headers.cookie', 'req.headers.authorization'] } : false,
+  });
+  await app.register(cookie);
+  await app.register(multipart, { limits: { files: 1, fields: 0 } });
+  await app.register(helmet, {
+    contentSecurityPolicy: {
+      useDefaults: false,
+      directives: {
+        defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"],
+        // https: is needed so a reader can choose to load images in a message. Message frames block them by default.
+        imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+        fontSrc: ["'self'"], connectSrc: ["'self'"], frameSrc: ["'self'"], objectSrc: ["'none'"], baseUri: ["'none'"], formAction: ["'self'"], frameAncestors: ["'none'"],
+        ...(config.production ? { upgradeInsecureRequests: [] } : {}),
+      },
+    },
+    crossOriginEmbedderPolicy: false,
+    referrerPolicy: { policy: 'no-referrer' },
+    strictTransportSecurity: config.production ? { maxAge: 31536000, includeSubDomains: true } : false,
+  });
+
+  // A custom header can't be sent cross-site without CORS, which we never grant. With SameSite cookies, this stops CSRF.
+  app.addHook('onRequest', async (req, reply) => {
+    if (!req.url.startsWith('/api/')) return;
+    reply.header('cache-control', 'no-store');
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers['x-tomex'] !== '1') throw new AppError(403, 'bad_origin', 'This request was blocked. Reload Tomex and try again.');
+  });
+
+  app.setErrorHandler((err: any, req, reply) => {
+    if (err instanceof AppError) return reply.status(err.status).send({ error: { code: err.code, message: err.message, field: err.field } });
+    if (err.statusCode === 413) return reply.status(413).send({ error: { code: 'too_large', message: 'That is too large to upload.' } });
+    if (err.statusCode && err.statusCode < 500) return reply.status(err.statusCode).send({ error: { code: 'invalid', message: 'Tomex could not read that request. Reload and try again.' } });
+    console.error(req.method, req.url.split('?')[0], err);
+    return reply.status(500).send({ error: { code: 'server', message: 'Something broke on our side. Nothing was lost. Try again in a moment.' } });
+  });
+
+  for (const routes of [authRoutes, accountRoutes, mailRoutes, adminRoutes]) routes(app, ctx);
+  app.get('/api/health', async () => { await ctx.db.query('select 1'); return { ok: true }; });
+
+  const dist = join(config.root, 'web/dist');
+  if (existsSync(dist)) {
+    await app.register(fastifyStatic, {
+      root: dist, wildcard: false,
+      setHeaders: (res: any, path) => { (res.raw ?? res).setHeader('cache-control', path.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache'); },
+    });
+  }
+  app.setNotFoundHandler((req, reply) => {
+    if (req.url.startsWith('/api/') || req.method !== 'GET' || !existsSync(dist)) return reply.status(404).send({ error: { code: 'not_found', message: 'Nothing here.' } });
+    return reply.sendFile('index.html');
+  });
+  return app;
+}
