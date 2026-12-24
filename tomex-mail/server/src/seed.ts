@@ -3,13 +3,13 @@ import { randomBytes } from 'node:crypto';
 import { config } from './config.ts';
 import { openDatabase, type Row } from './db/index.ts';
 import { addressOf, type Address } from './lib/address.ts';
-import { diskStore } from './lib/storage.ts';
+import { openStore } from './lib/storage.ts';
 import { register } from './services/accounts.ts';
 import { deliverLocal, newMessageId } from './services/delivery.ts';
 import { textToHtml } from './lib/html.ts';
 
 if (config.production) throw new Error('Sample data is for development only.');
-const ctx = { db: await openDatabase(), blobs: diskStore() };
+const ctx = { db: await openDatabase(), blobs: openStore() };
 const { db } = ctx;
 if ((await db.query('select 1 from users limit 1')).length) {
   console.log(`The database already has accounts. Delete ${config.dataDir} to start over.`);
@@ -50,7 +50,7 @@ async function receive(s: Sample) {
   const messageId = newMessageId();
   const files = await Promise.all((s.files ?? []).map(async ([filename, contentType, body]) => {
     const data = Buffer.from(body);
-    return { filename, contentType, size: data.length, storageKey: await ctx.blobs.put(data), scan: 'not_scanned' as const };
+    return { filename, contentType, size: data.length, storageKey: await ctx.blobs.put('blob', data), scan: 'not_scanned' as const };
   }));
   const r = await deliverLocal(db, abraham, {
     from: s.from, to: [me], cc: s.cc ?? [], subject: s.subject, html: s.html ?? textToHtml(s.text!), text: s.html ? '' : s.text!, messageId, date: s.at, files,

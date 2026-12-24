@@ -1,6 +1,6 @@
 import letterFont from '@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-wght-normal.woff2?url';
 import { useQuery } from '@tanstack/react-query';
-import { Archive, ArrowLeft, Check, Clock, Download, Ellipsis, Flag, Forward, Inbox, MailOpen, Paperclip, Reply, ReplyAll, ShieldAlert, ShieldCheck, ShieldQuestion, Star, Tag, Trash2, Undo2, X } from 'lucide-react';
+import { Archive, ArrowLeft, Check, Clock, Ellipsis, Flag, Forward, Inbox, MailOpen, Paperclip, Reply, ReplyAll, ShieldAlert, ShieldCheck, ShieldQuestion, Star, Tag, Trash2, Undo2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { get, post, useMe, type Message, type Person } from '../api.ts';
 import { bytes, fullDate, shortDate, who } from '../format.ts';
@@ -8,6 +8,7 @@ import { Stamp } from '../stamp.tsx';
 import { isDark } from '../theme.ts';
 import { Button, Dialog, IconButton, LoadError, Menu, Notice, Skeletons, useAction, useTitle, useToast } from '../ui.tsx';
 import { LabelMenuItems } from './list.tsx';
+import { FileCard, SCAN, useScans } from './files.tsx';
 import { useAct, useStartDraft, type Action, type useBox } from './shared.ts';
 
 /**
@@ -87,6 +88,7 @@ export function Report({ m, onClose }: { m: Message; onClose: () => void }) {
 export function Reader({ box, id, onMove }: { box: ReturnType<typeof useBox>; id: string; onMove: (action: Action) => void }) {
   const me = useMe();
   const { data: m, isPending, error, refetch } = useQuery({ queryKey: ['message', id], queryFn: () => get<Message>(`/mail/messages/${id}`) });
+  const scans = useScans(id, m?.attachments ?? []);
   const { act, refresh } = useAct();
   const start = useStartDraft();
   const toast = useToast();
@@ -103,7 +105,9 @@ export function Reader({ box, id, onMove }: { box: ReturnType<typeof useBox>; id
   if (error) return <div className="reader"><LoadError error={error} retry={() => refetch()} /></div>;
   const mine = m.from.address === me.address;
   const several = m.to.length + m.cc.length > 1;
-  const files = m.attachments.filter((a) => !a.inline);
+  const files = scans.filter((a) => !a.inline || SCAN[a.scan].locked);
+  const infected = scans.some((a) => a.scan === 'infected');
+  const held = m.folder === 'outbox' && scans.some((a) => SCAN[a.scan].locked);
   const movable = ['inbox', 'archive'].includes(m.folder);
   const showImages = images || Boolean(me.prefs.loadImages);
   const earlier = m.thread.filter((t) => t.id !== m.id);
@@ -132,8 +136,9 @@ export function Reader({ box, id, onMove }: { box: ReturnType<typeof useBox>; id
       </div>
       <div className="reader-scroll">
         <div className="letter">
-          {m.folder === 'outbox' && <Notice><div className="row wrap"><span className="grow">{m.sendAt && new Date(m.sendAt).getTime() - Date.now() > 60_000 ? `Scheduled for ${fullDate(m.sendAt)}.` : 'Sending in a few seconds.'}</span><button type="button" className="link-btn" onClick={unsend}>Return to drafts</button></div></Notice>}
-          {m.folder === 'spam' && <Notice kind="bad">This is in Spam because it looks suspicious or you marked the sender as spam. Don’t open links unless you’re sure.</Notice>}
+          {m.folder === 'outbox' && <Notice><div className="row wrap"><span className="grow">{m.sendAt && new Date(m.sendAt).getTime() - Date.now() > 60_000 ? `Scheduled for ${fullDate(m.sendAt)}.` : held ? 'Waiting for the virus check. It leaves as soon as its files pass.' : 'Sending in a few seconds.'}</span><button type="button" className="link-btn" onClick={unsend}>Return to drafts</button></div></Notice>}
+          {infected && !mine && <Notice kind="bad">A file was removed from this message because it contained a virus. Don’t reply or open links in it unless you’re sure who sent it.</Notice>}
+          {m.folder === 'spam' && !infected && <Notice kind="bad">This is in Spam because it looks suspicious or you marked the sender as spam. Don’t open links unless you’re sure.</Notice>}
           <h1>{m.subject || '(no subject)'}</h1>
           <header className="letter-head">
             <Stamp address={m.from.address} name={who(m.from)} size={56} photo={mine && me.hasPhoto ? `/api/account/photo?v=${me.photoVersion}` : null} />
@@ -156,7 +161,7 @@ export function Reader({ box, id, onMove }: { box: ReturnType<typeof useBox>; id
           {files.length > 0 && (
             <section className="files" aria-label="Attachments">
               <h2 className="row"><Paperclip size={17} aria-hidden />{files.length === 1 ? '1 file' : `${files.length} files`}</h2>
-              <ul>{files.map((a) => <li key={a.id}><a href={`/api/mail/attachments/${a.id}`} download={a.filename}><span className="grow"><b className="cut">{a.filename}</b><span className="small muted">{bytes(a.size)}{a.scan === 'clean' ? ', virus-checked' : ', not virus-checked'}</span></span><Download size={18} aria-hidden /></a></li>)}</ul>
+              <ul>{files.map((a) => <li key={a.id}><FileCard file={a} incoming={!mine} /></li>)}</ul>
             </section>
           )}
           <Deliveries m={m} />

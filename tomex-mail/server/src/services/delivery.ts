@@ -5,10 +5,12 @@ import { setting, type Ctx } from '../context.ts';
 import type { Queryable, Row } from '../db/index.ts';
 import { addressOf, localKey, type Address } from '../lib/address.ts';
 import { cleanHtml, escapeHtml, htmlToText, previewOf } from '../lib/html.ts';
+import { type LinkMail, writeLinkMail } from './links.ts';
+import { settleBlocked, usable, usableSql, type ScanStatus } from './scanning.ts';
 import { spamScore, type AuthResults } from './spam.ts';
 
 export interface IncomingFile {
-  filename: string; contentType: string; size: number; storageKey: string; contentId?: string | null; scan: 'clean' | 'not_scanned';
+  filename: string; contentType: string; size: number; storageKey: string | null; contentId?: string | null; scan: ScanStatus;
 }
 export interface Incoming {
   from: Address; to: Address[]; cc: Address[]; subject: string; html: string; text: string;
@@ -16,6 +18,8 @@ export interface Incoming {
   files: IncomingFile[]; auth?: AuthResults;
   /** Mail Tomex itself wrote: skips spam scoring and rules. */
   system?: boolean;
+  /** Already promised to the sending server, so a mailbox that filled up since still gets it. */
+  accepted?: boolean;
   important?: boolean;
 }
 
@@ -53,8 +57,8 @@ export type LocalResult = { ok: true; id: string; folder: string } | { ok: false
 export async function deliverLocal(q: Queryable, mailbox: Row, m: Incoming): Promise<LocalResult> {
   const html = cleanHtml(m.html);
   const text = m.text || htmlToText(html);
-  const size = bytes(html, text, m.subject) + m.files.reduce((n, f) => n + f.size, 0);
-  if (!m.system && mailbox.storage_used + size > mailbox.storage_bytes) {
+  const size = bytes(html, text, m.subject) + m.files.reduce((n, f) => n + (f.scan === 'infected' ? 0 : f.size), 0);
+  if (!m.system && !m.accepted && mailbox.storage_used + size > mailbox.storage_bytes) {
     return { ok: false, reason: 'The mailbox is full.', temporary: true };
   }
   const sender = m.from.address.toLowerCase();
@@ -65,8 +69,9 @@ export async function deliverLocal(q: Queryable, mailbox: Row, m: Incoming): Pro
   const [verdict] = await q.query('select verdict from sender_verdicts where user_id = $1 and address = $2', [mailbox.id, sender]);
   const isSpam = !m.system && (verdict ? verdict.verdict === 'spam' : score >= (await setting<number>(q, 'spam_threshold')));
 
-  const effects = { folder: isSpam ? 'spam' : 'inbox', read: false, star: false, important: m.important ?? false, labels: new Set<string>() };
-  if (!isSpam && !m.system) {
+  const infected = m.files.some((f) => f.scan === 'infected');
+  const effects = { folder: isSpam || infected ? 'spam' : 'inbox', read: false, star: false, important: m.important ?? false, labels: new Set<string>() };
+  if (!isSpam && !infected && !m.system) {
     const fields: Record<string, string> = {
       from: `${m.from.name} ${sender}`, to: recipientsText(m.to, m.cc), subject: m.subject, body: text,
     };
@@ -116,35 +121,36 @@ export async function notifyInside(q: Queryable, userId: string, kind: 'security
   });
 }
 
-/** Mail Tomex sends to an address someone gave us, such as a password reset link. */
-export async function sendSystemMail(q: Queryable, userId: string, to: string, subject: string, lines: string[]) {
+/** Mail Tomex sends to a recovery address. Outside addresses are queued for the mail host, which writes the link as it sends. */
+export async function sendSystemMail(q: Queryable, userId: string, to: string, kind: LinkMail) {
   const mailbox = await findMailbox(q, to);
   if (mailbox) {
+    const mail = await writeLinkMail(q, userId, to, kind);
+    if (!mail) return;
     await deliverLocal(q, mailbox, {
-      from: systemSender('security', 'Tomex Security'), to: [{ name: '', address: to }], cc: [], subject,
-      html: cleanHtml(paragraph(lines).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>')), text: lines.join('\n\n'),
+      from: systemSender('security', 'Tomex Security'), to: [{ name: '', address: to }], cc: [], subject: mail.subject,
+      html: cleanHtml(paragraph(mail.lines).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>')), text: mail.lines.join('\n\n'),
       messageId: newMessageId(), files: [], system: true,
     });
     return;
   }
-  const live = Boolean(config.outbound.smtpUrl);
-  if (!live && !config.production) console.info(`[dev] Outside delivery is off. Mail to ${to}: "${subject}"\n${lines.join('\n')}`);
-  // Links are secrets: never keep them for mail that cannot go out.
-  await q.query(
-    `insert into deliveries (user_id, system_mail, recipient, route, status, detail) values ($1,$2::jsonb,$3,'external',$4,$5)`,
-    [userId, live ? JSON.stringify({ subject, lines }) : null, to, live ? 'queued' : 'held', live ? '' : HELD]);
+  // Asking twice sends one mail, not two.
+  await q.query(`delete from deliveries where user_id = $1 and message_id is null and status in ('queued','deferred') and system_mail->>'kind' = $2`, [userId, kind]);
+  await q.query(`insert into deliveries (user_id, system_mail, recipient, route, status) values ($1,$2::jsonb,$3,'external','queued')`, [userId, JSON.stringify({ kind }), to]);
 }
 
 export const HELD = 'Not sent. Tomex is not connected to other mail providers yet.';
 
 /** Moves due messages from the outbox to Sent, delivers to Tomex mailboxes and queues the rest. */
 export async function dispatchDue(ctx: Ctx, batch = 25): Promise<number> {
+  await settleBlocked(ctx);
   let sent = 0;
   while (sent < batch) {
     const done = await ctx.db.tx(async (q) => {
       const [m] = await q.query(
         `select m.*, u.username, u.first_name, u.last_name from messages m join users u on u.id = m.user_id
          where m.folder = 'outbox' and m.send_at <= now() and u.status = 'active'
+           and not exists (select 1 from attachments a where a.message_id = m.id and not ${usableSql('a.scan_status')})
          order by m.send_at limit 1 for update of m skip locked`);
       if (!m) return false;
       const html = m.body_html + m.quoted_html;
@@ -152,7 +158,7 @@ export async function dispatchDue(ctx: Ctx, batch = 25): Promise<number> {
       const files = await q.query('select * from attachments where message_id = $1', [m.id]);
       const size = bytes(html, text, m.subject) + files.reduce((n, f) => n + f.size_bytes, 0);
       await q.query(
-        `update messages set folder = 'sent', date = now(), send_at = null, body_html = $2, body_text = $3, quoted_html = '', size_bytes = $4 where id = $1`,
+        `update messages set folder = 'sent', date = now(), send_at = null, scan_notice_at = null, body_html = $2, body_text = $3, quoted_html = '', size_bytes = $4 where id = $1`,
         [m.id, html, text, size]);
 
       const seen = new Set<string>();
@@ -202,30 +208,51 @@ export function relay(): Transporter {
 export const resetRelay = () => { transport = undefined; };
 
 const BACKOFF_MINUTES = [1, 5, 30, 120, 360, 720, 1440];
+/** Someone locked out is waiting for this one, and after two hours they will have asked again. */
+const RESET_BACKOFF_MINUTES = [1, 1, 2, 3, 5, 5, 10, 10, 15, 15, 20, 30];
+const RESET_LIFETIME_MS = 2 * 3_600_000;
 
 /** Hands queued external mail to the configured relay. Rows are leased, so several workers can run. */
 export async function deliverExternal(ctx: Ctx, batch = 20): Promise<number> {
-  if (!config.outbound.smtpUrl) return 0;
+  if (!config.outbound.smtpUrl) {
+    for (const d of await ctx.db.query(`update deliveries set status = 'held', detail = $1, updated_at = now() where message_id is null and status in ('queued','deferred') returning *`, [HELD])) {
+      if (config.production || !d.system_mail) continue;
+      const mail = await writeLinkMail(ctx.db, d.user_id, d.recipient, d.system_mail.kind);
+      if (mail) console.info(`[dev] Outside delivery is off. Mail to ${d.recipient}: "${mail.subject}"\n${mail.lines.join('\n')}`);
+    }
+    return 0;
+  }
   const claimed = await ctx.db.query(
     `update deliveries set attempts = attempts + 1, next_attempt_at = now() + interval '5 minutes', updated_at = now()
      where id in (select id from deliveries where status in ('queued','deferred') and next_attempt_at <= now()
-                  order by next_attempt_at limit $1 for update skip locked) returning *`, [batch]);
+                  order by message_id is not null, next_attempt_at limit $1 for update skip locked) returning *`, [batch]);
   await Promise.all(claimed.map(async (d) => {
+    const isReset = d.system_mail?.kind === 'password_reset';
+    const backoff = isReset ? RESET_BACKOFF_MINUTES : BACKOFF_MINUTES;
     try {
-      const info = await relay().sendMail(await compose(ctx, d));
-      await ctx.db.query(`update deliveries set status = 'accepted', detail = $2, system_mail = null, updated_at = now() where id = $1`,
+      if (isReset && Date.now() - d.created_at.getTime() > RESET_LIFETIME_MS) {
+        await ctx.db.query(`update deliveries set status = 'bounced', detail = 'Too old to send. A new link can be requested.', updated_at = now() where id = $1`, [d.id]);
+        return;
+      }
+      const mail = await compose(ctx, d);
+      if (!mail) {
+        await ctx.db.query(`update deliveries set status = 'bounced', detail = 'No longer needed: the recovery address changed.', updated_at = now() where id = $1`, [d.id]);
+        return;
+      }
+      const info = await relay().sendMail(mail);
+      await ctx.db.query(`update deliveries set status = 'accepted', detail = $2, updated_at = now() where id = $1`,
         [d.id, String(info.response ?? '').slice(0, 300)]);
     } catch (err: any) {
       // Only a refusal of this message or recipient is permanent. A bad login or dead relay is ours to fix, so keep retrying.
       const refused = ['EENVELOPE', 'EMESSAGE'].includes(err.code) && err.responseCode >= 500;
       const detail = String(err.response ?? err.message).slice(0, 300);
-      if (!refused && d.attempts <= BACKOFF_MINUTES.length) {
+      if (!refused && d.attempts <= backoff.length) {
         await ctx.db.query(`update deliveries set status = 'deferred', detail = $2, next_attempt_at = now() + make_interval(mins => $3), updated_at = now() where id = $1`,
-          [d.id, detail, BACKOFF_MINUTES[d.attempts - 1]]);
+          [d.id, detail, backoff[d.attempts - 1]]);
         return;
       }
       await ctx.db.tx(async (q) => {
-        await q.query(`update deliveries set status = 'bounced', detail = $2, system_mail = null, updated_at = now() where id = $1`, [d.id, detail]);
+        await q.query(`update deliveries set status = 'bounced', detail = $2, updated_at = now() where id = $1`, [d.id, detail]);
         if (d.message_id) {
           const [m] = await q.query('select subject from messages where id = $1', [d.message_id]);
           await bounceNotice(q, d.user_id, m?.subject ?? '', d.recipient, detail);
@@ -238,12 +265,15 @@ export async function deliverExternal(ctx: Ctx, batch = 20): Promise<number> {
 
 async function compose(ctx: Ctx, d: Row) {
   if (!d.message_id) {
-    const { subject, lines } = d.system_mail as { subject: string; lines: string[] };
+    const mail = await writeLinkMail(ctx.db, d.user_id, d.recipient, d.system_mail.kind);
+    if (!mail) return null;
+    const { subject, lines } = mail;
     const from = addressOf('security');
     return { from: { name: 'Tomex Security', address: from }, to: d.recipient, subject, text: lines.join('\n\n'), envelope: { from, to: d.recipient } };
   }
   const [m] = await ctx.db.query('select * from messages where id = $1', [d.message_id]);
   const files = await ctx.db.query('select * from attachments where message_id = $1', [d.message_id]);
+  if (files.some((f) => !usable(f.scan_status))) throw new Error('An attachment has not passed the virus check');
   const people = (list: Address[]) => list.map((a) => ({ name: a.name, address: a.address }));
   return {
     from: { name: m!.from_name, address: m!.from_address }, to: people(m!.recipients_to), cc: people(m!.recipients_cc),
@@ -255,3 +285,8 @@ async function compose(ctx: Ctx, d: Row) {
     envelope: { from: m!.from_address, to: d.recipient },
   };
 }
+
+/** Recounts a message after its text or files change. Quarantined files don't use up anyone's storage. */
+export const resize = (q: Queryable, id: string) => q.query(
+  `update messages m set size_bytes = octet_length(body_html) + octet_length(body_text) + octet_length(quoted_html) + octet_length(subject)
+     + coalesce((select sum(size_bytes) from attachments a where a.message_id = m.id and a.scan_status <> 'infected'), 0)::bigint where id = $1`, [id]);

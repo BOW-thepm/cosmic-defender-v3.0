@@ -6,6 +6,7 @@ import { addressOf } from '../lib/address.ts';
 import { AppError, notFound } from '../lib/errors.ts';
 import { describeDevice } from '../services/accounts.ts';
 import { checkDns, components, expectedRecords } from '../services/infrastructure.ts';
+import { mailStatus } from '../services/status.ts';
 import { id, parse, staff, type Routes } from './http.ts';
 
 const audit = (q: Queryable, actor: Viewer, action: string, target: string, detail = '') =>
@@ -119,14 +120,19 @@ export const adminRoutes: Routes = (app, ctx) => {
   app.get('/api/admin/delivery', async (req) => {
     await staff(ctx, req, 'delivery.read');
     const { status } = parse(z.object({ status: z.enum(['queued', 'held', 'deferred', 'delivered', 'accepted', 'bounced']).optional() }), req.query);
-    const [outgoing, incoming, [totals]] = await Promise.all([
+    const [outgoing, incoming, [totals], mail, [queues], quarantine] = await Promise.all([
       db.query(`select d.id, u.username, d.recipient, d.route, d.status, d.attempts, d.detail, d.updated_at from deliveries d left join users u on u.id = d.user_id
                 where $1::text is null or d.status = $1 order by d.updated_at desc limit 100`, [status ?? null]),
       db.query('select id, sender, recipient, outcome, detail, created_at from inbound_log order by id desc limit 50'),
       db.query(`select (count(*) filter (where status in ('queued','deferred')))::int as waiting, (count(*) filter (where status = 'held'))::int as held from deliveries`),
+      mailStatus(db),
+      db.query(`select (select count(*)::int from inbound_queue where status = 'queued') as "inboundWaiting", (select count(*)::int from inbound_queue where status = 'failed') as "inboundFailed",
+                       (select count(*)::int from attachments where scan_status in ('pending','failed')) as "filesWaiting"`),
+      db.query('select x.*, u.username from quarantine x left join users u on u.id = x.user_id order by x.created_at desc limit 50'),
     ]);
     return {
-      outboundOn: Boolean(config.outbound.smtpUrl), inboundOn: Boolean(config.inbound.port), ...totals,
+      outboundOn: mail.outbound, inboundOn: mail.inbound, worker: mail.worker, smtp: mail.smtp, lastSeen: mail.lastSeen ? new Date(mail.lastSeen * 1000) : null, ...totals, ...queues,
+      quarantine: quarantine.map((x) => ({ id: x.id, signature: x.signature, size: x.size_bytes, direction: x.direction, account: x.username ? addressOf(x.username) : null, at: x.created_at })),
       outgoing: outgoing.map((d) => ({ id: d.id, sender: d.username ? addressOf(d.username) : 'Closed account', recipient: d.recipient, route: d.route, status: d.status, attempts: d.attempts, detail: d.detail, at: d.updated_at })),
       incoming: incoming.map((d) => ({ id: d.id, sender: d.sender, recipient: d.recipient, outcome: d.outcome, detail: d.detail, at: d.created_at })),
     };
@@ -134,9 +140,9 @@ export const adminRoutes: Routes = (app, ctx) => {
 
   app.get('/api/admin/domain', async (req) => {
     await staff(ctx, req, 'domain.read');
-    return { domain: config.mailDomain, components: components(ctx), records: expectedRecords() };
+    return { domain: config.mailDomain, components: components(ctx, await mailStatus(db)), records: expectedRecords(await mailStatus(db)) };
   });
-  app.post('/api/admin/domain/check', async (req) => { await staff(ctx, req, 'domain.read'); return checkDns(); });
+  app.post('/api/admin/domain/check', async (req) => { await staff(ctx, req, 'domain.read'); return checkDns(await mailStatus(db)); });
 
   app.get('/api/admin/reports', async (req) => {
     await staff(ctx, req, 'reports.manage');

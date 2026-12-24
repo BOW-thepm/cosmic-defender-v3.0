@@ -203,18 +203,17 @@ function Welcome({ recoveryKey, address, name }: { recoveryKey: string; address:
 export function Recover() {
   useTitle('Recover your account');
   const [params] = useSearchParams();
-  const config = useConfig();
   const token = params.get('token');
   const [way, setWay] = useState<'key' | 'email'>('key');
   const [f, setF] = useState({ address: '', recoveryKey: '', password: '' });
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState<false | 'on' | 'delayed' | 'off'>(false);
   const [done, setDone] = useState<string | null>(null);
   const action = useAction();
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => { const { value } = e.target; setF((was) => ({ ...was, [k]: value })); action.clear(); };
   const submit = (e: FormEvent) => {
     e.preventDefault();
     action.run(async () => {
-      if (!token && way === 'email') { await post('/auth/recover/request', { address: f.address }); return setSent(true); }
+      if (!token && way === 'email') return setSent((await post('/auth/recover/request', { address: f.address })).sending);
       const r = token ? await post('/auth/recover/token', { token, password: f.password }) : await post('/auth/recover/key', f);
       setDone(r.recoveryKey);
     });
@@ -231,8 +230,9 @@ export function Recover() {
       ) : sent ? (
         <div className="stack">
           <h1>Check your recovery inbox</h1>
-          <p>If that account has a confirmed recovery email, a link is on its way. It works once and expires in 30 minutes.</p>
-          {config && !config.outbound && <Notice>Tomex can’t reach other email providers yet, so a link only arrives if your recovery email is another Tomex address. Otherwise, use your recovery key.</Notice>}
+          <p>If that account has a confirmed recovery email, {sent === 'delayed' ? 'a link is waiting to be sent' : 'a link is on its way'}. It works once and expires 30 minutes after it’s sent.</p>
+          {sent === 'delayed' && <Notice>Mail is running late at the moment. If nothing arrives within two hours, ask again. Your recovery key works right away.</Notice>}
+          {sent === 'off' && <Notice>Tomex can’t reach other email providers yet, so a link only arrives if your recovery email is another Tomex address. Otherwise, use your recovery key.</Notice>}
           <Button onClick={() => { setSent(false); setWay('key'); }}>Use a recovery key instead</Button>
         </div>
       ) : (

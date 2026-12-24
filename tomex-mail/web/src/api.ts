@@ -34,7 +34,7 @@ export const queryClient = new QueryClient({
 
 export interface Person { name: string; address: string }
 export interface Plan { id: string; name: string; storage_bytes: number; daily_send_limit: number; max_labels: number; max_rules: number; schedule_send: boolean; custom_accent: boolean; priority_support: boolean }
-export interface Config { mailDomain: string; outbound: boolean; inbound: boolean; undoSeconds: number; maxAttachmentBytes: number; plans: Plan[] }
+export interface Config { mailDomain: string; outbound: boolean; inbound: boolean; mailDelayed: boolean; directUploads: boolean; undoSeconds: number; maxAttachmentBytes: number; plans: Plan[] }
 export interface Me {
   id: string; firstName: string; lastName: string; username: string; address: string; role: string; permissions: string[]; hasPhoto: boolean; photoVersion: string | null;
   signatureHtml: string; prefs: { theme?: 'system' | 'light' | 'dark'; accent?: string; loadImages?: boolean }; createdAt: string;
@@ -45,7 +45,8 @@ export interface Summary {
   id: string; threadId: string; folder: string; from: Person; to: Person[]; subject: string; preview: string; date: string; sendAt: string | null;
   isRead: boolean; isStarred: boolean; isImportant: boolean; attachmentCount: number; labels: string[]; undelivered: boolean;
 }
-export interface FileInfo { id: string; filename: string; contentType: string; size: number; inline: boolean; scan: 'clean' | 'not_scanned' }
+export type Scan = 'uploading' | 'pending' | 'clean' | 'infected' | 'failed' | 'not_scanned';
+export interface FileInfo { id: string; filename: string; contentType: string; size: number; inline: boolean; scan: Scan }
 export interface Message extends Summary {
   cc: Person[]; bcc: Person[]; html: string; quotedHtml: string; hasRemoteImages: boolean; sizeBytes: number; auth: { spf: string; dkim: string; dmarc: string } | null;
   attachments: FileInfo[]; deliveries: { recipient: string; status: string; detail: string; at: string }[];
@@ -54,7 +55,7 @@ export interface Message extends Summary {
 export interface Label { id: string; name: string; color: string; unread: number }
 export interface Counts { folders: Record<string, { total: number; unread: number }>; starred: number; important: number; labels: Label[] }
 
-export const useConfig = () => useQuery({ queryKey: ['config'], queryFn: () => get<Config>('/config'), staleTime: Infinity }).data;
+export const useConfig = () => useQuery({ queryKey: ['config'], queryFn: () => get<Config>('/config'), staleTime: 60_000, refetchInterval: 120_000 }).data;
 export const meQuery = {
   queryKey: ['me'], staleTime: 30_000,
   queryFn: () => get<Me>('/me').catch((e) => { if (e.status === 401) return null; throw e; }),

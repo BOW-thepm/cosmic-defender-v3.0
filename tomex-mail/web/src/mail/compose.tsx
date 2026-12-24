@@ -7,6 +7,7 @@ import { bytes, fullDate, isEmail, who } from '../format.ts';
 import { Stamp } from '../stamp.tsx';
 import { Button, Dialog, Field, IconButton, LoadError, Menu, Notice, Skeletons, useTitle, useToast } from '../ui.tsx';
 import { EditorContent, Toolbar, useRichText } from './editor.tsx';
+import { SCAN, upload, useScans } from './files.tsx';
 import { MessageBody } from './reader.tsx';
 import { useAct, type useBox } from './shared.ts';
 
@@ -79,7 +80,8 @@ function Writer({ draft, box }: { draft: Message; box: Box }) {
   const { act, refresh } = useAct();
   const [f, setF] = useState({ to: draft.to, cc: draft.cc, bcc: draft.bcc, subject: draft.subject, html: draft.html, keepQuote: Boolean(draft.quotedHtml) });
   const [more, setMore] = useState(draft.cc.length + draft.bcc.length > 0);
-  const [files, setFiles] = useState<FileInfo[]>(draft.attachments);
+  const [attached, setFiles] = useState<FileInfo[]>(draft.attachments);
+  const files = useScans(draft.id, attached);
   const [uploading, setUploading] = useState<{ name: string }[]>([]);
   const [state, setState] = useState<'saved' | 'dirty' | 'saving' | 'failed'>('saved');
   const [problem, setProblem] = useState<{ message: string; field?: string } | null>(null);
@@ -135,8 +137,7 @@ function Writer({ draft, box }: { draft: Message; box: Box }) {
       setUploading((u) => [...u, entry]);
       try {
         if (config && file.size > config.maxAttachmentBytes) throw new Error(`${file.name} is over ${bytes(config.maxAttachmentBytes)}. Share a link to it instead.`);
-        const form = new FormData(); form.append('file', file);
-        const saved = await api<FileInfo>('POST', `/mail/drafts/${draft.id}/attachments`, form);
+        const saved = await upload(draft.id, file, config);
         setFiles((x) => [...x, saved]);
       } catch (e) { setProblem({ message: (e as Error).message }); }
       setUploading((u) => u.filter((x) => x !== entry));
@@ -156,6 +157,8 @@ function Writer({ draft, box }: { draft: Message; box: Box }) {
     const bad = [...v.to, ...v.cc, ...v.bcc].find((p) => !isEmail(p.address));
     if (bad) return setProblem({ message: `“${bad.address}” isn’t a complete email address.`, field: 'to' });
     if (uploading.length) return setProblem({ message: 'Wait for your files to finish attaching.' });
+    const virus = files.find((a) => a.scan === 'infected');
+    if (virus) return setProblem({ message: `${virus.filename} contains a virus. Remove it before sending.` });
     if (!v.subject.trim() && !confirmed) return setAskSubject({ at });
     setAskSubject(null); setSending(true); setProblem(null);
     try {
@@ -206,6 +209,7 @@ function Writer({ draft, box }: { draft: Message; box: Box }) {
         </div>
         {problem && <div className="pad"><Notice kind="bad">{problem.message}</Notice></div>}
         {config && !config.outbound && outside.length > 0 && <div className="pad"><Notice>Tomex isn’t connected to other email providers yet. Your message to {outside.length === 1 ? outside[0]!.address : `${outside.length} outside addresses`} will be kept in Sent and marked as not sent.</Notice></div>}
+        {config?.mailDelayed && <div className="pad"><Notice>Delivery is running late at the moment. Your message will be kept and sent as soon as it’s back.</Notice></div>}
         <EditorContent editor={editor} className="write-body" />
         {f.keepQuote && (
           <div className="pad quote-box">
@@ -215,10 +219,11 @@ function Writer({ draft, box }: { draft: Message; box: Box }) {
         )}
         {(files.length > 0 || uploading.length > 0) && (
           <ul className="write-files pad" aria-label="Attached files">
-            {files.map((a) => <li key={a.id}><Paperclip size={16} aria-hidden /><span className="cut grow">{a.filename}</span><span className="small muted nowrap">{bytes(a.size)}</span><IconButton icon={X} size={16} label={`Remove ${a.filename}`} edge="right" onClick={() => detach(a)} /></li>)}
+            {files.map((a) => <li key={a.id} className={SCAN[a.scan].tone}><Paperclip size={16} aria-hidden /><span className="grow name"><span className="cut">{a.filename}</span><span className="small state" role="status">{SCAN[a.scan].label}</span></span><span className="small muted nowrap">{bytes(a.size)}</span><IconButton icon={X} size={16} label={`Remove ${a.filename}`} edge="right" onClick={() => detach(a)} /></li>)}
             {uploading.map((u, i) => <li key={i}><LoaderCircle size={16} className="spin" aria-hidden /><span className="cut grow">{u.name}</span><span className="small muted">Attaching</span></li>)}
           </ul>
         )}
+        {files.some((a) => a.scan === 'pending' || a.scan === 'failed') && <p className="small muted pad">You can send now. Your message leaves once its files pass the virus check.</p>}
       </div>
       <div className="write-foot">
         <Toolbar editor={editor} />

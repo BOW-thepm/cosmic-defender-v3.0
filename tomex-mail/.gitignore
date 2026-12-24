@@ -5,3 +5,5 @@ web/dist/
 .env
 e2e/shots/
 *.pem
+mailhost/mail.env
+mailhost/keys/

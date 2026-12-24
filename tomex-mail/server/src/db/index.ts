@@ -15,7 +15,13 @@ export interface Database extends Queryable {
 async function connectPostgres(url: string): Promise<Database> {
   const { default: pg } = await import('pg');
   pg.types.setTypeParser(20, Number); // bigint: every value here fits a double
-  const pool = new pg.Pool({ connectionString: url, max: config.databasePool, idleTimeoutMillis: 5000 });
+  const target = new URL(url);
+  // An sslmode in the address would override the check below, so it is dropped.
+  if (config.databaseTls) for (const p of [...target.searchParams.keys()].filter((k) => k.startsWith('ssl'))) target.searchParams.delete(p);
+  const pool = new pg.Pool({
+    connectionString: target.href, max: config.databasePool, idleTimeoutMillis: 5000, connectionTimeoutMillis: 10_000,
+    ...(config.databaseTls ? { ssl: { rejectUnauthorized: true, ...(config.databaseCa ? { ca: config.databaseCa } : {}) } } : {}),
+  });
   pool.on('error', (err) => console.error('postgres pool error', err.message));
   const wrap = (c: { query: (t: string, p?: any[]) => Promise<{ rows: any[] }> }): Queryable => ({
     query: async (text, params) => (await c.query(text, params as any[])).rows,
@@ -57,21 +63,36 @@ async function connectEmbedded(dir?: string): Promise<Database> {
   };
 }
 
-async function migrate(db: Database) {
+const DIR = join(import.meta.dirname, 'migrations');
+const migrationFiles = () => readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort();
+
+export async function migrate(db: Database) {
   // Several copies can start at once; the first one applies each step and the rest wait, then see it done.
   const lock = (q: Queryable) => q.query('select pg_advisory_xact_lock(7236401)');
   await db.tx(async (q) => { await lock(q); await q.query('create table if not exists migrations (name text primary key, applied_at timestamptz not null default now())'); });
-  const dir = join(import.meta.dirname, 'migrations');
   const applied = new Set((await db.query('select name from migrations')).map((r) => r.name));
-  for (const name of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
+  for (const name of migrationFiles()) {
     if (applied.has(name)) continue;
     await db.tx(async (q) => {
       await lock(q);
       if ((await q.query('select 1 from migrations where name = $1', [name])).length) return;
-      for (const statement of splitSql(readFileSync(join(dir, name), 'utf8'))) await q.query(statement);
+      for (const statement of splitSql(readFileSync(join(DIR, name), 'utf8'))) await q.query(statement);
       await q.query('insert into migrations (name) values ($1)', [name]);
     });
   }
+  const roles = await db.query(`select rolname from pg_roles where rolname in ('tomex_web','tomex_mail')`);
+  if (roles.length === 2) await db.tx(async (q) => { for (const statement of splitSql(readFileSync(join(import.meta.dirname, 'grants.sql'), 'utf8'))) await q.query(statement); });
+  return { limitedLogins: roles.length === 2 };
+}
+
+/** Production logins can't change tables, so starting against an old schema stops here instead of failing later. */
+async function assertMigrated(db: Database) {
+  const applied = new Set((await db.query('select name from migrations').catch((err) => {
+    if (err.code === '42P01') return [];
+    throw err;
+  })).map((r) => r.name));
+  const missing = migrationFiles().filter((f) => !applied.has(f));
+  if (missing.length) throw new Error(`The database is missing ${missing.join(', ')}. Run "npm run migrate" first.`);
 }
 
 /** Splits on semicolons outside $$ bodies; both drivers prepare one statement at a time. */
@@ -97,10 +118,16 @@ function splitSql(sql: string): string[] {
   return out;
 }
 
-export async function openDatabase(opts: { memory?: boolean; url?: string } = {}): Promise<Database> {
+export async function openDatabase(opts: { memory?: boolean; url?: string; migrate?: boolean } = {}): Promise<Database> {
   const url = opts.url ?? (opts.memory ? undefined : config.databaseUrl);
   if (!url && !opts.memory && config.production) throw new Error('DATABASE_URL is required in production.');
   const db = url ? await connectPostgres(url) : await connectEmbedded(opts.memory ? undefined : join(config.dataDir, 'pg'));
-  await migrate(db);
+  try {
+    // Development creates its own tables. Production runs "npm run migrate" as a separate step, with a separate login.
+    if (opts.migrate ?? !config.production) await migrate(db); else await assertMigrated(db);
+  } catch (err) {
+    await db.close().catch(() => {});
+    throw err;
+  }
   return db;
 }

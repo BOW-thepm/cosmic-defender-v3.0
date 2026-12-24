@@ -12,6 +12,7 @@ import { accountRoutes } from './routes/account.ts';
 import { adminRoutes } from './routes/admin.ts';
 import { authRoutes } from './routes/auth.ts';
 import { mailRoutes } from './routes/mail.ts';
+import { mailStatus } from './services/status.ts';
 
 export async function buildApp(ctx: Ctx, opts: { logger?: boolean } = {}) {
   const app = Fastify({
@@ -20,14 +21,15 @@ export async function buildApp(ctx: Ctx, opts: { logger?: boolean } = {}) {
   });
   await app.register(cookie);
   await app.register(multipart, { limits: { files: 1, fields: 0 } });
+  const storage = config.s3 ? [new URL(config.s3.endpoint).origin] : []; // files travel straight between browser and storage
   await app.register(helmet, {
     contentSecurityPolicy: {
       useDefaults: false,
       directives: {
         defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"],
         // https: is needed so a reader can choose to load images in a message. Message frames block them by default.
-        imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
-        fontSrc: ["'self'"], connectSrc: ["'self'"], frameSrc: ["'self'"], objectSrc: ["'none'"], baseUri: ["'none'"], formAction: ["'self'"], frameAncestors: ["'none'"],
+        imgSrc: ["'self'", 'data:', 'blob:', 'https:', ...storage],
+        fontSrc: ["'self'"], connectSrc: ["'self'", ...storage], frameSrc: ["'self'"], objectSrc: ["'none'"], baseUri: ["'none'"], formAction: ["'self'"], frameAncestors: ["'none'"],
         ...(config.production ? { upgradeInsecureRequests: [] } : {}),
       },
     },
@@ -52,6 +54,12 @@ export async function buildApp(ctx: Ctx, opts: { logger?: boolean } = {}) {
   });
 
   for (const routes of [authRoutes, accountRoutes, mailRoutes, adminRoutes]) routes(app, ctx);
+  // For an outside uptime monitor: fails when the mail host has gone quiet, which nobody would otherwise notice from the website.
+  app.get('/api/health/mail', async (req, reply) => {
+    const s = await mailStatus(ctx.db);
+    const ok = s.worker === 'up' && s.smtp !== 'down';
+    return reply.status(ok ? 200 : 503).send({ ok });
+  });
   app.get('/api/health', async () => { await ctx.db.query('select 1'); return { ok: true }; });
 
   const dist = join(config.root, 'web/dist');

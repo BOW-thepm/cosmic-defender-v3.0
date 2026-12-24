@@ -1,4 +1,3 @@
-import { config } from '../config.ts';
 import { setting, type Client, type Ctx, type Viewer } from '../context.ts';
 import type { Queryable, Row } from '../db/index.ts';
 import { addressOf, isReserved, localKey, USERNAME, usernameKey } from '../lib/address.ts';
@@ -8,6 +7,7 @@ import {
 import { AppError } from '../lib/errors.ts';
 import { clearLimit, limit } from '../lib/ratelimit.ts';
 import { notifyInside, sendSystemMail } from './delivery.ts';
+import { issueToken } from './links.ts';
 
 const SESSION_DAYS = 30;
 export const CLOSE_DAYS = 30;
@@ -78,7 +78,7 @@ export async function register(ctx: Ctx, input: Registration, client: Client) {
         'Keep your recovery key somewhere safe. If you forget your password, it is the quickest way back in.',
         'To protect your account further, turn on two-step sign-in under Account, then Security.',
       ]);
-      if (input.recoveryEmail) await sendVerification(q, user!.id, input.recoveryEmail);
+      if (input.recoveryEmail) await sendSystemMail(q, user!.id, input.recoveryEmail, 'verify_recovery');
       return { token: await createSession(q, user!.id, client), recoveryKey, address: addressOf(username) };
     });
   } catch (err: any) {
@@ -112,14 +112,6 @@ const findAccount = async (q: Queryable, identifier: string) => {
   const [user] = key ? await q.query('select * from users where username_key = $1', [key]) : [];
   return { user, key: key ?? text };
 };
-
-async function issueToken(q: Queryable, userId: string, kind: string, minutes: number, data: object = {}) {
-  const token = newToken();
-  await q.query('delete from tokens where user_id = $1 and kind = $2', [userId, kind]);
-  await q.query('insert into tokens (token_hash, user_id, kind, data, expires_at) values ($1,$2,$3,$4::jsonb, now() + make_interval(mins => $5))',
-    [hashToken(token), userId, kind, JSON.stringify(data), minutes]);
-  return token;
-}
 
 export type LoginResult = { step: 'done'; token: string; reopened: boolean } | { step: 'code'; ticket: string };
 
@@ -191,14 +183,6 @@ export function describeDevice(ua: string): string {
 
 // --- Recovery ---
 
-async function sendVerification(q: Queryable, userId: string, email: string) {
-  const token = await issueToken(q, userId, 'verify_recovery', 60 * 24 * 3, { email });
-  await sendSystemMail(q, userId, email, 'Confirm your recovery email', [
-    'This address was added as the recovery email for a Tomex account. Confirm it to use it for password resets:',
-    `${config.origin}/verify?token=${token}`, "If this wasn't you, ignore this message.",
-  ]);
-}
-
 export async function confirmRecoveryEmail(ctx: Ctx, token: string) {
   const [row] = await ctx.db.query(`delete from tokens where token_hash = $1 and kind = 'verify_recovery' and expires_at > now() returning user_id, data`, [hashToken(token)]);
   const updated = row ? await ctx.db.query('update users set recovery_email_verified_at = now() where id = $1 and recovery_email = $2 returning id', [row.user_id, row.data.email]) : [];
@@ -211,11 +195,7 @@ export async function requestReset(ctx: Ctx, identifier: string, client: Client)
   await limit(ctx.db, `reset:${key}`, 5, 3600, 'Too many reset requests.');
   await limit(ctx.db, `reset-ip:${client.ip}`, 20, 3600, 'Too many reset requests.');
   if (!user || user.status === 'suspended' || !user.recovery_email_verified_at) return;
-  const token = await issueToken(ctx.db, user.id, 'password_reset', 30);
-  await sendSystemMail(ctx.db, user.id, user.recovery_email, 'Reset your Tomex password', [
-    `Someone asked to reset the password for ${addressOf(user.username)}. This link works once and expires in 30 minutes:`,
-    `${config.origin}/recover?token=${token}`, "If this wasn't you, ignore this message. Your password hasn't changed.",
-  ]);
+  await ctx.db.tx((q) => sendSystemMail(q, user.id, user.recovery_email, 'password_reset'));
   await logEvent(ctx.db, user.id, 'reset_requested', client);
 }
 
@@ -272,7 +252,7 @@ export async function updateRecovery(ctx: Ctx, viewer: Viewer, email: string | n
       await q.query(`delete from tokens where user_id = $1 and kind in ('verify_recovery','password_reset')`, [viewer.id]);
       await notifyInside(q, viewer.id, 'security', 'Your recovery email was changed', [email ? `Your recovery email is now ${email}. Confirm it from that inbox to use it.` : 'Your recovery email was removed.']);
     }
-    if (email && (changed || !viewer.recovery_email_verified_at)) await sendVerification(q, viewer.id, email);
+    if (email && (changed || !viewer.recovery_email_verified_at)) await sendSystemMail(q, viewer.id, email, 'verify_recovery');
     await logEvent(q, viewer.id, 'recovery_updated', client);
   });
 }
@@ -336,7 +316,7 @@ export async function purgeClosed(ctx: Ctx) {
     const gone = await q.query(`delete from users where status = 'closing' and close_after < now() returning username_key, photo_key`);
     for (const u of gone) {
       await q.query('insert into retired_usernames (username_key) values ($1) on conflict do nothing', [u.username_key]);
-      if (u.photo_key) await q.query('insert into blob_garbage values ($1) on conflict do nothing', [u.photo_key]);
+      if (u.photo_key) await q.query('insert into blob_garbage (storage_key) values ($1) on conflict do nothing', [u.photo_key]);
     }
   });
 }

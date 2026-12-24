@@ -1,126 +1,204 @@
-# Deployment: assessment, changes and checklist
+# Deployment
 
-**Status: proposed, waiting for review.** Nothing is deployed. Outside email has never been configured or tested with a real provider.
+**Status: built and tested locally. Not deployed.** Mail has never been exchanged with a real provider.
 
-## 1. Target
+## 1. How it fits together
 
 ```
 Browser ── HTTPS ──> Vercel: web app (CDN) + API (function)
-                        │                    │
-                        v                    v
-                 PostgreSQL host     Private object storage
+   │                    │                    │
+   │ expiring links     v                    v
+   └──────────> Private storage        PostgreSQL
                         ^                    ^
                         │                    │
 Other providers ─ 25 ─> Mail host: smtp + worker + ClamAV ──> Sending relay
 ```
 
-The two halves never call each other. The API writes a message to the outbox in PostgreSQL; the worker on the mail host picks it up. If the mail host is down, people can still read and write, and outgoing mail waits.
+The two halves never connect to each other. They share the database and storage, and either can be down without losing mail.
 
-This split mostly exists already: `PROCESSES=worker,smtp` runs the mail half of the same code without the API. The SMTP server and delivery code stay as they are.
-
-## 2. What doesn't fit on Vercel
-
-| Component | Today | Problem on Vercel | Belongs on |
-| --- | --- | --- | --- |
-| SMTP server (`services/inbound.ts`) | Listens on port 25 | Functions can't accept SMTP connections | Mail host, unchanged |
-| Worker (`worker.ts`) | Checks the queue every second | Functions don't run continuously | Mail host, unchanged |
-| Outgoing delivery (`services/delivery.ts`) | Run by the worker | Needs retries over two days | Mail host, unchanged |
-| Virus scan on upload (`services/mail.ts`) | API connects to ClamAV | ClamAV must not be open to the internet | Mail host, **needs change** |
-| Attachments (`lib/storage.ts`) | Local disk | No lasting disk, and both halves need the files | Object storage, **needs change** |
-| 20 MB uploads and downloads | Pass through the API | Function requests are capped at 4.5 MB | Direct to storage, **needs change** |
-| Embedded database | Development only | One process, needs a disk | PostgreSQL host. Already refused in production |
-| Web app, API, sessions, rate limits | Stateless, all in PostgreSQL | None | Vercel |
-
-## 3. Problems the split itself creates
-
-These would pass a quick look and then mislead people:
-
-1. **The API would think sending is off.** It checks for `OUTBOUND_SMTP_URL`, which should exist only on the mail host. Password-recovery emails would be marked "held" and never sent, retry would be refused, and notices would say outside mail is off.
-2. **The control panel would report the wrong state** for sending, receiving, TLS and scanning, because it reads the settings of its own process.
-3. **Nobody would notice a stopped worker.** Mail would sit in the outbox.
-
-One fix covers all three: the mail host records what it has configured, plus a regular heartbeat, in PostgreSQL. The API reads that instead of its own settings. No secrets are stored there.
-
-## 4. Changes needed
-
-| # | Change | Effect |
+| | Vercel | Mail host |
 | --- | --- | --- |
-| 1 | S3-compatible `BlobStore`, chosen by settings; disk stays for development | Adds |
-| 2 | Short-lived signed links for uploading and downloading attachments. The API still checks ownership, size, type and quota | Adds. Keeps the 20 MB limit |
-| 3 | Scan on the mail host. A message with an unscanned file waits; an infected one is stopped and the sender told | **Behaviour change:** infected files are caught shortly after attaching, not instantly |
-| 4 | Mail host status and heartbeat table; API and control panel read it | Adds |
-| 5 | `npm run migrate` as its own step, with separate database users for running and migrating | Adds |
-| 6 | Mail host package: Dockerfile and Compose file with smtp, worker and ClamAV, health checks and restarts | Adds |
-| 7 | Remove delivery and clean-up from the Vercel function (`vercel.ts`), and its daily schedule | **Removes** |
-| 8 | Remove storage of attachments in the database (`002_blobs.sql`, `databaseStore`) | **Removes** |
-| 9 | Tests that run the two halves as separate processes sharing only the database and storage | Adds |
+| Runs | Web app and API | `smtp`, `worker`, ClamAV |
+| Code | `server/src/vercel.ts` | `mailhost/`, `server/src/main.ts` |
+| Database login | `tomex_web` | `tomex_mail` |
+| Storage | Files bucket: read and write, no delete | Files bucket and private bucket |
 
-Changes 7 and 8 undo parts of an earlier one-host Vercel version, committed before this plan was decided. It was never deployed, so there is no data to move.
+## 2. How the halves trust each other
 
-## 5. What stays intact
+- **Database:** separate logins, set in `server/src/db/grants.sql`. The mail host can't read password hashes, two-step secrets, recovery keys or session tokens. The web app can't alter mail host reports or quarantine records. Neither can change tables.
+- **Encryption:** production connections to PostgreSQL are encrypted and the certificate is checked.
+- **Status notes:** the mail host reports every 15 seconds, signed with `INTERNAL_SECRET`. The web app ignores unsigned or altered notes, and treats one older than 90 seconds as an outage.
+- **ClamAV** has no password, so it is reachable only from the mail host's own containers.
 
-- **Sign-in:** sessions are hashed in PostgreSQL, with an HttpOnly, Secure, SameSite cookie. The web app and API share one address, so cookies and the cross-site protection work unchanged.
-- **Mailbox isolation:** enforced by scoped queries and composite foreign keys, wherever the code runs. Signed file links are the one new path, so they get their own isolation tests.
-- **Two-step sign-in:** depends on `APP_SECRET` never changing.
-- All 28 server tests and both browser suites must still pass.
+## 3. What happens when something is down
+
+| Down | Effect | Recovery |
+| --- | --- | --- |
+| `smtp` or the whole mail host | Other providers get no answer, keep the message and retry. Most do so for days, but each sets its own limit | Mail arrives after the restart |
+| `worker` | Outgoing mail, accepted incoming mail and recovery mail wait in PostgreSQL | Sent or filed after the restart |
+| Database or storage | Incoming mail gets a "try later" answer (451). It is accepted only once stored | The sender retries |
+| ClamAV | Files stay locked. Outgoing mail with files waits. Incoming text arrives with its files locked | Checked and released automatically |
+| Sending relay | Retries for about two days, then the sender is told | |
+| Vercel | The website is unavailable. Mail still arrives and leaves | |
+
+For outages longer than a few days, run a second `smtp` on another machine and publish it as a second MX record. It needs only the same settings and its own `MAIL_HOST`.
+
+If accepted mail fails 100 times, it is set aside, never deleted, and shown in the control panel. After fixing the cause, run this on the mail host:
+
+```bash
+docker compose --env-file mail.env run --rm worker node server/src/requeue.ts
+```
+
+## 4. Virus checks
+
+| Status | Download | Send | What people see |
+| --- | --- | --- | --- |
+| Checking | No | Waits | "Checking for viruses" |
+| Check failed, or no scanner | No | Waits. After 10 minutes the sender gets a notice; after a day the message returns to Drafts | "Couldn't be checked yet" |
+| Infected | No | Returns to Drafts with a notice | "Virus found", or "Removed: it contained a virus" |
+| Clean | Yes | Yes | "Virus-checked" |
+
+Infected files move to the private bucket, which the web app can't open, and are erased after 30 days. The scanner saves the exact bytes it checked under a new name, so replacing an upload afterwards has no effect. Incoming mail with an infected file goes to Spam, without the file.
+
+## 5. Password recovery
+
+- The **recovery key** works without the mail host.
+- **Recovery email** is queued by the web app and sent by the mail host. The link is created as it is sent, so the queue never holds one. It goes only to the address confirmed at that moment.
+- Failed sends are retried for up to two hours, starting after one minute. Older requests are dropped.
+- The page says when mail is late or off, in the same words whether or not the account exists.
 
 ## 6. Settings
 
-S = secret. Secrets live only in Vercel's and the mail host's own settings, never in Git.
+**S** = secret. Secrets live only in Vercel's settings and `mail.env`, never in Git.
 
 | Variable | Vercel | Mail host | |
 | --- | --- | --- | --- |
-| `DATABASE_URL` | Yes, pooled | Yes, direct | S |
-| `APP_SECRET` | Yes | Yes, same value | S |
-| `MAIL_DOMAIN`, `MAIL_HOST` | Yes | Yes | |
-| `APP_ORIGIN` | Yes | Yes | |
-| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET` (new) | Yes | Yes | |
-| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (new) | Yes | Yes, separate key | S |
-| `NODE_ENV=production` | Set by the app | Yes | |
-| `PROCESSES=worker,smtp`, `HOST=0.0.0.0` | No | Yes | |
-| `OUTBOUND_SMTP_URL` | **No** | Yes | S |
-| `DKIM_PRIVATE_KEY_FILE`, `DKIM_SELECTOR` | **No** | Yes | S |
-| `INBOUND_SMTP_PORT=25`, `INBOUND_TLS_CERT_FILE`, `INBOUND_TLS_KEY_FILE` | No | Yes | S |
-| `CLAMD_HOST`, `CLAMD_PORT` | No | Yes | |
+| `APP_SECRET` | Yes | **No** | S |
+| `INTERNAL_SECRET` | Yes | Same value | S |
+| `DATABASE_URL` | `tomex_web`, pooled | `tomex_mail`, direct | S |
+| `DATABASE_CA` (text) or `DATABASE_CA_FILE` | If the provider has its own authority | Same | |
+| `APP_ORIGIN`, `MAIL_DOMAIN`, `MAIL_HOST` | Yes | Yes | |
+| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET` | Yes, also while building | Yes | |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Files bucket only | Separate key, both buckets | S |
+| `S3_MAIL_BUCKET` | **No** | Yes | |
+| `OUTBOUND_SMTP_URL`, `DKIM_*`, `INBOUND_TLS_*` | **No** | Yes | S |
 
-Vercel previews need their own database, or none. They must never use the production one.
+The mail host's list is in `mailhost/mail.env.example`. Previews must never use the production database.
 
-## 7. Outside services
+### Secrets to set before the first deployment
+
+Two values created earlier appeared in a chat history. Both were overwritten on Vercel: `APP_SECRET` now holds a placeholder the app refuses to start with, and `CRON_SECRET` is unused and can be deleted. Run these on your own computer, signed in to Vercel and linked to the `tomex-mail` project, so nobody else sees the values.
+
+```bash
+vercel env rm APP_SECRET production --yes
+```
+```bash
+vercel env rm CRON_SECRET production --yes
+```
+```bash
+openssl rand -hex 32 | vercel env add APP_SECRET production --sensitive
+```
+```bash
+(umask 077; openssl rand -hex 32 > internal-secret.txt) && vercel env add INTERNAL_SECRET production --sensitive < internal-secret.txt
+```
+
+Put the value from `internal-secret.txt` into the mail host's `mail.env`, then delete the file. `APP_SECRET` can't be read back from Vercel. To keep a copy, which section 9 recommends, generate it in your password manager and paste it into Vercel instead.
+
+**Changing them later:** `INTERNAL_SECRET` can change at any time; update both halves, and the control panel shows the mail host as silent in between. `APP_SECRET` must not change once people use two-step sign-in, or their codes stop working. Database and storage keys: create the new one, switch, then revoke the old one.
+
+## 7. Outside services needed
 
 | Service | Requirements |
 | --- | --- |
 | Domain | Proven ownership and DNS control. Not checked for `tomex.com` |
-| PostgreSQL 16 or newer | Encrypted connections, connection pooling, daily backups with point-in-time restore, near the Vercel region |
-| Object storage | S3-compatible, private, encrypted, with browser upload rules for the app's address only |
-| Mail host | Always-on Linux server, about 4 GB memory (ClamAV uses most of it), fixed IP, **inbound port 25 open**, reverse DNS. Confirm port 25 with the provider before paying |
-| Sending relay | Permits personal mail between people, not only transactional mail |
-| Monitoring | Alerts for a missed heartbeat, a growing outbox and a full disk |
+| PostgreSQL 16 or newer | Encrypted connections, pooling, point-in-time recovery, near the Vercel region |
+| Object storage | S3-compatible, two private buckets, versioning, keys limited per bucket |
+| Mail host | Always-on Linux with Docker, about 4 GB memory, fixed IP, reverse DNS, **port 25 open inbound**. Confirm before paying |
+| Sending relay | Permits personal mail between people |
+| Uptime monitor | Alerts by a route that doesn't depend on Tomex mail |
 
-Vercel's Hobby plan is for personal, non-commercial use. Check its current terms before opening Tomex to the public.
+Vercel's Hobby plan is for personal, non-commercial use. Check its terms before opening to the public.
 
-## 8. Checklist
+**Storage rules for the files bucket:** allow `PUT` and `GET` from the app's address with the `content-type` header, and expire anything under `up/` after 7 days.
 
-**Before code**
-- [ ] This assessment reviewed, including changes 3, 7 and 8
-- [ ] Domain ownership confirmed, and whether it already handles mail
-- [ ] Database, storage, mail host and relay chosen
+## 8. First deployment
 
-**Database**
-- [ ] Create it, with separate migration and app users
-- [ ] Run migrations, then test restoring a backup
+1. Create the database. As its owner, run `server/src/db/roles.sql` with two new passwords.
+2. Create the tables and permissions, using the owner's address:
 
-**Web app**
-- [ ] Put the settings into Vercel and deploy
-- [ ] Check sign-up, two-step sign-in, a 20 MB attachment, and that one account can't open another's files
-- [ ] Make the first owner
+   ```bash
+   MIGRATE_DATABASE_URL='<owner address>' NODE_ENV=production npm run migrate
+   ```
+3. Create both buckets, their rules and the two keys.
+4. On the mail host, copy `mailhost/mail.env.example` to `mailhost/mail.env`, fill it in, add the keys folder (readable by user id 1000), then start it from `mailhost/`:
 
-**Mail host**
-- [ ] Start worker, smtp and ClamAV; the control panel shows a fresh heartbeat
-- [ ] Mail between two Tomex accounts arrives after the 10-second undo
-- [ ] Stop the worker: mail waits, an alert fires, and it sends after a restart
+   ```bash
+   docker compose --env-file mail.env up -d --build
+   ```
+5. Put the web settings into Vercel and deploy.
+6. Check `/api/health` and `/api/health/mail`, then point the uptime monitor at both.
+7. Sign up and make yourself the owner, using the web login's database address:
 
-**Outside mail**
-- [ ] Follow [the infrastructure plan](4-email-infrastructure.md), publishing MX records last
-- [ ] Complete its "Prove it" list. Until then, no address is described as working
+   ```bash
+   DATABASE_URL='<tomex_web address>' NODE_ENV=production npm run admin -- your.username owner
+   ```
+8. Send a 20 MB file between two accounts. Attach the harmless [EICAR file](https://www.eicar.org/download-anti-malware-testfile/) and see it caught. Stop the worker, see the alert, restart it.
+9. Restore a backup (section 9) before inviting anyone.
+10. Follow [the infrastructure plan](4-email-infrastructure.md) for outside mail, publishing MX last.
 
-**Going back:** redeploy the previous Vercel version. Migrations only add, so older code keeps working. To pause mail, stop the mail host; other providers normally retry for days.
+**Later releases:** back up, migrate, update the mail host, then deploy the web app.
+
+## 9. Backup
+
+| What | How | Keep |
+| --- | --- | --- |
+| Database | Provider's point-in-time recovery, plus a daily `pg_dump` stored with a different company | 30 days |
+| Files bucket | Versioning, plus a daily copy to a different company | 30 days |
+| Private bucket | Versioning. Holds mail not yet filed, and quarantine | 7 days |
+| `APP_SECRET`, `INTERNAL_SECRET`, DKIM key, `mail.env` | Password manager, held by two people | Always |
+
+**A database backup without `APP_SECRET` locks out everyone with two-step sign-in.** Take the database first and files second: files are never changed in place, so a later copy contains everything the database mentions. Keep deleted file versions for as long as database backups, or old backups will point at missing files. Backups contain private mail, so encrypt them. Closed accounts remain in them until they expire; the privacy page should say so.
+
+```bash
+pg_dump --format=custom --file="tomex-$(date +%F).dump" '<owner address>'
+```
+
+## 10. Recovery
+
+**Restoring the database**
+
+1. Stop the mail host, so nothing is sent twice. Other providers hold incoming mail.
+2. Restore into a **new** database; keep the damaged one. Run `roles.sql` first if the logins don't exist.
+
+   ```bash
+   pg_restore --exit-on-error --dbname='<new owner address>' tomex-2026-01-31.dump
+   ```
+3. Run the migration step, which also restores permissions.
+4. Decide about old outgoing mail. Messages waiting at the time of the backup may already have left. To return them to Drafts instead of sending them again:
+
+   ```sql
+   update messages set folder = 'drafts', send_at = null where folder = 'outbox';
+   delete from deliveries where status in ('queued', 'deferred');
+   ```
+5. End all sessions, since signed-out ones come back with the backup: `delete from sessions;`
+6. Restore missing files to the bucket, point both halves at the new database, start the web app, check, then start the mail host.
+
+**Losing the mail host:** nothing on it is unique except `mail.env` and the keys. Start a new one from the backup copies, update the A record and reverse DNS, and stop the old one.
+
+**A leaked secret:** replace it (section 6). For `APP_SECRET`, also turn off two-step sign-in for the affected accounts and ask them to set it up again. For a database login, end all sessions too.
+
+Practise a restore before launch and every three months.
+
+## 11. Going back to an earlier version
+
+| Problem | Do this |
+| --- | --- |
+| Bad web release | Promote the previous deployment in Vercel. Takes effect at once |
+| Bad mail host release | Set `TOMEX_VERSION` in `mail.env` to the previous version and run `docker compose --env-file mail.env up -d --no-build`. Keep the last three images |
+| Bad migration | Go back in code only. Migrations add and never remove, so the previous release keeps working. Restore a backup only if data was damaged |
+| Unwanted outgoing mail | `docker compose stop worker`. Mail waits |
+| Trouble with incoming mail | `docker compose stop smtp`. Other providers hold it. Don't remove the MX record, or mail bounces |
+
+**The exception:** never go back to a release from before this split (before `002_split.sql`). It doesn't understand locked files. No such release was ever deployed.
+
+A migration that must remove something does it one release later, after the code stops using it.

@@ -1,0 +1,48 @@
+# Runs on the mail host. Start: docker compose --env-file mail.env up -d
+# Only port 25 is open to the internet. ClamAV is reachable from these containers alone and has no password of its own.
+name: tomex-mailhost
+
+x-mail: &mail
+  image: tomex-mailhost:${TOMEX_VERSION:?set TOMEX_VERSION to the release you built}
+  build: { context: .., dockerfile: mailhost/Dockerfile }
+  env_file: mail.env
+  restart: unless-stopped
+  stop_grace_period: 30s
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  volumes: ["./keys:/run/keys:ro"]
+  networks: [scan, out]
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "5" } }
+
+services:
+  worker:
+    <<: *mail
+    environment: { PROCESSES: worker, CLAMD_HOST: clamav, DATA_DIR: /tmp/tomex }
+    healthcheck: &health
+      test: ["CMD", "node", "server/src/healthcheck.ts"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+
+  smtp:
+    <<: *mail
+    environment: { PROCESSES: smtp, HOST: 0.0.0.0, INBOUND_SMTP_PORT: "2525", DATA_DIR: /tmp/tomex }
+    ports: ["25:2525"]
+    healthcheck: *health
+
+  clamav:
+    image: clamav/clamav:1.5
+    restart: unless-stopped
+    volumes: ["clamav:/var/lib/clamav", "./clamd.conf:/etc/clamav/clamd.conf:ro"]
+    networks: [scan, out] # out: it downloads new virus definitions
+    # Definitions need about 1.5 GB of memory. The image has its own health check.
+    mem_limit: 3g
+
+networks:
+  scan: { internal: true }
+  out: {}
+volumes:
+  clamav: {}

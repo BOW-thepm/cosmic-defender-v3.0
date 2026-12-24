@@ -11,6 +11,8 @@ const labelBody = z.object({ name: z.string().trim().min(1, 'Name the label.').m
 /** Types a browser may show inline. Anything else is always a download. */
 const INLINE = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 
+const cleanName = (name: string) => name.replace(/[\r\n\0/\\]/g, '_').slice(0, 200);
+
 export const mailRoutes: Routes = (app, ctx) => {
   app.get('/api/mail/counts', async (req) => mail.counts(ctx, await viewer(ctx, req)));
   app.get('/api/mail/messages', async (req) => {
@@ -61,9 +63,24 @@ export const mailRoutes: Routes = (app, ctx) => {
     const file = await req.file({ limits: { fileSize: config.maxAttachmentBytes } });
     if (!file) throw new AppError(400, 'invalid', 'Choose a file to attach.');
     const data = await file.toBuffer().catch(() => { throw new AppError(413, 'too_large', `${file.filename} is over ${config.maxAttachmentBytes / 1024 / 1024} MB. Share a link to it instead.`); });
-    const filename = (file.filename || 'attachment').replace(/[\r\n\0/\\]/g, '_').slice(0, 200);
+    const filename = cleanName(file.filename || 'attachment');
     return mail.addAttachment(ctx, v, draftId, { filename, contentType: file.mimetype, data });
   });
+  app.post('/api/mail/drafts/:id/uploads', async (req) => {
+    const v = await viewer(ctx, req);
+    await limit(ctx.db, `upload:${v.id}`, 200, 3600, 'You have attached a lot of files in the last hour.');
+    const file = parse(z.object({
+      filename: z.string().min(1).max(400).transform(cleanName), size: z.number().int().min(1, 'That file is empty.'),
+      contentType: z.string().max(120).regex(/^[\w.+-]+\/[\w.+-]+$/).catch('application/octet-stream'),
+    }), req.body);
+    return mail.beginUpload(ctx, v, parse(id, req.params).id, file);
+  });
+  app.post('/api/mail/drafts/:id/attachments/:file/uploaded', async (req) => {
+    const v = await viewer(ctx, req);
+    const p = parse(id.extend({ file: z.uuid() }), req.params);
+    return mail.finishUpload(ctx, v, p.id, p.file);
+  });
+  app.get('/api/mail/messages/:id/files', async (req) => mail.fileStates(ctx, await viewer(ctx, req), parse(id, req.params).id));
   app.delete('/api/mail/drafts/:id/attachments/:file', async (req) => {
     const v = await viewer(ctx, req);
     const p = parse(id.extend({ file: z.uuid() }), req.params);
@@ -74,12 +91,17 @@ export const mailRoutes: Routes = (app, ctx) => {
     const v = await viewer(ctx, req);
     const file = await mail.getAttachment(ctx, v, parse(id, req.params).id);
     const inline = INLINE.has(file.contentType) && parse(z.object({ inline: flag }), req.query).inline;
+    const type = inline ? file.contentType : 'application/octet-stream';
+    // Brackets, quotes and stars are legal in a name but not in this header's encoding.
+    const name = encodeURIComponent(file.filename).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+    const disposition = `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${name}`;
+    if (ctx.blobs.direct) return reply.header('cache-control', 'no-store').redirect(await ctx.blobs.direct.download(file.key, disposition, type), 302);
     return reply
-      .type(inline ? file.contentType : 'application/octet-stream')
-      .header('content-disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.filename)}`)
+      .type(type)
+      .header('content-disposition', disposition)
       .header('content-security-policy', "default-src 'none'; sandbox")
       .header('cache-control', 'private, max-age=3600')
-      .send(file.data);
+      .send(await ctx.blobs.get(file.key));
   });
 
   app.get('/api/mail/contacts', async (req) => mail.contacts(ctx, await viewer(ctx, req), parse(z.object({ q: z.string().min(1).max(100) }), req.query).q));

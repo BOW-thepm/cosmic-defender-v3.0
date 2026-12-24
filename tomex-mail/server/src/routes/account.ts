@@ -48,6 +48,8 @@ export const accountRoutes: Routes = (app, ctx) => {
     return {};
   });
 
+  /** The web app never deletes from storage. The mail host's clean-up does, once nothing points at the file. */
+  const discard = (key: string) => ctx.db.query('insert into blob_garbage (storage_key) values ($1) on conflict do nothing', [key]);
   app.get('/api/account/photo', async (req, reply) => {
     const v = await viewer(ctx, req);
     if (!v.photo_key) throw notFound('That photo');
@@ -60,15 +62,15 @@ export const accountRoutes: Routes = (app, ctx) => {
     const data = await file.toBuffer().catch(() => { throw new AppError(413, 'too_large', 'Choose a photo under 3 MB.'); });
     const type = imageType(data);
     if (!type) throw new AppError(415, 'invalid', 'Choose a PNG, JPEG or WebP image.');
-    const key = await ctx.blobs.put(data);
+    const key = await ctx.blobs.put('blob', data);
     await ctx.db.query('update users set photo_key = $2, photo_type = $3 where id = $1', [v.id, key, type]);
-    if (v.photo_key) await ctx.blobs.remove(v.photo_key);
+    if (v.photo_key) await discard(v.photo_key);
     return {};
   });
   app.delete('/api/account/photo', async (req) => {
     const v = await viewer(ctx, req);
     await ctx.db.query('update users set photo_key = null, photo_type = null where id = $1', [v.id]);
-    if (v.photo_key) await ctx.blobs.remove(v.photo_key);
+    if (v.photo_key) await discard(v.photo_key);
     return {};
   });
 

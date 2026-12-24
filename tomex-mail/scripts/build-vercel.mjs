@@ -15,12 +15,14 @@ await build({
   ssr: { noExternal: true, external: ['@electric-sql/pglite', 'pg-native'] },
   build: { ssr: 'server/src/vercel.ts', outDir: fn, emptyOutDir: false, target: 'node22', minify: false, rolldownOptions: { output: { format: 'esm', entryFileNames: 'index.mjs', codeSplitting: false } } },
 });
-cpSync(join(root, 'server/src/db/migrations'), join(fn, 'migrations'), { recursive: true });
+cpSync(join(root, 'server/src/db/migrations'), join(fn, 'migrations'), { recursive: true }); // only to check the database is up to date
 writeFileSync(join(fn, 'package.json'), '{"type":"module"}');
-writeFileSync(join(fn, '.vc-config.json'), JSON.stringify({ runtime: 'nodejs22.x', handler: 'index.mjs', launcherType: 'Nodejs', shouldAddHelpers: false, supportsResponseStreaming: true, maxDuration: 60 }));
+writeFileSync(join(fn, '.vc-config.json'), JSON.stringify({ runtime: 'nodejs22.x', handler: 'index.mjs', launcherType: 'Nodejs', shouldAddHelpers: false, supportsResponseStreaming: true, maxDuration: 30 }));
 
+// Attachments travel straight between the browser and storage, so pages must be allowed to reach it.
+const storage = process.env.S3_ENDPOINT ? ` ${new URL(process.env.S3_ENDPOINT).origin}` : '';
 // The function sets these itself for the API; pages are served by the CDN and need them here.
-const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const csp = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self'${storage}; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;
 writeFileSync(join(out, 'config.json'), JSON.stringify({
   version: 3,
   routes: [
@@ -30,6 +32,5 @@ writeFileSync(join(out, 'config.json'), JSON.stringify({
     { handle: 'filesystem' },
     { src: '/.*', dest: '/index.html' },
   ],
-  crons: [{ path: '/api/cron', schedule: '17 4 * * *' }],
 }, null, 2));
 console.log(`Vercel output ready (function ${(readFileSync(join(fn, 'index.mjs')).length / 1e6).toFixed(1)} MB).`);

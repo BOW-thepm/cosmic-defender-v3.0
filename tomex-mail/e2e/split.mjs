@@ -1,0 +1,315 @@
+/**
+ * Runs the two halves the way production will: the packed Vercel function on one side, the mail host on the other,
+ * sharing only PostgreSQL (over TLS, with the limited logins) and private object storage. Then it breaks things.
+ *
+ * Needs a throwaway Linux machine with root, PostgreSQL 16, minio, mc, clamd, postfix and openssl installed.
+ * Usage: PATH=$PATH:<minio and mc> node e2e/split.mjs     About a minute and a half.
+ */
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
+import { chownSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { SMTPServer } from 'smtp-server';
+import tls from 'node:tls';
+import pg from 'pg';
+
+const root = resolve(import.meta.dirname, '..'), dir = mkdtempSync(join(tmpdir(), 'tomex-split-'));
+execFileSync('chmod', ['755', dir]);
+const P = { web: 4201, db: 5601, s3: 9601, clamd: 3601, relay: 2601, mx: 2602 };
+const PASSWORD = 'harbour-lantern-42', hex = () => randomBytes(24).toString('hex');
+const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (what, fn, seconds = 25) => { const end = Date.now() + seconds * 1000; let last; while (Date.now() < end) { try { const v = await fn(); if (v) return v; } catch (e) { last = e; } await sleep(250); } throw new Error(`Timed out: ${what}${last ? ` (${last.message})` : ''}`); };
+const children = new Set();
+const start = (name, cmd, args, env = {}, opts = {}) => {
+  const child = spawn(cmd, args, { cwd: root, env: { PATH: process.env.PATH, HOME: dir, NODE_EXTRA_CA_CERTS: join(dir, 'ca.pem'), ...env }, stdio: ['ignore', 'pipe', 'pipe'], ...opts });
+  child.log = ''; for (const s of [child.stdout, child.stderr]) s.on('data', (d) => { child.log += d; });
+  child.gone = new Promise((r) => child.on('exit', (code) => { children.delete(child); r(code); }));
+  child.label = name; children.add(child); return child;
+};
+const stop = async (child, signal = 'SIGTERM') => { child.kill(signal); return child.gone; };
+let failed = 0;
+const check = async (name, fn) => { try { await fn(); console.log(`ok    ${name}`); } catch (e) { failed++; console.log(`FAIL  ${name}\n      ${String(e.stack).split('\n').slice(0, 7).join('\n      ')}`); } };
+
+// --- Certificates, database, storage, scanner, a sending relay and an outside mail server ---
+run('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-keyout', `${dir}/ca.key`, '-out', `${dir}/ca.pem`, '-subj', '/CN=Tomex test CA']);
+run('openssl', ['req', '-newkey', 'rsa:2048', '-nodes', '-keyout', `${dir}/key.pem`, '-out', `${dir}/req.pem`, '-subj', '/CN=localhost']);
+writeFileSync(`${dir}/ext`, 'subjectAltName=DNS:localhost');
+run('openssl', ['x509', '-req', '-in', `${dir}/req.pem`, '-CA', `${dir}/ca.pem`, '-CAkey', `${dir}/ca.key`, '-CAcreateserial', '-days', '2', '-extfile', `${dir}/ext`, '-out', `${dir}/cert.pem`]);
+tls.setDefaultCACertificates([...tls.getCACertificates('bundled'), readFileSync(`${dir}/ca.pem`, 'utf8')]); // for this script's own requests
+
+const uid = Number(run('id', ['-u', 'postgres'])), gid = Number(run('id', ['-g', 'postgres']));
+const asPg = { uid, gid }, bin = '/usr/lib/postgresql/16/bin', pgdata = join(dir, 'pg');
+mkdirSync(pgdata); chownSync(pgdata, uid, gid);
+for (const f of ['cert.pem', 'key.pem']) { run('install', ['-o', 'postgres', '-m', '600', `${dir}/${f}`, `${dir}/pg-${f}`]); }
+run(`${bin}/initdb`, ['-D', pgdata, '-U', 'owner', '--auth=trust', '-N'], { ...asPg, cwd: '/' });
+writeFileSync(`${pgdata}/pg_hba.conf`, 'hostssl all owner 127.0.0.1/32 trust\nhostssl all all 127.0.0.1/32 scram-sha-256\n');
+const startPg = () => start('postgres', `${bin}/postgres`, ['-D', pgdata, '-p', String(P.db), '-k', '', '-c', 'ssl=on', '-c', `ssl_cert_file=${dir}/pg-cert.pem`, '-c', `ssl_key_file=${dir}/pg-key.pem`, '-c', 'fsync=off'], {}, { ...asPg, cwd: '/' });
+let postgres = startPg();
+const secrets = { web: hex(), mail: hex(), app: hex(), internal: hex(), s3root: hex(), s3web: hex(), s3mail: hex() };
+const dbUrl = (user, password = '', name = 'tomex') => `postgresql://${user}:${password}@localhost:${P.db}/${name}`;
+const connect = async (user, password, name) => { const c = new pg.Client({ connectionString: dbUrl(user, password, name), ssl: { ca: readFileSync(`${dir}/ca.pem`, 'utf8') } }); c.on('error', () => {}); await c.connect(); return c; };
+
+mkdirSync(`${dir}/certs`); mkdirSync(`${dir}/certs/CAs`);
+run('cp', [`${dir}/cert.pem`, `${dir}/certs/public.crt`]); run('cp', [`${dir}/key.pem`, `${dir}/certs/private.key`]);
+start('minio', 'minio', ['server', `${dir}/s3`, '--address', `localhost:${P.s3}`, '--certs-dir', `${dir}/certs`, '--quiet'], { MINIO_ROOT_USER: 'root-user', MINIO_ROOT_PASSWORD: secrets.s3root });
+mkdirSync(`${dir}/mc/certs/CAs`, { recursive: true }); run('cp', [`${dir}/ca.pem`, `${dir}/mc/certs/CAs/ca.crt`]);
+const mc = (...args) => run('mc', ['--config-dir', `${dir}/mc`, '--quiet', ...args]);
+
+const EICAR = ['X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR', '-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'].join('');
+mkdirSync(`${dir}/clam`);
+writeFileSync(`${dir}/clam/test.ndb`, `Eicar.Test:0:*:${Buffer.from(EICAR).toString('hex')}\n`);
+writeFileSync(`${dir}/clamd.conf`, `Foreground yes\nDatabaseDirectory ${dir}/clam\nTCPSocket ${P.clamd}\nTCPAddr 127.0.0.1\nUser root\n${readFileSync(join(root, 'mailhost/clamd.conf'), 'utf8').split('\n').filter((l) => /^(Stream|MaxFile|MaxScan|Alert)/.test(l)).join('\n')}\n`);
+const startClamd = () => start('clamd', 'clamd', ['-c', `${dir}/clamd.conf`]);
+let clamd = startClamd();
+
+const relayed = []; // what left Tomex for other providers
+const relay = new SMTPServer({ authOptional: true, disabledCommands: ['AUTH', 'STARTTLS'], onData(s, session, done) { let raw = ''; s.on('data', (c) => (raw += c)); s.on('end', () => { relayed.push({ to: session.envelope.rcptTo.map((r) => r.address), raw: raw.replace(/=\r\n/g, '').replace(/=3D/g, '=') }); done(); }); } });
+await new Promise((r) => relay.listen(P.relay, '127.0.0.1', r));
+
+const pf = `${dir}/postfix`; // an ordinary outside mail server, standing in for another provider
+for (const d of ['', '/queue', '/data']) mkdirSync(pf + d);
+run('chown', ['postfix', `${pf}/data`]);
+run('cp', [['/usr/share/postfix/master.cf.dist', '/etc/postfix/master.cf'].find(existsSync), `${pf}/master.cf`]);
+writeFileSync(`${pf}/main.cf`, `compatibility_level = 3.6\nqueue_directory = ${pf}/queue\ndata_directory = ${pf}/data\nmyhostname = mail.friend.example\nmydestination =\ninet_interfaces = loopback-only\ninet_protocols = ipv4\nrelayhost = [127.0.0.1]:${P.mx}\nsmtp_host_lookup = native\nmaillog_file = ${pf}/log\nmaillog_file_prefixes = ${dir}\nminimal_backoff_time = 5s\nmaximal_backoff_time = 5s\nqueue_run_delay = 5s\nsmtp_dns_support_level = disabled\nalias_maps =\nalias_database =\n`);
+writeFileSync(`${pf}/master.cf`, readFileSync(`${pf}/master.cf`, 'utf8').replace(/^(smtp\s+inet)/m, '#$1') + '\npostlog unix-dgram n - n - 1 postlogd\n');
+const post = (args, input) => execFileSync(args[0], args.slice(1), { input, encoding: 'utf8', env: { ...process.env, MAIL_CONFIG: pf } });
+run('postfix', ['-c', pf, 'start'], { stdio: 'ignore' });
+
+// --- The two halves, each with only its own secrets ---
+const s3 = (user, password) => ({ S3_ENDPOINT: `https://localhost:${P.s3}`, S3_REGION: 'us-east-1', S3_BUCKET: 'tomex-files', S3_ACCESS_KEY_ID: user, S3_SECRET_ACCESS_KEY: password });
+const both = { INTERNAL_SECRET: secrets.internal, MAIL_DOMAIN: 'tomex.com', APP_ORIGIN: `http://localhost:${P.web}`, DATABASE_CA_FILE: `${dir}/ca.pem` };
+const webEnv = { ...both, VERCEL: '1', APP_SECRET: secrets.app, REQUIRE_ADMIN_2FA: 'false', DATABASE_URL: dbUrl('tomex_web', secrets.web), ...s3('web-user', secrets.s3web) };
+const mailEnv = { ...both, NODE_ENV: 'production', DATABASE_URL: dbUrl('tomex_mail', secrets.mail), ...s3('mail-user', secrets.s3mail), S3_MAIL_BUCKET: 'tomex-mail-private', CLAMD_HOST: '127.0.0.1', CLAMD_PORT: String(P.clamd), OUTBOUND_SMTP_URL: `smtp://127.0.0.1:${P.relay}`, MAIL_HOST: 'mx1.tomex.com', DATA_DIR: `${dir}/none` };
+const startWorker = (extra) => start('worker', 'node', ['server/src/main.ts'], { ...mailEnv, PROCESSES: 'worker', ...extra });
+const startSmtp = () => start('smtp', 'node', ['server/src/main.ts'], { ...mailEnv, PROCESSES: 'smtp', INBOUND_SMTP_PORT: String(P.mx) });
+// Vercel in miniature: the packed static files with their headers, and the packed function.
+writeFileSync(`${dir}/vercel.mjs`, `
+import http from 'node:http'; import { existsSync, readFileSync, statSync } from 'node:fs'; import { extname, join } from 'node:path';
+const out = ${JSON.stringify(join(root, '.vercel/output'))}, { default: fn } = await import(join(out, 'functions/api.func/index.mjs'));
+const headers = JSON.parse(readFileSync(join(out, 'config.json'))).routes.find((r) => r.headers?.['content-security-policy']).headers;
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+http.createServer((req, res) => {
+  const path = new URL(req.url, 'http://x').pathname;
+  if (path.startsWith('/api')) { if (Number(req.headers['content-length']) > 4.5e6) return res.writeHead(413).end(); return fn(req, res); }
+  let file = join(out, 'static', path); if (!existsSync(file) || statSync(file).isDirectory()) file = join(out, 'static/index.html');
+  res.writeHead(200, { ...headers, 'content-type': types[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file));
+}).listen(${P.web});`);
+
+class Person {
+  cookie = '';
+  async call(method, path, body) {
+    const res = await fetch(`http://localhost:${P.web}/api${path}`, { method, redirect: 'manual', headers: { 'x-tomex': '1', cookie: this.cookie, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body && JSON.stringify(body) });
+    const set = res.headers.getSetCookie()[0]; if (set) this.cookie = set.split(';')[0];
+    return { status: res.status, headers: res.headers, body: await res.json().catch(() => null) };
+  }
+  get = (p) => this.call('GET', p); post = (p, b = {}) => this.call('POST', p, b);
+  find = async (subject, folder = 'inbox') => { const hits = (await this.get(`/mail/messages?folder=${folder}`)).body.items.filter((m) => m.subject === subject); return hits.length ? { count: hits.length, ...(await this.get(`/mail/messages/${hits[0].id}`)).body } : null; };
+  async write(to, subject) { const { id } = (await this.post('/mail/drafts', { mode: 'new' })).body; await this.call('PUT', `/mail/drafts/${id}`, { to: [{ name: '', address: to }], cc: [], bcc: [], subject, html: '<p>Hello</p>' }); return id; }
+  send = async (to, subject) => { const id = await this.write(to, subject); assert.equal((await this.post(`/mail/drafts/${id}/send`)).status, 200); return id; };
+  async attach(draft, name, data) {
+    const r = await this.post(`/mail/drafts/${draft}/uploads`, { filename: name, size: data.length, contentType: 'application/pdf' }); assert.equal(r.status, 200, JSON.stringify(r.body));
+    const put = await fetch(r.body.upload.url, { method: 'PUT', headers: r.body.upload.headers, body: data }); assert.equal(put.status, 200, await put.text());
+    assert.equal((await this.post(`/mail/drafts/${draft}/attachments/${r.body.file.id}/uploaded`)).status, 200);
+    return r.body.file.id;
+  }
+  async download(id) { const r = await this.get(`/mail/attachments/${id}`); assert.equal(r.status, 302); const res = await fetch(r.headers.get('location')); return { status: res.status, type: res.headers.get('content-disposition'), data: Buffer.from(await res.arrayBuffer()), url: r.headers.get('location') }; }
+}
+const sha = (b) => createHash('sha256').update(b).digest('hex');
+let worker, smtp, web, browser, owner;
+
+try {
+  await until('postgres', async () => { const c = await connect('owner', '', 'postgres'); await c.query('create database tomex').catch((e) => { if (e.code !== '42P04') throw e; }); await c.end(); return true; });
+  await until('minio', () => { mc('alias', 'set', 't', `https://localhost:${P.s3}`, 'root-user', secrets.s3root); return true; });
+  const allow = (statement) => JSON.stringify({ Version: '2012-10-17', Statement: statement });
+  const files = 'arn:aws:s3:::tomex-files', priv = 'arn:aws:s3:::tomex-mail-private', S3 = { read: 's3:GetObject', write: 's3:PutObject', del: 's3:DeleteObject' };
+  writeFileSync(`${dir}/web.json`, allow([{ Effect: 'Allow', Action: [S3.read, S3.write], Resource: [`${files}/*`] }, { Effect: 'Allow', Action: ['s3:ListBucket'], Resource: [files] }]));
+  writeFileSync(`${dir}/mail.json`, allow([{ Effect: 'Allow', Action: Object.values(S3), Resource: [`${files}/*`, `${priv}/*`] }, { Effect: 'Allow', Action: ['s3:ListBucket'], Resource: [files, priv] }]));
+  for (const b of ['tomex-files', 'tomex-mail-private']) mc('mb', `t/${b}`);
+  for (const [who, pass] of [['web', secrets.s3web], ['mail', secrets.s3mail]]) { mc('admin', 'policy', 'create', 't', who, `${dir}/${who}.json`); mc('admin', 'user', 'add', 't', `${who}-user`, pass); mc('admin', 'policy', 'attach', 't', who, '--user', `${who}-user`); }
+  await until('clamd', () => /Self checking/.test(clamd.log));
+  owner = await connect('owner');
+  await owner.query(readFileSync(join(root, 'server/src/db/roles.sql'), 'utf8').replace("'REPLACE'", `'${secrets.web}'`).replace("'REPLACE'", `'${secrets.mail}'`));
+
+  if (!existsSync(join(root, 'web/dist'))) run('npm', ['run', 'build'], { cwd: root });
+  run('node', ['scripts/build-vercel.mjs'], { cwd: root, env: { ...process.env, S3_ENDPOINT: `https://localhost:${P.s3}` } });
+
+  await check('neither half starts on a database that has not been migrated', async () => {
+    const early = startWorker(); assert.equal(await early.gone, 1); assert.match(early.log, /npm run migrate/);
+  });
+  await check('a database with an untrusted certificate is refused', async () => {
+    writeFileSync(`${dir}/other.pem`, run('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-keyout', `${dir}/o.key`, '-subj', '/CN=Other']));
+    const bad = startWorker({ DATABASE_CA_FILE: `${dir}/other.pem`, NODE_EXTRA_CA_CERTS: '' }); assert.notEqual(await bad.gone, 0); assert.match(bad.log, /self-signed|unable to verify|certificate/i);
+  });
+  await check('migrations run as their own step and set both logins’ permissions', async () => {
+    const m = start('migrate', 'node', ['server/src/migrate.ts'], { NODE_ENV: 'production', DATABASE_CA_FILE: `${dir}/ca.pem`, MIGRATE_DATABASE_URL: dbUrl('owner') });
+    assert.equal(await m.gone, 0, m.log); assert.match(m.log, /Permissions set/);
+  });
+  web = start('web', 'node', [`${dir}/vercel.mjs`], webEnv); worker = startWorker(); smtp = startSmtp();
+  await until('web', async () => (await fetch(`http://localhost:${P.web}/api/health`)).ok);
+  await until('mail host note', async () => (await fetch(`http://localhost:${P.web}/api/health/mail`)).ok);
+
+  const ada = new Person(), ben = new Person();
+  const join_ = (p, username, extra = {}) => p.post('/auth/register', { firstName: username, lastName: 'Test', username, password: PASSWORD, acceptTerms: true, ...extra });
+  for (const [p, name, extra] of [[ada, 'ada', { recoveryEmail: 'ada@friend.example' }], [ben, 'ben']]) assert.equal((await join_(p, name, extra)).status, 200);
+  const recoveryLink = (path, after = 0) => relayed.slice(after).map((m) => m.raw.match(new RegExp(`/${path}\\?token=([\\w-]+)`))?.[1]).find(Boolean);
+
+  await check('each login reaches only what its half needs', async () => {
+    const w = await connect('tomex_web', secrets.web), m = await connect('tomex_mail', secrets.mail);
+    const denied = async (c, sql) => assert.rejects(c.query(sql), (e) => e.code === '42501', sql);
+    for (const column of ['password_hash', 'totp_secret_enc', 'recovery_key_hash', '*']) await denied(m, `select ${column} from users`);
+    for (const sql of ['select token_hash from sessions', 'select code_hash from backup_codes', 'select token_hash from tokens', 'select 1 from security_events', "update users set role = 'owner'", 'insert into sessions default values', 'create table x (a int)', 'alter table users add x int']) await denied(m, sql);
+    for (const sql of ["update service_status set info = '{}'", 'delete from users', 'delete from quarantine', 'delete from audit_log', 'update inbound_queue set status = null', 'create table x (a int)', 'drop table messages']) await denied(w, sql);
+    await w.end(); await m.end();
+  });
+  await check('storage is private, and the web app’s key can’t reach raw or quarantined mail', async () => {
+    const draft = await ada.write('ben@tomex.com', 'Storage rules');
+    const { upload, file } = (await ada.post(`/mail/drafts/${draft}/uploads`, { filename: 'a.pdf', size: 5, contentType: 'application/pdf' })).body;
+    assert.equal((await fetch(upload.url, { method: 'PUT', headers: upload.headers, body: 'too many bytes' })).status, 403, 'a bigger file than approved');
+    assert.equal((await fetch(upload.url, { method: 'PUT', headers: { 'content-type': 'text/html' }, body: '12345' })).status, 403, 'another type');
+    assert.ok((await fetch(upload.url)).status >= 400, 'an upload link can’t read');
+    assert.equal((await fetch(upload.url.split('?')[0])).status, 403, 'no public address');
+    assert.equal((await ada.post(`/mail/drafts/${draft}/attachments/${file.id}/uploaded`)).status, 409);
+    mc('alias', 'set', 'w', `https://localhost:${P.s3}`, 'web-user', secrets.s3web);
+    assert.throws(() => mc('ls', 'w/tomex-mail-private'), /denied/i);
+    mc('cp', `${dir}/ext`, 't/tomex-files/up/probe');
+    assert.throws(() => mc('rm', 'w/tomex-files/up/probe'), /denied/i);
+    mc('rm', 't/tomex-files/up/probe');
+  });
+
+  const { chromium } = createRequire(import.meta.url)('playwright');
+  browser = await chromium.launch();
+  const page = await (await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 860 }, deviceScaleFactor: 2 })).newPage();
+  page.setDefaultTimeout(20_000);
+  const big = randomBytes(18 * 1024 * 1024), shots = join(root, 'e2e/shots'), errors = []; mkdirSync(shots, { recursive: true });
+  page.on('console', (m) => { if (m.type() === 'error' && !/status of 4\d\d/.test(m.text())) errors.push(m.text()); }); page.on('pageerror', (e) => errors.push(e.message));
+  const compose = async (to, subject, name, buffer) => {
+    await page.goto(`http://localhost:${P.web}/mail/inbox`); await page.getByRole('button', { name: /^(Compose|Write|New message)/ }).first().click();
+    await page.getByRole('combobox', { name: 'To' }).fill(to); await page.keyboard.press('Enter'); await page.getByLabel('Subject').fill(subject);
+    await page.locator('input[type=file]').setInputFiles({ name, mimeType: 'application/pdf', buffer });
+  };
+  await check('browser: an 18 MB file goes straight to storage, is checked, delivered and downloaded intact', async () => {
+    const puts = []; page.on('request', (r) => { if (r.method() === 'PUT' && r.url().includes(`:${P.s3}`)) puts.push(r.url()); });
+    await page.goto(`http://localhost:${P.web}/login`);
+    await page.getByLabel('Tomex address').fill('ada'); await page.getByLabel('Password', { exact: true }).fill(PASSWORD); await page.getByRole('button', { name: 'Sign in' }).click(); await page.waitForURL('**/mail/inbox');
+    await compose('ben@tomex.com', 'Big file', 'survey.pdf', big);
+    await page.getByText('Virus-checked').waitFor(); await page.screenshot({ path: join(shots, 'split-attached.png') });
+    assert.equal(puts.length, 1);
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    const got = await until('delivery', () => ben.find('Big file'));
+    const file = await ben.download(got.attachments[0].id);
+    assert.equal(sha(file.data), sha(big)); assert.match(file.type, /^attachment; filename\*=UTF-8''survey\.pdf$/);
+    assert.equal((await ada.get(`/mail/attachments/${got.attachments[0].id}`)).status, 404, 'each person’s copy is their own');
+    assert.equal((await fetch(file.url.replace(/X-Amz-Expires=\d+/, 'X-Amz-Expires=9999'))).status, 403, 'a link can’t be stretched');
+  });
+  await check('browser: a virus is caught, named and quarantined', async () => {
+    await compose('ben@tomex.com', 'Infected', 'invoice.pdf', Buffer.from(EICAR));
+    await page.getByText('Virus found').waitFor(); await page.screenshot({ path: join(shots, 'split-infected.png') });
+    await page.getByRole('button', { name: 'Send', exact: true }).click(); await page.getByText('invoice.pdf contains a virus. Remove it before sending.').waitFor();
+    assert.equal((await owner.query(`select signature from quarantine`)).rows[0].signature, 'Eicar.Test.UNOFFICIAL');
+    assert.match(mc('ls', '--recursive', 't/tomex-mail-private/q/'), /q\/|[0-9a-f-]{36}/);
+    await page.goto(`http://localhost:${P.web}/mail/inbox`);
+    assert.deepEqual(errors, []);
+  });
+
+  await check('scanner down: files stay locked and mail waits, then both recover by themselves', async () => {
+    await stop(clamd);
+    const draft = await ada.write('ben@tomex.com', 'Patience');
+    const file = await ada.attach(draft, 'plan.pdf', Buffer.from('plan'));
+    await ada.post(`/mail/drafts/${draft}/send`);
+    await until('a failed check', async () => (await ada.get(`/mail/messages/${draft}/files`)).body[file] === 'failed');
+    assert.equal((await ada.get(`/mail/attachments/${file}`)).status, 423);
+    await sleep(12_000); // past the undo window
+    assert.equal(await ben.find('Patience'), null);
+    clamd = startClamd(); await until('clamd', () => /Self checking/.test(clamd.log));
+    await owner.query('update attachments set next_scan_at = now()'); // the retry is a minute away; bring it forward
+    const got = await until('delivery', () => ben.find('Patience'));
+    assert.equal((await ben.download(got.attachments[0].id)).data.toString(), 'plan');
+  });
+
+  const outside = (subject, attachment) => post(['sendmail', '-f', 'zoe@friend.example', 'ada@tomex.com'], [`From: Zoe <zoe@friend.example>`, 'To: ada@tomex.com', `Subject: ${subject}`, `Message-ID: <${subject.replace(/\W/g, '')}@friend.example>`, 'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary=b', '', '--b', 'Content-Type: text/plain', '', 'Hello', '--b', 'Content-Type: application/pdf; name=r.pdf', 'Content-Disposition: attachment; filename=r.pdf', 'Content-Transfer-Encoding: base64', '', Buffer.from(attachment).toString('base64'), '--b--', ''].join('\n'));
+  const queue = () => post(['postqueue', '-p']);
+  await check('incoming server down: the sender’s mail server keeps the message and delivers it once we return', async () => {
+    await stop(smtp);
+    outside('Sent while down', 'report');
+    await until('the outside queue', () => /Connection refused/.test(queue()));
+    assert.equal(await ada.find('Sent while down'), null);
+    smtp = startSmtp(); await until('smtp', () => /Accepting mail/.test(smtp.log));
+    const got = await until('arrival', () => ada.find('Sent while down'), 40);
+    assert.equal(got.count, 1); assert.equal((await ada.download(got.attachments[0].id)).data.toString(), 'report');
+    await until('an empty outside queue', () => /queue is empty/.test(queue()));
+  });
+  await check('worker killed: accepted mail is on record and filed after the restart', async () => {
+    await stop(worker, 'SIGKILL');
+    outside('Accepted, not filed', EICAR);
+    await until('acceptance', async () => (await owner.query('select 1 from inbound_queue')).rowCount === 1);
+    await until('the sender letting go', () => /queue is empty/.test(queue()));
+    await ada.send('ben@tomex.com', 'Written while down');
+    await sleep(1000); assert.equal(await ada.find('Accepted, not filed', 'spam'), null);
+  });
+  await check('worker down: recovery says so honestly, then the link arrives and works', async () => {
+    const n = relayed.length;
+    await until('verification mail', () => recoveryLink('verify'));
+    assert.equal((await new Person().post('/auth/verify-recovery', { token: recoveryLink('verify') })).status, 200);
+    await owner.query(`update service_status set info = jsonb_set(info, '{at}', '0') where role = 'worker'`); // stands in for 90 quiet seconds
+    assert.equal((await fetch(`http://localhost:${P.web}/api/health/mail`)).status, 503);
+    const r = await new Person().post('/auth/recover/request', { address: 'ada' }); assert.equal(r.status, 200); assert.notEqual(r.body.sending, 'on');
+    const [row] = (await owner.query(`select system_mail, status from deliveries where message_id is null order by created_at desc limit 1`)).rows;
+    assert.deepEqual(row, { system_mail: { kind: 'password_reset' }, status: 'queued' }, 'no link is stored');
+    worker = startWorker();
+    const token = await until('the reset link', () => recoveryLink('recover', n));
+    assert.equal((await new Person().post('/auth/recover/token', { token, password: 'orange-bicycle-lamp' })).status, 200);
+    assert.equal((await ada.get('/me')).status, 401);
+    assert.equal((await ada.post('/auth/login', { address: 'ada', password: 'orange-bicycle-lamp' })).status, 200);
+    const bad = await until('the accepted mail', () => ada.find('Accepted, not filed', 'spam'));
+    assert.deepEqual([bad.count, bad.attachments[0].scan], [1, 'infected']);
+    await until('the message written while down', () => ben.find('Written while down'));
+  });
+  await check('browser: the reader and control panel show what happened to infected and waiting files', async () => {
+    await owner.query(`update users set role = 'owner' where username = 'ada'`);
+    await page.goto(`http://localhost:${P.web}/login`);
+    await page.getByLabel('Tomex address').fill('ada'); await page.getByLabel('Password', { exact: true }).fill('orange-bicycle-lamp'); await page.getByRole('button', { name: 'Sign in' }).click(); await page.waitForURL('**/mail/inbox');
+    await page.goto(`http://localhost:${P.web}/mail/spam`); await page.getByText('Accepted, not filed').first().click();
+    await page.getByText('Removed: it contained a virus').waitFor(); await page.screenshot({ path: join(shots, 'split-incoming-infected.png') });
+    await page.goto(`http://localhost:${P.web}/admin/delivery`); await page.getByText('Eicar.Test.UNOFFICIAL').first().waitFor(); await page.screenshot({ path: join(shots, 'split-admin-delivery.png'), fullPage: true });
+    await page.goto(`http://localhost:${P.web}/admin/domain`); await page.getByText('Reporting every 15 seconds.').waitFor(); await page.getByText(/ClamAV 1\.\d/).waitFor(); await page.screenshot({ path: join(shots, 'split-admin-domain.png') });
+  });
+  await check('database gone: the web answers 5xx and incoming mail is asked to come back; both recover', async () => {
+    await stop(postgres, 'SIGINT');
+    outside('Database outage', 'x');
+    assert.ok((await fetch(`http://localhost:${P.web}/api/health`)).status >= 500);
+    await until('the outside queue', () => /Temporary failure|Too many connections/.test(queue()));
+    postgres = startPg();
+    await until('web', async () => (await fetch(`http://localhost:${P.web}/api/health`)).ok);
+    owner = await connect('owner');
+    await until('arrival', () => ada.find('Database outage'), 40);
+  });
+  await check('backup and restore: a fresh database and bucket hold the same accounts, mail and files', async () => {
+    const env = { ...process.env, PGSSLMODE: 'verify-full', PGSSLROOTCERT: `${dir}/ca.pem` };
+    run(`${bin}/pg_dump`, ['-Fc', '-f', `${dir}/backup.dump`, dbUrl('owner')], { env });
+    mc('mirror', 't/tomex-files', `${dir}/files-backup`);
+    await owner.query('create database restored');
+    run(`${bin}/pg_restore`, ['--exit-on-error', '-d', dbUrl('owner', '', 'restored'), `${dir}/backup.dump`], { env });
+    const copy = await connect('owner', '', 'restored');
+    for (const table of ['users', 'messages', 'attachments', 'deliveries']) assert.deepEqual((await copy.query(`select count(*), md5(string_agg(t::text, '' order by t::text)) from (select * from ${table}) t`)).rows, (await owner.query(`select count(*), md5(string_agg(t::text, '' order by t::text)) from (select * from ${table}) t`)).rows, table);
+    const [file] = (await copy.query(`select storage_key from attachments where filename = 'survey.pdf' limit 1`)).rows;
+    assert.equal(sha(readFileSync(join(dir, 'files-backup', file.storage_key))), sha(big));
+    const orphans = (await copy.query('select storage_key from attachments where storage_key is not null')).rows.filter((r) => !existsSync(join(dir, 'files-backup', r.storage_key)) && !r.storage_key.startsWith('up/'));
+    assert.deepEqual(orphans, []);
+    const w = await connect('tomex_web', secrets.web, 'restored'); await w.query('select count(*) from users'); await w.end(); await copy.end();
+  });
+  await check('both mail processes stop cleanly', async () => { assert.deepEqual(await Promise.all([stop(worker), stop(smtp)]), [0, 0]); });
+  await owner.end();
+} catch (e) {
+  failed++; console.log('FAIL ', e.stack); for (const c of children) console.log(`--- ${c.label}\n${c.log.slice(-1200)}`);
+} finally {
+  if (failed) for (const c of [web, worker, smtp]) if (c?.log) console.log(`--- ${c.label}\n${c.log.slice(-2500)}`);
+  await browser?.close(); relay.close(); try { run('postfix', ['-c', pf, 'stop'], { stdio: 'ignore' }); } catch {}
+  await Promise.all([...children].map((c) => stop(c, 'SIGKILL')));
+  rmSync(dir, { recursive: true, force: true });
+}
+console.log(failed ? `${failed} failed` : 'Both halves work apart, and recover from every failure tried.');
+process.exit(failed ? 1 : 0);

@@ -4,13 +4,16 @@ import { limit } from '../lib/ratelimit.ts';
 import * as accounts from '../services/accounts.ts';
 import { clientOf, COOKIE, optionalEmail, optionalPhone, parse, setSession, type Routes } from './http.ts';
 import { hashToken } from '../lib/crypto.ts';
+import { mailStatus, sending, type MailStatus } from '../services/status.ts';
+
+const outside = (s: MailStatus) => ({ outbound: s.outbound, inbound: s.inbound, mailDelayed: s.worker !== 'up' });
 
 const name = (label: string) => z.string().trim().min(1, `Enter your ${label}.`).max(60, `Shorten your ${label} to 60 characters.`).refine((v) => !/[<>"\r\n]/.test(v), `Remove symbols from your ${label}.`);
 const password = z.string().max(200, 'Use 200 characters or fewer.');
 
 export const authRoutes: Routes = (app, ctx) => {
   app.get('/api/config', async () => ({
-    mailDomain: config.mailDomain, outbound: Boolean(config.outbound.smtpUrl), inbound: Boolean(config.inbound.port),
+    mailDomain: config.mailDomain, ...outside(await mailStatus(ctx.db)), directUploads: Boolean(ctx.blobs.direct),
     undoSeconds: config.undoSeconds, maxAttachmentBytes: config.maxAttachmentBytes,
     plans: (await ctx.db.query('select * from plans order by storage_bytes')).map((p) => ({ ...p, storage_bytes: Number(p.storage_bytes) })),
   }));
@@ -54,7 +57,8 @@ export const authRoutes: Routes = (app, ctx) => {
 
   app.post('/api/auth/recover/request', async (req) => {
     await accounts.requestReset(ctx, parse(z.object({ address: z.string().min(1, 'Enter your address.').max(254) }), req.body).address, clientOf(req));
-    return {};
+    // The same answer whether or not the account exists.
+    return { sending: sending(await mailStatus(ctx.db)) };
   });
   app.post('/api/auth/recover/token', async (req) => {
     const body = parse(z.object({ token: z.string().max(100), password }), req.body);

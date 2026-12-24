@@ -45,6 +45,7 @@ npm run admin -- your.username owner
 | --- | --- |
 | `npm run typecheck` | Server and web types |
 | `npm test` | Accounts, permissions, mail and real SMTP over sockets. See below for PostgreSQL |
+| `node e2e/split.mjs` | The Vercel half and the mail host as separate processes, with outages and a restore. Its header lists what it needs |
 | `npm run e2e` | Browser journeys and every screen at five sizes, light and dark. Needs Playwright and a build |
 
 To run the server tests on PostgreSQL, one file at a time. **This wipes the database it points at.**
@@ -55,7 +56,7 @@ TEST_DATABASE_URL=postgres://localhost/tomex_test node --test --test-concurrency
 
 ## Settings
 
-All in [`.env.example`](.env.example). Production requires `APP_SECRET`, and should set `DATABASE_URL`.
+All in [`.env.example`](.env.example), with the mail host's in [`mailhost/mail.env.example`](mailhost/mail.env.example). Production requires `APP_SECRET`, `INTERNAL_SECRET` and `DATABASE_URL`, and `npm run migrate` before starting.
 
 ## Documentation
 
@@ -63,5 +64,5 @@ All in [`.env.example`](.env.example). Production requires `APP_SECRET`, and sho
 - [Brand and design system](docs/2-design-system.md)
 - [Backend and database](docs/3-backend.md)
 - [Email infrastructure: what works, what needs setup, how to go live](docs/4-email-infrastructure.md)
-- [Deployment: assessment, changes and checklist](docs/6-deployment.md)
+- [Deployment, backup, recovery and rollback](docs/6-deployment.md)
 - [Quality report and known limits](docs/5-quality.md)

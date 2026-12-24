@@ -2,10 +2,13 @@ import { config } from '../config.ts';
 import { setting, type Ctx, type Viewer } from '../context.ts';
 import type { Queryable, Row } from '../db/index.ts';
 import { addressOf, isEmail, type Address } from '../lib/address.ts';
-import { isBlockedFile, scan } from '../lib/clamav.ts';
+import { isBlockedFile } from '../lib/clamav.ts';
 import { AppError, notFound } from '../lib/errors.ts';
 import { cleanHtml, escapeHtml, htmlToText, previewOf } from '../lib/html.ts';
-import { HELD, newMessageId, recipientsText } from './delivery.ts';
+import { newKey } from '../lib/storage.ts';
+import { HELD, newMessageId, recipientsText, resize } from './delivery.ts';
+import { scannerOptional, usable } from './scanning.ts';
+import { mailStatus } from './status.ts';
 
 export const FOLDERS = ['inbox', 'sent', 'drafts', 'outbox', 'archive', 'spam', 'trash'] as const;
 export type Folder = (typeof FOLDERS)[number];
@@ -232,16 +235,12 @@ export async function createDraft(ctx: Ctx, viewer: Viewer, mode: DraftMode, sou
     if (mode === 'forward') {
       await q.query(
         `insert into attachments (user_id, message_id, filename, content_type, size_bytes, storage_key, content_id, scan_status)
-         select user_id, $1, filename, content_type, size_bytes, storage_key, content_id, scan_status from attachments where message_id = $2 and user_id = $3`, [row!.id, source!.id, viewer.id]);
+         select user_id, $1, filename, content_type, size_bytes, storage_key, content_id, scan_status from attachments where message_id = $2 and user_id = $3 and scan_status not in ('infected','uploading')`, [row!.id, source!.id, viewer.id]);
       await resize(q, row!.id);
     }
     return { id: row!.id as string };
   });
 }
-
-const resize = (q: Queryable, id: string) => q.query(
-  `update messages m set size_bytes = octet_length(body_html) + octet_length(body_text) + octet_length(quoted_html) + octet_length(subject)
-     + coalesce((select sum(size_bytes) from attachments a where a.message_id = m.id), 0)::bigint where id = $1`, [id]);
 
 async function ownDraft(q: Queryable, viewer: Viewer, id: string) {
   const m = await own(q, viewer, id, true);
@@ -263,32 +262,59 @@ export async function saveDraft(ctx: Ctx, viewer: Viewer, id: string, input: Dra
   });
 }
 
-export async function addAttachment(ctx: Ctx, viewer: Viewer, draftId: string, file: { filename: string; contentType: string; data: Buffer }) {
+export interface NewFile { filename: string; contentType: string; size: number }
+
+/** Checks a file may be attached and writes its row. The draft is locked, so parallel uploads can't pass the limit together. */
+async function attachRow(q: Queryable, viewer: Viewer, draftId: string, file: NewFile, key: string, status: string) {
   if (isBlockedFile(file.filename)) throw new AppError(415, 'blocked_file', `${file.filename} can't be attached. Programs and scripts are blocked to protect the people you write to.`);
-  await assertRoom(viewer, file.data.length);
-  const draft = await own(ctx.db, viewer, draftId);
-  if (draft.size_bytes + file.data.length > config.maxMessageBytes) throw new AppError(413, 'too_large', 'Attachments can add up to 25 MB per message. Remove one or share a link.');
-  let verdict: Awaited<ReturnType<typeof scan>>;
+  if (file.size > config.maxAttachmentBytes) throw new AppError(413, 'too_large', `${file.filename} is over ${config.maxAttachmentBytes / 1024 / 1024} MB. Share a link to it instead.`);
+  await assertRoom(viewer, file.size);
+  const draft = await ownDraft(q, viewer, draftId);
+  if (draft.size_bytes + file.size > config.maxMessageBytes) throw new AppError(413, 'too_large', 'Attachments can add up to 25 MB per message. Remove one or share a link.');
+  const [row] = await q.query(
+    `insert into attachments (user_id, message_id, filename, content_type, size_bytes, storage_key, scan_status) values ($1,$2,$3,$4,$5,$6,$7) returning id`,
+    [viewer.id, draftId, file.filename, file.contentType, file.size, key, status]);
+  await resize(q, draftId);
+  return { id: row!.id as string, filename: file.filename, contentType: file.contentType, size: file.size, inline: false, scan: status };
+}
+
+/** Takes a file through the API itself, for installations that keep files on their own disk. */
+export async function addAttachment(ctx: Ctx, viewer: Viewer, draftId: string, file: { filename: string; contentType: string; data: Buffer }) {
+  await own(ctx.db, viewer, draftId);
+  const checked = scannerOptional();
+  const key = await ctx.blobs.put(checked ? 'blob' : 'up', file.data);
   try {
-    verdict = await scan(file.data);
-  } catch {
-    throw new AppError(503, 'scan_unavailable', "The file couldn't be checked for viruses. Try attaching it again in a minute.");
-  }
-  if (verdict === 'infected') throw new AppError(422, 'infected', `${file.filename} contains a virus and wasn't attached.`);
-  const key = await ctx.blobs.put(file.data);
-  try {
-    return await ctx.db.tx(async (q) => {
-      await ownDraft(q, viewer, draftId);
-      const [row] = await q.query(
-        `insert into attachments (user_id, message_id, filename, content_type, size_bytes, storage_key, scan_status) values ($1,$2,$3,$4,$5,$6,$7) returning id`,
-        [viewer.id, draftId, file.filename, file.contentType, file.data.length, key, verdict]);
-      await resize(q, draftId);
-      return { id: row!.id as string, filename: file.filename, contentType: file.contentType, size: file.data.length, inline: false, scan: verdict };
-    });
+    return await ctx.db.tx((q) => attachRow(q, viewer, draftId, { ...file, size: file.data.length }, key, checked ? 'not_scanned' : 'pending'));
   } catch (err) {
-    await ctx.blobs.remove(key);
+    await ctx.db.query('insert into blob_garbage (storage_key) values ($1) on conflict do nothing', [key]);
     throw err;
   }
+}
+
+/** Approves one file and returns a link that accepts exactly that many bytes, for ten minutes. */
+export async function beginUpload(ctx: Ctx, viewer: Viewer, draftId: string, file: NewFile) {
+  if (!ctx.blobs.direct) throw new AppError(409, 'not_direct', 'Reload Tomex and attach the file again.');
+  const key = newKey('up');
+  const saved = await ctx.db.tx((q) => attachRow(q, viewer, draftId, file, key, 'uploading'));
+  return { file: saved, upload: await ctx.blobs.direct.upload(key, file.size, file.contentType) };
+}
+
+/** The browser says it has finished. Storage is asked, not the browser, before the file joins the scan queue. */
+export async function finishUpload(ctx: Ctx, viewer: Viewer, draftId: string, id: string) {
+  const [file] = await ctx.db.query('select * from attachments where id = $1 and message_id = $2 and user_id = $3', [id, draftId, viewer.id]);
+  if (!file) throw notFound('That file');
+  if (file.scan_status === 'uploading') {
+    if ((await ctx.blobs.size(file.storage_key)) !== file.size_bytes) throw new AppError(409, 'upload_incomplete', `${file.filename} didn't finish uploading. Attach it again.`);
+    await ctx.db.query(`update attachments set scan_status = 'pending' where id = $1 and scan_status = 'uploading'`, [id]);
+    return { scan: 'pending' };
+  }
+  return { scan: file.scan_status as string };
+}
+
+/** Just the check results, so an open message can follow them without reloading its text. */
+export async function fileStates(ctx: Ctx, viewer: Viewer, messageId: string) {
+  await own(ctx.db, viewer, messageId);
+  return Object.fromEntries((await ctx.db.query('select id, scan_status from attachments where message_id = $1 and user_id = $2', [messageId, viewer.id])).map((r) => [r.id, r.scan_status]));
 }
 
 export async function removeAttachment(ctx: Ctx, viewer: Viewer, draftId: string, attachmentId: string) {
@@ -300,9 +326,11 @@ export async function removeAttachment(ctx: Ctx, viewer: Viewer, draftId: string
 }
 
 export async function getAttachment(ctx: Ctx, viewer: Viewer, id: string) {
-  const [file] = await ctx.db.query('select filename, content_type, storage_key from attachments where id = $1 and user_id = $2', [id, viewer.id]);
+  const [file] = await ctx.db.query('select filename, content_type, storage_key, size_bytes, scan_status from attachments where id = $1 and user_id = $2', [id, viewer.id]);
   if (!file) throw notFound('That file');
-  return { filename: file.filename as string, contentType: file.content_type as string, data: await ctx.blobs.get(file.storage_key) };
+  if (file.scan_status === 'infected') throw new AppError(410, 'infected', `${file.filename} was removed because it contains a virus.`);
+  if (!usable(file.scan_status)) throw new AppError(423, 'not_checked', `${file.filename} hasn't passed the virus check yet. Try again in a minute.`);
+  return { filename: file.filename as string, contentType: file.content_type as string, key: file.storage_key as string, size: file.size_bytes as number };
 }
 
 const RECIPIENTS = 'jsonb_array_length(recipients_to) + jsonb_array_length(recipients_cc) + jsonb_array_length(recipients_bcc)';
@@ -319,6 +347,11 @@ export async function sendDraft(ctx: Ctx, viewer: Viewer, id: string, sendAt?: D
     if (all.length > 100) throw new AppError(400, 'too_many', 'Send to 100 people or fewer at a time.', 'to');
     const bad = all.find((a) => !isEmail(a.address));
     if (bad) throw new AppError(400, 'bad_address', `“${bad.address}” isn't a complete email address.`, 'to');
+
+    const files = await q.query('select filename, scan_status from attachments where message_id = $1', [id]);
+    const infected = files.find((f) => f.scan_status === 'infected'), unfinished = files.find((f) => f.scan_status === 'uploading');
+    if (infected) throw new AppError(422, 'infected', `${infected.filename} contains a virus. Remove it before sending.`);
+    if (unfinished) throw new AppError(409, 'upload_incomplete', `${unfinished.filename} didn't finish uploading. Remove it or attach it again.`);
 
     const fresh = Date.now() - viewer.created_at.getTime() < 86_400_000;
     const cap = fresh ? Math.min(viewer.daily_send_limit, await setting<number>(q, 'new_account_daily_limit')) : viewer.daily_send_limit;
@@ -340,7 +373,7 @@ export async function unsend(ctx: Ctx, viewer: Viewer, id: string) {
 
 export async function retryDelivery(ctx: Ctx, viewer: Viewer, id: string) {
   await own(ctx.db, viewer, id);
-  if (!config.outbound.smtpUrl) throw new AppError(409, 'outbound_off', HELD);
+  if (!(await mailStatus(ctx.db)).outbound) throw new AppError(409, 'outbound_off', HELD);
   const rows = await ctx.db.query(
     `update deliveries set status = 'queued', attempts = 0, next_attempt_at = now(), detail = '', updated_at = now()
      where message_id = $1 and user_id = $2 and route = 'external' and status in ('held','bounced') returning id`, [id, viewer.id]);

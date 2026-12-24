@@ -6,7 +6,7 @@ import nodemailer from 'nodemailer';
 import { dkimVerify } from 'mailauth';
 import { SMTPServer } from 'smtp-server';
 import { boot, config, delivery } from './helpers.ts';
-import { inboundServer } from '../src/services/inbound.ts';
+import { inboundServer, processInbound } from '../src/services/inbound.ts';
 
 const t = await boot();
 const ada = await t.signUp('ada');
@@ -86,6 +86,7 @@ test('incoming: signed mail lands in the inbox with its attachment, once', async
   };
   await signed.sendMail(mail);
   await signed.sendMail(mail);
+  assert.equal(await processInbound(t.ctx), 2);
   const found = (await ada.list()).filter((m) => m.subject === 'Holiday photos');
   assert.equal(found.length, 1);
   const { body } = await ada.get(`/api/mail/messages/${found[0]!.id}`);
@@ -105,10 +106,12 @@ test('incoming: unknown mailboxes, relaying, forged senders and programs are ref
   await assert.rejects(send({ to: 'postmaster@tomex.com' }), /No such mailbox/); // nobody owns the service yet
   await t.ctx.db.query(`update users set role = 'owner' where username = 'ada'`);
   for (const role of ['postmaster', 'abuse', 'dmarc']) await send({ to: `${role}@tomex.com`, subject: `For ${role}` });
+  await processInbound(t.ctx);
   const owned = await ada.list();
   for (const role of ['postmaster', 'abuse', 'dmarc']) assert.ok(owned.some((m) => m.subject === `For ${role}`));
   await send({ subject: 'Plain and fine' });
   await client.sendMail({ from: 'x@open.example', to: 'ada@tomex.com', subject: 'YOU HAVE WON BIG!!!', text: 'Claim your prize now. Act now! No risk, wire transfer.' });
+  await processInbound(t.ctx);
   assert.ok((await ada.list()).some((m) => m.subject === 'Plain and fine'));
   assert.ok((await ada.list('folder=spam')).some((m) => m.subject.startsWith('YOU HAVE WON')));
 });

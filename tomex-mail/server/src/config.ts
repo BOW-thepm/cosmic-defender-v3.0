@@ -6,29 +6,43 @@ const root = resolve(import.meta.dirname, '../..');
 if (existsSync(join(root, '.env'))) process.loadEnvFile(join(root, '.env'));
 
 const env = process.env;
-/** Vercel functions have no lasting disk, share many small instances, and cap requests at 4.5 MB. */
+/** Vercel functions have no lasting disk, share many small instances, and cap requests at 4.5 MB (files go straight to storage). */
 const vercel = Boolean(env.VERCEL);
 const production = env.NODE_ENV === 'production' || vercel;
 const dataDir = resolve(env.DATA_DIR ?? join(root, '.data'));
 
-/** Production must supply APP_SECRET. Development keeps a generated one in .data so restarts don't break 2FA. */
-function appSecret(): string {
-  if (env.APP_SECRET) {
-    if (env.APP_SECRET.length < 32) throw new Error('APP_SECRET must be at least 32 characters.');
-    return env.APP_SECRET;
+/** Comma-separated: any of api, worker, smtp. A Vercel function only ever serves the API. */
+const processes = vercel ? ['api'] : (env.PROCESSES ?? 'api,worker,smtp').split(',').map((s) => s.trim());
+
+/**
+ * APP_SECRET encrypts two-step secrets and belongs to the web app alone. INTERNAL_SECRET is shared by the web app and
+ * the mail host, and signs what they tell each other. Development derives both from one generated file in .data.
+ */
+function secret(name: 'APP_SECRET' | 'INTERNAL_SECRET'): string {
+  const value = env[name];
+  if (value) {
+    if (value.length < 32) throw new Error(`${name} must be at least 32 characters.`);
+    return value;
   }
-  if (production) throw new Error('APP_SECRET is required in production.');
+  if (production) return ''; // assertReady() stops anything that would need it
   const file = join(dataDir, 'dev-secret');
   if (!existsSync(file)) {
     mkdirSync(dataDir, { recursive: true });
     writeFileSync(file, randomBytes(32).toString('hex'), { mode: 0o600 });
   }
-  return readFileSync(file, 'utf8');
+  return name === 'APP_SECRET' ? readFileSync(file, 'utf8') : `${readFileSync(file, 'utf8')}/internal`;
+}
+
+function need(name: string): string {
+  if (!env[name]) throw new Error(`${name} is required when S3_BUCKET is set.`);
+  return env[name];
 }
 
 export const config = {
   root,
   production,
+  /** True when some of the work happens on another machine, so nothing may rely on this machine's disk. */
+  split: !['api', 'worker', 'smtp'].every((p) => processes.includes(p)),
   dataDir,
   host: env.HOST ?? '127.0.0.1',
   port: Number(env.PORT ?? 4000),
@@ -37,11 +51,20 @@ export const config = {
   trustProxy: vercel || env.TRUST_PROXY === 'true',
   mailDomain: (env.MAIL_DOMAIN ?? 'tomex.com').toLowerCase(),
   mailHost: env.MAIL_HOST ?? `mx1.${env.MAIL_DOMAIN ?? 'tomex.com'}`,
-  secret: appSecret(),
+  secret: secret('APP_SECRET'),
+  internalSecret: secret('INTERNAL_SECRET'),
   databaseUrl: env.DATABASE_URL,
   databasePool: vercel ? 4 : 20,
-  /** Comma-separated: any of api, worker, smtp. */
-  processes: (env.PROCESSES ?? 'api,worker,smtp').split(',').map((s) => s.trim()),
+  /** Production connections are encrypted and the server's certificate is checked. "off" is for a database on the same private machine. */
+  databaseTls: production && (vercel || env.DATABASE_TLS !== 'off'),
+  databaseCa: env.DATABASE_CA_FILE ? readFileSync(env.DATABASE_CA_FILE, 'utf8') : env.DATABASE_CA,
+  processes,
+  /** S3-compatible storage. Without it, files live in dataDir, which only works when everything runs on one machine. */
+  s3: env.S3_BUCKET ? {
+    endpoint: need('S3_ENDPOINT').replace(/\/+$/, ''), region: env.S3_REGION ?? 'auto', bucket: env.S3_BUCKET,
+    /** Raw incoming mail and quarantined files. Only the mail host has this bucket's name and keys. */
+    mailBucket: env.S3_MAIL_BUCKET, accessKeyId: need('S3_ACCESS_KEY_ID'), secretAccessKey: need('S3_SECRET_ACCESS_KEY'),
+  } : undefined,
   requireAdmin2fa: env.REQUIRE_ADMIN_2FA ? env.REQUIRE_ADMIN_2FA === 'true' : production,
   outbound: {
     smtpUrl: env.OUTBOUND_SMTP_URL,
@@ -54,9 +77,16 @@ export const config = {
     tlsKey: env.INBOUND_TLS_KEY_FILE ? readFileSync(env.INBOUND_TLS_KEY_FILE) : undefined,
   },
   clamd: env.CLAMD_HOST ? { host: env.CLAMD_HOST, port: Number(env.CLAMD_PORT ?? 3310) } : undefined,
-  maxAttachmentBytes: (vercel ? 4 : 20) * 1024 * 1024,
+  maxAttachmentBytes: 20 * 1024 * 1024,
   maxMessageBytes: 25 * 1024 * 1024,
   /** How long a sent message waits in the outbox so it can be called back. */
   undoSeconds: 10,
 };
 export type Config = typeof config;
+
+/** Called before serving anything. One-off tasks such as migrations run without the secrets. */
+export function assertReady() {
+  if (!config.internalSecret) throw new Error('INTERNAL_SECRET is required in production.');
+  if (!config.secret && config.processes.includes('api')) throw new Error('APP_SECRET is required in production.');
+  if (config.secret && config.secret === config.internalSecret) throw new Error('APP_SECRET and INTERNAL_SECRET must be different.');
+}

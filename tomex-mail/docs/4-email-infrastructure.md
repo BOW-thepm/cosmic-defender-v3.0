@@ -14,7 +14,8 @@
 | DKIM signing | Outside setup | A key and a DNS record |
 | Receiving, with SPF, DKIM and DMARC checks | Outside setup | A server with port 25 open, and MX records |
 | TLS for incoming mail | Outside setup | A certificate |
-| Virus scanning | Outside setup | ClamAV. Not tested against a real scanner |
+| Virus scanning | Implemented and tested | A mail host to run ClamAV on. Tested with the real engine and a test signature, not the full definitions |
+| Mail kept safe through outages | Implemented and tested | |
 | MTA-STS and TLS reports | Not built | A policy file at `mta-sts.<domain>` |
 | IMAP and app passwords | Not built | See below |
 | Recovery by text message | Not built | An SMS provider |
@@ -58,7 +59,9 @@ Use an established relay that permits **personal mail between people**; some onl
 
 ### 6. Turn on receiving
 
-Set `INBOUND_SMTP_PORT=25`, the two TLS files, and `HOST=0.0.0.0` for the `smtp` process. The default only listens locally. Ideally run it separately with `PROCESSES=smtp`. Binding to port 25 needs permission from the operating system.
+The Compose file in `mailhost/` opens port 25 and runs `smtp` by itself. Add the two TLS files to `mail.env`. Without Docker, set `PROCESSES=smtp`, `INBOUND_SMTP_PORT=25` and `HOST=0.0.0.0`.
+
+A message is accepted only once it is saved. What happens during an outage is in [Deployment](6-deployment.md#3-what-happens-when-something-is-down).
 
 `postmaster@`, `abuse@`, `hostmaster@` and `dmarc@` go to the longest-standing owner. Without an owner, they are refused.
 
