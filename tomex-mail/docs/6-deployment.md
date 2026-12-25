@@ -227,7 +227,8 @@ npm run ops -- suspend someone --by "Your Name" --reason "Sending spam, report 4
 | --- | --- |
 | Is everything working? | `alerts`, `status`, `dns` |
 | Too much or too little mail gets through | `limits`, then `limit <name> <number>` |
-| A wave of fake accounts | `registration close`. Existing accounts carry on. `registration open` afterwards |
+| Someone needs an account | `invite` prints a link that works once, for 7 days. `withdraw-invitations` stops unused ones |
+| Accounts you didn't expect | `registration close`. Existing accounts carry on. `registration open` afterwards |
 | Someone may be sending spam | `suspects`, `reports`, `account <address>` |
 | Stop their outside mail for a while | `pause-sending <address> --hours 48`, `resume-sending <address>` |
 | Stop the account | `suspend <address>`. Signs it out everywhere and keeps its mail. New mail still arrives. `restore <address>` undoes it |

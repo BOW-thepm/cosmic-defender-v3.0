@@ -44,16 +44,16 @@ The Tomex password is never sent to Purelymail. The app password is encrypted, t
 
 ## 4. Who can sign up
 
-`SIGN_UP` decides:
+**Only someone with an invitation link.** There is no setting that opens sign-up to everyone.
 
-| Value | Meaning |
-| --- | --- |
-| `invited` | Only people with your private link. The default online |
-| `open` | Anyone who finds the site. The default on your own computer |
+- Each link makes **one** account, works for 7 days, and stops working once used. A try that fails doesn't use it up.
+- Without a working link there is no sign-up form, no account, no request to Purelymail, and no way to ask which addresses exist.
+- Links are made from your computer: `npm run personal` prints the first one, and `npm run personal -- invite` makes another. Online it is `npm run ops -- invite`. Nothing about invitations is in the inbox or settings.
+- The website can't make them. Its database login isn't allowed to, so somebody who breaks into an account can't invite others.
+- Tomex keeps only a fingerprint of each link. Unused ones can be stopped with `npm run ops -- withdraw-invitations`.
+- Your own extra mailboxes need no invitation.
 
-Every address costs you storage and shares one sending allowance. Purelymail holds the account's owner responsible for everything sent, and spam from one person can suspend everybody. Its terms say nothing clear about offering addresses to the public, so **ask them before choosing `open`**. Opening it also turns on Tomex's limits on mail to strangers.
-
-Either way there is a cap of 100 new addresses a day, limits for each network, and the small background sum that slows down robots.
+The cap of 100 new addresses a day, the limits for each network, and the small background sum that slows down robots all remain.
 
 ## 5. Several mailboxes
 
@@ -69,15 +69,16 @@ A mailbox made by hand on Purelymail's website can't be connected any more, beca
 
 | Check | Result |
 | --- | --- |
-| Server tests, 37 of them for this kind of account | 159 of 159 passed |
+| Server tests, 39 of them for this kind of account | 161 of 161 passed |
 | Browser journeys, several accounts, and every screen at five sizes, light and dark | Passed |
-| Browser steps for real-mailbox accounts, 15 of them | Passed on the built-in database, and on PostgreSQL with the web app's limited login |
+| Browser steps for real-mailbox accounts, 16 of them | Passed on the built-in database, and on PostgreSQL with the web app's limited login |
 | The website and mail host as separate processes, with outages | 24 of 24 passed |
 | The API key in database dumps, logs or answers to the browser | Not found |
 
 | You asked to test | Result, on this machine |
 | --- | --- |
 | New account registration | Passed |
+| Invitations | Passed: missing, made up, expired, withdrawn, already used, and one link used three times at the same moment |
 | Duplicate addresses | Passed: taken in Tomex, taken at the provider, and two people at the same moment |
 | Password validation | Passed: too short, common, contains the address, doesn't match |
 | Sign-in and sign-out | Passed, with guessing stopped |
@@ -88,29 +89,7 @@ A mailbox made by hand on Purelymail's website can't be connected any more, beca
 
 ## 7. Try it with Purelymail
 
-You need Node 22.18 or newer. **Type the API key only into the `.env` file, never into a chat.**
-
-1. Create a Purelymail trial account. It asks for a phone number.
-2. In Purelymail, open **Settings**, then **API Key**, and make one.
-3. In the `tomex-mail` folder of this branch, make a file called `.env` holding only these two lines, with your key after the first `=`:
-
-```
-MAIL_API_TOKEN=
-MAIL_DOMAIN=purelymail.com
-```
-
-4. Run these, then open http://localhost:4000 and create an account:
-
-```bash
-npm install
-```
-```bash
-npm run personal
-```
-
-`purelymail.com` is the domain a trial can use without DNS. **I don't know whether Purelymail lets its API make addresses there.** If it doesn't, Tomex says "The mail server wouldn't create this address". The next step would then be adding `tomexmail.com` to Purelymail, which needs DNS records and your approval.
-
-Then follow the checks in [document 11](11-personal-build.md#4-step-3-the-trial-on-your-computer), from "Write from one to the other".
+Follow [the trial guide](13-purelymail-trial.md).
 
 ## 8. Limits to know
 
@@ -118,6 +97,6 @@ Then follow the checks in [document 11](11-personal-build.md#4-step-3-the-trial-
 - An account can't be closed from inside Tomex. Mailboxes are deleted on Purelymail's website.
 - Making an address takes a few seconds, and up to a minute if Purelymail is slow.
 - The wording Purelymail uses to refuse an address isn't published, so Tomex checks whether the address exists instead of trusting the message.
-- Before `open` sign-up, the site needs real terms and a privacy policy written with legal advice. The drafts were removed along with the public pages.
+- If people beyond your own circle are ever invited, the site needs real terms and a privacy policy written with legal advice. The drafts were removed along with the public pages.
 - The limits in [document 11, section 5](11-personal-build.md#5-limits-to-know) still apply, including virus scanning on Vercel.
 - No outside security audit has been done.

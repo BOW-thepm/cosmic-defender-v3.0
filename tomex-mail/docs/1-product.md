@@ -6,7 +6,7 @@ Tomex Mail is a public email service. A person picks an address, sets a password
 
 | Area | Path | Contents |
 | --- | --- | --- |
-| Signed out | `/`, `/login`, `/register`, `/recover` | Sign-in, sign-up and password recovery. There are no other public pages |
+| Signed out | `/`, `/login`, `/register`, `/recover` | Sign-in, sign-up by invitation, and password recovery. There are no other public pages |
 | Sign-up | `/register` | Name, address with a live check, password, optional recovery email, then the recovery key |
 | Sign-in | `/login` | Password, then a two-step or backup code if it's on. Also adds another account |
 | Recovery | `/recover`, `/verify`, `/two-step-off`, `/two-step-keep` | Password resets, confirming a recovery email, and the lost-phone wait |
@@ -18,14 +18,14 @@ Wide screens show folders, list and message together. Tablets shrink folders to 
 
 ## Personal use
 
-With `TOMEX_MODE=personal`, Tomex belongs to one person and connects to mailboxes at an outside provider. The screens are the same, with these differences:
+With `TOMEX_MODE=personal`, signing up makes a real mailbox at an outside provider, and one account can hold several. The screens are the same, with these differences:
 
-- `/` sets up the owner once, then only signs in. There is no public page or sign-up.
-- **Account, Mailboxes** adds, reconnects and removes mailboxes. The account menu switches between them without a password.
+- One sign-in opens all of an account's mailboxes.
+- **Account, Mailboxes** makes, reconnects and removes mailboxes. The account menu switches between them without a password.
 - Hidden, because they don't apply: send later, closing an account, reporting abuse, recovery email and the storage limit.
 - Here Tomex does record that the mailboxes belong to one person, because one login opens them all.
 
-See [what was built and tested](11-personal-build.md). The rest of this page describes the public service.
+See [how it works](12-sign-in-and-sign-up.md). The rest of this page describes the public service.
 
 ## Several accounts
 

@@ -11,6 +11,7 @@ import { easyToGuess } from '../lib/passwords.ts';
 import { clearLimit, limit, within } from '../lib/ratelimit.ts';
 import { notifyInside, sendSystemMail } from './delivery.ts';
 import { issueToken } from './links.ts';
+import { useInvitation } from './invitations.ts';
 import { addressHeld, makeAddress } from './addresses.ts';
 import { connect } from './mailboxes.ts';
 
@@ -62,6 +63,8 @@ export function checkPassword(password: string, username: string) {
 
 export interface Registration {
   firstName?: string; lastName?: string; username: string; password: string; recoveryEmail?: string;
+  /** The invitation this account uses up, where one is needed. */
+  invite?: string;
 }
 
 export async function register(ctx: Ctx, input: Registration, client: Client) {
@@ -71,10 +74,14 @@ export async function register(ctx: Ctx, input: Registration, client: Client) {
   checkPassword(input.password, username);
   const passwordHash = await hashPassword(input.password);
   const recoveryKey = newReadableKey(5);
-  const holder = (q: Queryable) => q.query(
+  const holder = async (q: Queryable) => {
+    if (input.invite !== undefined) await useInvitation(q, input.invite);
+    const [made] = await q.query(
     `insert into users (username, username_key, first_name, last_name, password_hash, recovery_email, recovery_key_hash, last_login_at)
      values ($1,$2,$3,$4,$5,$6,$7,now()) returning id`,
-    [username, usernameKey(username), input.firstName || username, input.lastName ?? '', passwordHash, input.recoveryEmail || null, hashToken(normalizeKey(recoveryKey))]).then((r) => r[0]!.id as string);
+    [username, usernameKey(username), input.firstName || username, input.lastName ?? '', passwordHash, input.recoveryEmail || null, hashToken(normalizeKey(recoveryKey))]);
+    return made!.id as string;
+  };
   // The account comes into being together with its mailbox, once that works, or not at all.
   if (config.personal) return makeAddress(ctx, addressOf(username), async (q, login) => {
     const id = await holder(q);

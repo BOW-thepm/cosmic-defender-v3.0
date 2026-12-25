@@ -5,7 +5,7 @@
  * Usage: npm run build && node e2e/personal.mjs        Needs Dovecot, and root to start it. Without them it says so and skips.
  */
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -18,15 +18,22 @@ if (!part) process.exit(Math.max(...await Promise.all(['mail', 'trouble'].map((p
 const { chromium } = createRequire(import.meta.url)('playwright');
 const root = resolve(import.meta.dirname, '..'), shots = join(root, 'e2e/shots'), PORT = part === 'mail' ? 4104 : 4105, base = `http://localhost:${PORT}`;
 mkdirSync(shots, { recursive: true });
-const ME = 'ruth@home.example', SHOP = 'shop@home.example', INVITE = 'an-invitation-key-of-many-letters', PASSWORD = 'harbour-lantern-42';
+const ME = 'ruth@home.example', SHOP = 'shop@home.example', PASSWORD = 'harbour-lantern-42';
 const provider = await startProvider('home.example');
-const env = { ...process.env, DATA_DIR: mkdtempSync(join(tmpdir(), 'tomex-personal-')), PORT: String(PORT), APP_ORIGIN: base, TOMEX_MODE: 'personal', MAIL_DOMAIN: 'home.example', MAIL_API_URL: provider.apiUrl, MAIL_API_TOKEN: provider.apiKey, SIGN_UP: 'invited', SIGN_UP_KEY: INVITE, SIGNUP_WORK: '10', AUTH_RESULTS_SERVER: 'mail.test',
+const env = { ...process.env, DATA_DIR: mkdtempSync(join(tmpdir(), 'tomex-personal-')), PORT: String(PORT), APP_ORIGIN: base, TOMEX_MODE: 'personal', MAIL_DOMAIN: 'home.example', MAIL_API_URL: provider.apiUrl, MAIL_API_TOKEN: provider.apiKey, SIGNUP_WORK: '10', AUTH_RESULTS_SERVER: 'mail.test',
   IMAP_HOST: '127.0.0.1', IMAP_PORT: String(provider.imapPort), IMAP_TLS: 'off', SMTP_HOST: '127.0.0.1', SMTP_PORT: String(provider.smtpPort), SMTP_TLS: 'off' };
 for (const k of ['DATABASE_URL', 'OUTBOUND_SMTP_URL', 'CLAMD_HOST']) delete env[k];
 // Settings for another run of the same checks, such as a real PostgreSQL with PROCESSES=api, where nothing runs between requests.
 Object.assign(env, JSON.parse(process.env.PERSONAL_ENV ?? '{}'));
-const server = spawn('node', ['server/src/main.ts'], { cwd: root, env, stdio: ['ignore', 'ignore', 'inherit'] });
+// Without a database of its own this is what "npm run personal" does. With one, invitations come from the operator's tool, as they will online.
+const operator = process.env.PERSONAL_OPS_URL;
+const server = spawn('node', operator ? ['server/src/main.ts'] : ['scripts/personal.mjs'], { cwd: root, env, stdio: ['ignore', 'pipe', 'inherit'] });
+let printed = ''; server.stdout.on('data', (d) => { printed += d; });
 for (let i = 0; i < 50; i++) { if (await fetch(`${base}/api/health`).then((r) => r.ok, () => false)) break; await new Promise((r) => setTimeout(r, 200)); }
+
+if (operator) printed = execFileSync('node', ['server/src/ops.ts', 'invite', '--by', 'Test', '--reason', 'First account'], { cwd: root, env: { ...env, DATABASE_URL: operator }, encoding: 'utf8' });
+for (let i = 0; i < 25 && !printed.includes('#invite='); i++) await new Promise((r) => setTimeout(r, 200));
+const INVITE = printed.match(/register#invite=([\w-]+)/)[1];
 
 const browser = await chromium.launch(), problems = [];
 const seen = (loc, timeout = 8000) => loc.first().waitFor({ state: 'visible', timeout });
@@ -69,6 +76,7 @@ try {
     await page.goto(base); await seen(page.getByRole('heading', { name: 'Sign in' }));
     assert.deepEqual(await labels(), ['Email address', 'Password']); assert.deepEqual(await page.locator('main a').allInnerTexts(), ['Forgot password?', 'Create account']); await look('sign-in');
     await page.getByRole('link', { name: 'Create account' }).click(); await seen(page.getByRole('heading', { name: 'You need an invitation' })); await look('invitation');
+    await page.goto('about:blank'); await page.goto(`${base}/register#invite=made-up`); await seen(page.getByRole('heading', { name: 'This invitation no longer works' })); assert.equal(await page.locator('main input').count(), 0); await look('invitation-bad');
   });
   await check('sign up: an address and a password, and a real mailbox is behind it before it says so', async () => {
     await page.goto('about:blank'); await page.goto(`${base}/register#invite=${INVITE}`); await seen(page.getByRole('heading', { name: 'Create your account' })); assert.ok(!page.url().includes(INVITE), 'the invitation leaves the address bar');
@@ -83,6 +91,10 @@ try {
     provider.deliver(ME, letter({ from: 'Zoe <zoe@friend.example>', to: ME, subject: 'Your first letter', text: 'An older letter' }));
     await page.getByRole('checkbox').check(); await page.getByRole('button', { name: 'Open my inbox' }).click(); await page.waitForURL('**/mail/inbox'); keys[ME] = keyNow();
     for (let i = 0; i < 8 && !await inbox.count(); i++) { await refresh(); await page.waitForTimeout(1000); } await seen(inbox.filter({ hasText: 'Your first letter' }));
+  });
+  await check('the used invitation opens nothing, and the app never mentions invitations', async () => {
+    const other = await (await browser.newContext()).newPage(); await other.goto(`${base}/register#invite=${INVITE}`); await seen(other.getByRole('heading', { name: 'This invitation no longer works' })); await other.context().close();
+    await menu(); assert.equal(await page.getByText(/invit/i).count(), 0); await page.keyboard.press('Escape');
   });
   await check('add another address from the account menu', async () => {
     await menu(); await page.getByRole('link', { name: 'Add mailbox' }).click(); const d = page.getByRole('dialog', { name: 'Add mailbox' }); await seen(d); await look('add-mailbox');

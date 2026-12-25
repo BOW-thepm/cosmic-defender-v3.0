@@ -5,9 +5,11 @@
 import assert from 'node:assert/strict';
 import { connect, createServer, type Socket } from 'node:net';
 import { after, test } from 'node:test';
+import { execFile } from 'node:child_process';
 import { ImapFlow } from 'imapflow';
 import { boot, config, PASSWORD } from './helpers.ts';
 import { available, letter, PEEK, startProvider } from './provider.ts';
+import { invite, withdrawUnused } from '../src/services/invitations.ts';
 import { letGo } from '../src/services/mailboxes.ts';
 import { sendDue } from '../src/services/outgoing.ts';
 import { syncMailbox } from '../src/services/sync.ts';
@@ -17,8 +19,8 @@ const ME = 'mimi@home.example', SHOP = 'shop@home.example';
 const provider = skip ? null! : await startProvider('home.example');
 const real = (which: 'imap' | 'imaps' | 'smtp') => ({ host: '127.0.0.1', port: { imap: provider.imapPort, imaps: provider.imapsPort, smtp: provider.smtpPort }[which], secure: which === 'imaps', plain: which !== 'imaps' });
 (config as any).mailDomain = 'home.example';
-const INVITE = 'a-long-invitation-key';
-(config as any).personal = { imap: skip ? null : real('imap'), smtp: skip ? null : real('smtp'), authServer: 'mail.test', api: skip ? {} : { url: provider.apiUrl, token: provider.apiKey }, signUp: 'invited', signUpKey: INVITE };
+(config as any).personal = { imap: skip ? null : real('imap'), smtp: skip ? null : real('smtp'), authServer: 'mail.test', api: skip ? {} : { url: provider.apiUrl, token: provider.apiKey } };
+(config as any).inviteOnly = true;
 const t = await boot();
 const { db, ctx } = t;
 after(async () => { letGo(); await t.close(); if (!skip) await provider.stop(); });
@@ -49,7 +51,9 @@ const subjects = async (address: string, folder: string) => (await inFolder(addr
 const here = async (query: string) => (await owner.list(query)).map((m) => m.subject);
 const find = async (subject: string, query = 'folder=inbox') => (await owner.list(query)).find((m) => m.subject === subject)!;
 
-const signUp = (who: InstanceType<typeof t.User>, username: string, extra: object = {}) => who.register(username, { firstName: undefined, lastName: undefined, invite: INVITE, ...extra });
+const newInvite = async (days?: number) => (await invite(db, days)).split('#invite=')[1]!;
+/** Each account has a link of its own, unless a test brings one. */
+const signUp = async (who: InstanceType<typeof t.User>, username: string, extra: object = {}) => who.register(username, { firstName: undefined, lastName: undefined, invite: await newInvite(), ...extra });
 const nothingLeft = async (address: string) => { for (const [table, column] of [['users', 'username'], ['mailboxes', 'address']]) assert.equal((await db.query(`select 1 from ${table} where ${column} = $1 or ${column} = $2`, [address, address.split('@')[0]])).length, 0, table); };
 
 test('signing up takes an address and a password, and makes a real mailbox', { skip }, async () => {
@@ -123,6 +127,41 @@ test('nobody is told they have an address until its mailbox works, and a half-ma
   await provider.startImap(); await calm();
   assert.equal((await signUp(u, 'early')).status, 200);
   await calm();
+});
+
+test('an invitation makes one account, once, and nothing about sign-up works without one', { skip }, async () => {
+  const stranger = new t.User(), code = (r: { body: any }) => r.body.error?.code;
+  const asked = provider.state.asked.length, look = (token: string) => stranger.post('/api/auth/invitation', { invite: token });
+  const old = await newInvite(-1), withdrawn = await newInvite();
+  await withdrawUnused(db);
+  for (const bad of ['', 'x'.repeat(43), old, withdrawn]) {
+    assert.equal(code(await look(bad)), 'invite_needed'); assert.equal(code(await signUp(stranger, 'uninvited', { invite: bad })), 'invite_needed');
+  }
+  assert.equal(code(await signUp(stranger, 'uninvited', { invite: undefined })), 'invite_needed');
+  assert.equal((await stranger.get('/api/auth/username?u=mimi')).status, 401, 'nor does it say which addresses exist');
+  assert.equal(provider.state.asked.length, asked);
+  // A try that fails doesn't use the link up.
+  const good = await newInvite();
+  assert.equal((await look(good)).status, 200);
+  assert.equal(code(await signUp(stranger, 'mimi', { invite: good })), 'taken');
+  assert.equal((await signUp(stranger, 'invited', { invite: good, password: 'short' })).body.error.field, 'password');
+  // One link, three tries at the same moment: one account and one mailbox.
+  const three = await Promise.all(['invitedone', 'invitedtwo', 'invitedthree'].map((name) => signUp(new t.User(), name, { invite: good })));
+  assert.deepEqual(three.map((r) => r.status).sort(), [200, 409, 409], JSON.stringify(three.map((r) => r.body)));
+  assert.equal(provider.state.asked.slice(asked).filter((a) => a.startsWith('createUser')).length, 1);
+  assert.equal(code(await look(good)), 'invite_needed'); assert.equal(code(await signUp(new t.User(), 'invitedfour', { invite: good })), 'invite_needed');
+  assert.ok(!JSON.stringify(await db.query('select * from invitations')).includes(good), 'only a hash is kept');
+  await calm();
+});
+
+test('the check before a trial says what is wrong, changes nothing and never shows the key', { skip }, async () => {
+  const run = (extra: object) => new Promise<string>((ok) => execFile('node', ['server/src/check.ts'], { env: { PATH: process.env.PATH, TOMEX_MODE: 'personal', DATA_DIR: config.dataDir, MAIL_DOMAIN: 'home.example', MAIL_API_URL: provider.apiUrl, MAIL_API_TOKEN: provider.apiKey,
+    IMAP_HOST: '127.0.0.1', IMAP_PORT: '1', SMTP_HOST: '127.0.0.1', SMTP_PORT: '1', ...extra } }, (_, out, err) => ok(out + err)));
+  const [right, wrong, elsewhere] = await Promise.all([run({}), run({ MAIL_API_TOKEN: 'wrong-key-here' }), run({ MAIL_DOMAIN: 'other.example' })]);
+  assert.match(right, /OK +Your account can use home\.example/); assert.match(right, /OK +DNS record: MX/); assert.match(right, /PROBLEM +DNS record: SPF/); assert.match(right, /PROBLEM +Reading mail/);
+  assert.match(wrong, /PROBLEM +The provider accepts the API key\n.*invalidToken/); assert.match(elsewhere, /PROBLEM +Your account can use other\.example\n.*home\.example/);
+  for (const out of [right, wrong, elsewhere]) assert.ok(!out.includes(provider.apiKey) && !out.includes('wrong-key-here'));
+  assert.ok(provider.state.asked.every((a) => !a.includes('other.example')));
 });
 
 test('without the provider’s key nothing new can be made, and what exists keeps working', { skip }, async () => {

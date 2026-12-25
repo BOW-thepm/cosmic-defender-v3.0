@@ -21,3 +21,4 @@ grant select, insert, delete on trusted_senders to tomex_ops;
 grant select, insert on audit_log to tomex_ops;
 grant select (state, created_at, damaged_at) on originals to tomex_ops;
 grant select on alerts to tomex_ops;
+grant select (created_at, expires_at, used_at), insert, delete on invitations to tomex_ops;

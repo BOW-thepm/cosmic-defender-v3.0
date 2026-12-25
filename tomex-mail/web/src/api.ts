@@ -8,12 +8,12 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T = any>(method: string, path: string, body?: unknown, opts: { keepalive?: boolean } = {}): Promise<T> {
+export async function api<T = any>(method: string, path: string, body?: unknown, opts: { keepalive?: boolean; headers?: Record<string, string> } = {}): Promise<T> {
   let res: Response;
   const isForm = body instanceof FormData;
   try {
     res = await fetch(`/api${path}`, {
-      method, keepalive: opts.keepalive, headers: { 'x-tomex': '1', ...(accountKey ? { 'x-tomex-account': accountKey } : {}), ...(body !== undefined && !isForm ? { 'content-type': 'application/json' } : {}) },
+      method, keepalive: opts.keepalive, headers: { 'x-tomex': '1', ...opts.headers, ...(accountKey ? { 'x-tomex-account': accountKey } : {}), ...(body !== undefined && !isForm ? { 'content-type': 'application/json' } : {}) },
       body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     });
   } catch {

@@ -1,6 +1,6 @@
 # Tomex Mail
 
-An independent email service. Anyone can choose an address, set a password and use their mailbox, and can keep several separate accounts. There is no administrator, staff area or approval step.
+An independent email service. Someone with an invitation link chooses an address, sets a password and uses their mailbox, and can keep several. There is no administrator or staff area.
 
 **What is real today.** Mail between Tomex accounts is genuinely delivered. Mail to and from other providers is written and tested against local servers, but it stays off until a domain, DNS and a sending relay are set up. Until then outside mail is held and plainly marked "Not sent". No `@tomex.com` address works on the public internet yet.
 
@@ -35,7 +35,7 @@ Signing up can make a real mailbox at an outside provider, Purelymail. This runs
 npm run personal
 ```
 
-See [how it works, what was tested and how to try it](docs/12-sign-in-and-sign-up.md).
+It prints an invitation link for your account. See [the trial guide](docs/13-purelymail-trial.md) and [how it works](docs/12-sign-in-and-sign-up.md).
 
 ## Look after it
 
@@ -77,6 +77,7 @@ All in [`.env.example`](.env.example), with the mail host's in [`mailhost/mail.e
 - [Quality report and known limits](docs/5-quality.md)
 - [Production-readiness audit](docs/7-production-readiness.md)
 - [Sign-in, sign-up and mailboxes: the current state](docs/12-sign-in-and-sign-up.md)
+- [The Purelymail trial: setup and test checklist](docs/13-purelymail-trial.md)
 - [Mail through an outside provider: what was built and tested](docs/11-personal-build.md)
 - [Purelymail connection plan](docs/10-purelymail-plan.md)
 - [Personal deployment plan: how the provider was chosen](docs/9-personal-plan.md)

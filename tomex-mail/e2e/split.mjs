@@ -114,6 +114,8 @@ http.createServer((req, res) => {
   res.writeHead(200, { ...headers, 'content-type': types[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file));
 }).listen(${P.web});`);
 
+/** Production is by invitation. The operator's tool makes the links. */
+let invitation;
 class Person {
   cookie = ''; key = '';
   async call(method, path, body) {
@@ -125,7 +127,7 @@ class Person {
   async register(name, recoveryEmail) {
     const c = (await this.get('/auth/challenge')).body; let answer = 0;
     while (createHash('sha256').update(`${c.salt}${answer}`).digest().readUInt32BE() >>> (32 - c.bits)) answer++;
-    return this.post('/auth/register', { firstName: name, lastName: 'Test', username: name, password: PASSWORD, recoveryEmail, work: { ...c, answer } });
+    return this.post('/auth/register', { invite: await invitation(), firstName: name, lastName: 'Test', username: name, password: PASSWORD, recoveryEmail, work: { ...c, answer } });
   }
   get = (p) => this.call('GET', p); post = (p, b = {}) => this.call('POST', p, b);
   find = async (subject, folder = 'inbox') => { const hits = (await this.get(`/mail/messages?folder=${folder}`)).body.items.filter((m) => m.subject === subject); return hits.length ? { count: hits.length, ...(await this.get(`/mail/messages/${hits[0].id}`)).body } : null; };
@@ -193,9 +195,12 @@ try {
   const recoveryLink = (path, after = 0) => relayed.slice(after).map((m) => m.raw.match(new RegExp(`/${path}#token=([\\w-]+)`))?.[1]).find(Boolean);
   /** The operator's shell, with its own login and none of the web app's secrets. */
   const ops = async (...args) => { const c = start('ops', 'node', ['server/src/ops.ts', ...args], { ...both, NODE_ENV: 'production', DATABASE_URL: dbUrl('tomex_ops', secrets.ops) }); const code = await c.gone; return { code, log: c.log }; };
+  invitation = async () => (await does('invite')).match(/#invite=([\w-]+)/)[1];
   const does = async (...args) => { const r = await ops(...args, '--by', 'Test Operator', '--reason', 'Checking the tools'); assert.equal(r.code, 0, r.log); return r.log; };
-  await check('anyone can sign up; a recovery email is confirmed by a link that leaves through the relay', async () => {
-    assert.equal((await ada.post('/auth/register', { firstName: 'A', lastName: 'B', username: 'no.sum', password: PASSWORD })).status, 400, 'not without the sum');
+  await check('sign-up needs an invitation; a recovery email is confirmed by a link that leaves through the relay', async () => {
+    const form = { firstName: 'A', lastName: 'B', username: 'no.sum', password: PASSWORD };
+    assert.equal((await ada.post('/auth/register', form)).body.error.code, 'invite_needed'); assert.equal((await ada.get('/auth/username?u=ada')).body.error.code, 'invite_needed');
+    assert.equal((await ada.post('/auth/register', { ...form, invite: await invitation() })).status, 400, 'not without the sum');
     for (const [p, name] of [[ada, 'ada'], [ben, 'ben']]) {
       const n = relayed.length, made = await p.register(name, `${name}@friend.example`); assert.equal(made.status, 200, JSON.stringify(made.body));
       assert.equal((await p.get('/mail/counts')).status, 200, 'the mailbox is open at once');
@@ -356,7 +361,7 @@ try {
     const p = await (await browser.newContext({ viewport: { width: 1280, height: 860 } })).newPage(), wrong = []; p.setDefaultTimeout(20_000);
     p.on('console', (m) => { if (m.type() === 'error' && !/status of 4\d\d/.test(m.text())) wrong.push(m.text()); }); p.on('pageerror', (e) => wrong.push(e.message));
     const workers = []; p.on('worker', (w) => workers.push(w.url()));
-    await p.goto(`http://localhost:${P.web}/register?u=cleo`); await p.getByText('cleo@tomex.com is available.').waitFor();
+    await p.goto(`http://localhost:${P.web}/register?u=cleo#invite=${await invitation()}`); await p.getByText('cleo@tomex.com is available.').waitFor();
     await p.getByLabel('Password', { exact: true }).fill(PASSWORD); await p.getByLabel('Confirm password').fill(PASSWORD); await p.getByRole('button', { name: 'Create account' }).click(); await p.getByText('cleo@tomex.com is ready').waitFor();
     await p.getByRole('checkbox').check(); await p.getByRole('button', { name: 'Open my inbox' }).click(); await p.getByText('Welcome to Tomex').first().waitFor();
     assert.equal(workers.length, 1, 'the sum ran in the background'); assert.deepEqual(wrong, []);

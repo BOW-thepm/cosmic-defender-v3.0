@@ -4,9 +4,9 @@ import { config } from '../config.ts';
 import { setting } from '../context.ts';
 import { AppError } from '../lib/errors.ts';
 import { networkOf } from '../lib/network.ts';
-import { sameSecret } from '../lib/crypto.ts';
 import { limit } from '../lib/ratelimit.ts';
 import { mailboxesOf } from '../services/mailboxes.ts';
+import { checkInvitation, withInvitation } from '../services/invitations.ts';
 import { paused } from '../services/addresses.ts';
 import { canMake } from '../lib/hosting.ts';
 import * as accounts from '../services/accounts.ts';
@@ -18,6 +18,7 @@ import { mailStatus, sending, type MailStatus } from '../services/status.ts';
 const outside = (s: MailStatus) => config.personal ? { outbound: true, inbound: true, mailDelayed: false } : ({ outbound: s.outbound, inbound: s.inbound, mailDelayed: s.worker !== 'up' });
 
 const name = (label: string) => z.string().trim().min(1, `Enter your ${label}.`).max(60, `Shorten your ${label} to 60 characters.`).refine((v) => !/[<>"\r\n]/.test(v), `Remove symbols from your ${label}.`);
+const invitation = z.object({ invite: z.string().max(200).default('') });
 const password = z.string().max(200, 'Use 200 characters or fewer.');
 
 /** Recovery by email needs an address Tomex can write from by itself. With mailboxes at a provider it has none yet, so the recovery key does that job. */
@@ -27,7 +28,7 @@ export const authRoutes: Routes = (app, ctx) => {
   app.get('/api/config', async () => ({
     mailDomain: config.mailDomain, ...outside(await mailStatus(ctx.db)), directUploads: Boolean(ctx.blobs.direct),
     undoSeconds: config.undoSeconds, maxAttachmentBytes: config.maxAttachmentBytes,
-    registrationOpen: (!config.personal || canMake()) && await setting<boolean>(ctx.db, 'registration_open'), inviteOnly: config.personal?.signUp === 'invited',
+    registrationOpen: (!config.personal || canMake()) && await setting<boolean>(ctx.db, 'registration_open'), inviteOnly: config.inviteOnly,
     personal: config.personal ? { virusChecks: Boolean(config.clamd) } : null,
   }));
 
@@ -43,9 +44,18 @@ export const authRoutes: Routes = (app, ctx) => {
 
   app.get('/api/auth/username', async (req) => {
     await limit(ctx.db, `username:${networkOf(req.ip)}`, 120, 60);
+    // Which addresses exist is for people who may sign up, or who are adding an address to their account.
+    const token = req.headers['x-tomex-invite'];
+    if (config.inviteOnly && (typeof token === 'string' || !config.personal)) await checkInvitation(ctx.db, String(token ?? ''));
+    else if (config.inviteOnly) await holder(ctx, req);
     return accounts.checkUsername(ctx.db, parse(z.object({ u: z.string().max(100) }), req.query).u);
   });
 
+  app.post('/api/auth/invitation', async (req) => {
+    await limit(ctx.db, `invitation:${networkOf(req.ip)}`, 60, 3600);
+    await checkInvitation(ctx.db, parse(invitation, req.body).invite);
+    return {};
+  });
   app.get('/api/auth/challenge', async (req) => {
     await limit(ctx.db, `challenge:${networkOf(req.ip)}`, 300, 3600);
     return newChallenge(ctx.db, networkOf(req.ip));
@@ -53,10 +63,8 @@ export const authRoutes: Routes = (app, ctx) => {
   app.post('/api/auth/register', async (req, reply) => {
     if (!(await setting<boolean>(ctx.db, 'registration_open'))) throw new AppError(403, 'registration_closed', 'Tomex has paused new accounts for now. Existing accounts work as usual. Please try again later.');
     if (config.personal && !canMake()) throw paused();
-    if (config.personal?.signUp === 'invited') {
-      await limit(ctx.db, `invite:${networkOf(req.ip)}`, 20, 3600);
-      if (!sameSecret(parse(z.object({ invite: z.string().max(200).default('') }), req.body).invite, config.personal.signUpKey)) throw new AppError(403, 'invite_needed', 'New accounts need an invitation link. Open the one you were given.');
-    }
+    const invited = config.inviteOnly ? parse(invitation, req.body).invite : undefined;
+    if (invited !== undefined) { await limit(ctx.db, `invite:${networkOf(req.ip)}`, 20, 3600); await checkInvitation(ctx.db, invited); }
     const body = parse(z.object({
       username: z.string().max(100), password, firstName: name('first name').optional(), lastName: name('last name').optional(), recoveryEmail: optionalEmail,
       work: z.object({ salt: z.string().max(60), bits: z.number().int(), expires: z.number().int(), signature: z.string().max(80), answer: z.number().int().min(0) }, 'Reload the page and try again.'),
@@ -67,7 +75,8 @@ export const authRoutes: Routes = (app, ctx) => {
     // Homes, schools and phone networks share one connection, so these are far above what any of them needs in a day.
     await limit(ctx.db, `register:${networkOf(req.ip)}`, 20, 3600, 'Many accounts were just created from this connection.');
     await limit(ctx.db, `register-day:${networkOf(req.ip)}`, 60, 86_400, 'Many accounts were created from this connection today.');
-    const { id, token, ...rest } = await accounts.register(ctx, body, clientOf(req));
+    const make = () => accounts.register(ctx, { ...body, invite: invited }, clientOf(req));
+    const { id, token, ...rest } = invited === undefined ? await make() : await withInvitation(ctx.db, invited, make);
     await limit(ctx.db, 'register-all', 1e9, 3600); // only counted, for the sign-up check and "npm run ops -- status"
     return { ...rest, key: await openSession(ctx, req, reply, { id, token }) };
   });

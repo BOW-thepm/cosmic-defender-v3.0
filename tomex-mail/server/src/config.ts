@@ -61,8 +61,6 @@ function apiUrl(): string {
   if (u.protocol !== 'https:' && !LOOPBACK.includes(u.hostname)) throw new Error('MAIL_API_URL must start with https://.');
   return u.origin;
 }
-const signUp = env.SIGN_UP || (production ? 'invited' : 'open');
-if (!['open', 'invited'].includes(signUp)) throw new Error('SIGN_UP must be open or invited.');
 
 const mode = env.TOMEX_MODE || 'public';
 if (!['public', 'personal'].includes(mode)) throw new Error('TOMEX_MODE must be public or personal.');
@@ -76,8 +74,6 @@ const personal = mode === 'personal' ? {
    * and only to make things. Without a key nobody can sign up or add an address, and everything else works.
    */
   api: { url: apiUrl(), token: env.MAIL_API_TOKEN || '' },
-  /** open: anyone. invited: whoever has the link that ends in this key, which keeps strangers from filling the owner's paid plan. */
-  signUp: signUp as 'open' | 'invited', signUpKey: env.SIGN_UP_KEY || '',
 } : undefined;
 
 export const config = {
@@ -136,6 +132,8 @@ export const config = {
   undoSeconds: 10,
   /** Zero bits a new account's browser has to find. Each one doubles the work: 16 takes a phone about a second. */
   signupWork: Number(env.SIGNUP_WORK ?? 16),
+  /** New accounts need an invitation link. No setting turns this off: only a developer's own copy without real mailboxes is open. */
+  inviteOnly: production || Boolean(personal),
 };
 export type Config = typeof config;
 
@@ -149,7 +147,6 @@ export function assertDomain() {
 export function assertReady() {
   assertDomain();
   if (!config.internalSecret) throw new Error('INTERNAL_SECRET is required in production.');
-  if (config.personal?.signUp === 'invited' && config.personal.signUpKey.length < 20) throw new Error('SIGN_UP_KEY is required while sign-up is by invitation: at least 20 random characters. It ends the link you give to people who may sign up.');
   if (!config.secret && config.processes.includes('api')) throw new Error('APP_SECRET is required in production.');
   if (config.secret && config.secret === config.internalSecret) throw new Error('APP_SECRET and INTERNAL_SECRET must be different.');
 }

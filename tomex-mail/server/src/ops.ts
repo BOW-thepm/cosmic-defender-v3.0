@@ -15,10 +15,13 @@ const USAGE = `Looking
   npm run ops -- account <address>
   npm run ops -- trace <address>                 where mail to or from an address got to, without its contents
   npm run ops -- trusted
+  npm run ops -- invitations                     links made, without the links themselves
   npm run ops -- log                             what operators have done
 
 Changing. Each needs --by "Your Name" --reason "Why", and is written to the log
-  npm run ops -- registration <close|open>       the emergency stop for new accounts
+  npm run ops -- invite                          prints a link that makes one account, within 7 days
+  npm run ops -- withdraw-invitations            stops every link that hasn't been used
+  npm run ops -- registration <close|open>       the emergency stop for new accounts, invited or not
   npm run ops -- suspend <address>               ends sessions, stops outgoing mail, keeps everything
   npm run ops -- restore <address>
   npm run ops -- pause-sending <address> [--hours 24]
@@ -50,7 +53,7 @@ const look: Record<string, (q: Queryable) => Promise<unknown>> = {
     console.log(`Mail host        worker ${s.mail.worker}, incoming server ${s.mail.smtp}
 Virus scanner    ${s.mail.scanner}
 Outside sending  ${s.mail.outbound ? 'relay configured' : 'no relay: outside mail is held'}
-Registration     ${s.registrationOpen ? 'open' : 'CLOSED'}. ${s.accounts.last_hour} new in the last hour, ${s.accounts.last_day} in the last day
+Registration     ${s.registrationOpen ? 'by invitation' : 'CLOSED'}. ${s.accounts.last_hour} new in the last hour, ${s.accounts.last_day} in the last day
 Accounts         ${s.accounts.total}. ${s.accounts.suspended} suspended, ${s.accounts.paused} paused from outside sending
 Outgoing         ${s.outgoing.waiting} waiting (${s.outgoing.retrying} between retries). Last day: ${s.outgoing.sent_day} sent, ${s.outgoing.bounced_day} bounced. Complaints this week: ${s.outgoing.complaints_week}
 Incoming         ${s.incoming.counts.waiting} waiting, ${s.incoming.counts.set_aside} set aside. Last day: ${Object.entries(s.incoming.day).map(([k, n]) => `${n} ${k}`).join(', ') || 'nothing'}
@@ -77,10 +80,13 @@ Postmaster       ${s.operationsMailbox ? `mail goes to ${s.operationsMailbox}` :
   account: async (q) => { const { id: _, ...u } = await ops.account(q, on()); for (const [k, v] of Object.entries(u)) console.log(`${k.padEnd(24)}${clean(v instanceof Date ? when(v) : v ?? '-')}`); },
   async trace(q) { const t = await ops.trace(q, on()); console.log('Outgoing'); table(t.outgoing, '  nothing'); console.log('Incoming'); table(t.incoming, '  nothing'); },
   trusted: async (q) => table(await ops.trusted(q), 'No known senders.'),
+  invitations: async (q) => table((await q.query('select created_at, expires_at, used_at from invitations order by created_at desc limit 50')).map((r) => ({ made: `made ${when(r.created_at)}`, state: r.used_at ? `used ${when(r.used_at)}` : r.expires_at < new Date() ? 'expired' : `unused, until ${when(r.expires_at)}` })), 'No invitations.'),
   log: async (q) => table(await ops.log(q), 'Nothing yet.'),
 };
 const change: Record<string, (q: Queryable) => Promise<unknown>> = {
   registration: (q) => ops.setRegistration(q, by(), a === 'open' || (a !== 'close' && fail('Say open or close.')), reason()),
+  invite: async (q) => console.log(await ops.newInvitation(q, by(), reason())),
+  'withdraw-invitations': async (q) => console.log(`${await ops.withdrawInvitations(q, by(), reason())} withdrawn.`),
   suspend: (q) => ops.suspend(q, by(), on(), reason()),
   restore: (q) => ops.restore(q, by(), on(), reason()),
   'pause-sending': (q) => { const hours = Number(values.hours ?? 24); return hours >= 1 && hours <= 720 ? ops.pauseSending(q, by(), on(), Math.round(hours), reason()) : fail('Choose between 1 and 720 hours.'); },

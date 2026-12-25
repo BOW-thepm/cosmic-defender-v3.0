@@ -66,6 +66,8 @@ Without a scanner:
 
 ## 4. Step 3: the trial, on your computer
 
+> **Out of date.** Use [the trial guide](13-purelymail-trial.md).
+
 You need Node 22.18 or newer. **Type app passwords only into Tomex, never into a chat.**
 
 1. Create a Purelymail trial account. It asks for a phone number.

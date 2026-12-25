@@ -435,8 +435,8 @@ export async function sendDraft(ctx: Ctx, viewer: Viewer, id: string, sendAt?: D
     const stopped = files.find((f) => f.scan_status === 'blocked');
     if (stopped) throw new AppError(422, 'blocked', `${stopped.filename} is blocked and can’t be sent. Remove it before sending.`);
 
-    // Limits on strangers protect the sending everyone shares, which one careless account can get blocked. Where only invited people have an address they aren't needed.
-    const outside = config.personal?.signUp === 'invited' ? 0 : all.filter((a) => localKey(a.address) === null).length;
+    // Limits on strangers protect the sending everyone shares, which one careless account can get blocked. Where mailboxes are at a provider, everyone was invited, so they aren't needed.
+    const outside = config.personal ? 0 : all.filter((a) => localKey(a.address) === null).length;
     if (outside) {
       if (viewer.sending_paused_until > new Date()) throw new AppError(403, 'sending_paused', `Mail to other providers is paused for this account until ${viewer.sending_paused_until.toUTCString().replace(/:\d\d GMT/, ' UTC')}, because ${viewer.sending_paused_reason}. Your draft is saved, and you can still write to Tomex addresses.`);
       // Only what they wrote is judged. A quoted original may well be spam they are reporting.

@@ -3,6 +3,7 @@
  * There is no web page, no API route and no Tomex account that reaches any of this, and none of it can read mail.
  * Every change is written to the activity log, which can only be added to.
  */
+import { invite, withdrawUnused } from './invitations.ts';
 import { flowLimits, setting, type FlowLimits } from '../context.ts';
 import type { Queryable, Row } from '../db/index.ts';
 import { addressOf, localKey, usernameKey } from '../lib/address.ts';
@@ -83,6 +84,16 @@ export async function resumeSending(q: Queryable, by: string, name: string, reas
 export async function setRegistration(q: Queryable, by: string, open: boolean, reason: string) {
   await q.query(`update settings set value = $1::jsonb where key = 'registration_open'`, [String(open)]);
   await record(q, by, open ? 'Reopened registration' : 'Closed registration', '', reason);
+}
+export async function newInvitation(q: Queryable, by: string, reason: string) {
+  const link = await invite(q);
+  await record(q, by, 'Made an invitation', '', reason);
+  return link;
+}
+export async function withdrawInvitations(q: Queryable, by: string, reason: string) {
+  const n = await withdrawUnused(q);
+  await record(q, by, 'Withdrew unused invitations', String(n), reason);
+  return n;
 }
 export async function setOperationsMailbox(q: Queryable, by: string, name: string) {
   const u = await account(q, name);

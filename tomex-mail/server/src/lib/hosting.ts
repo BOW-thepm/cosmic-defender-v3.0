@@ -29,6 +29,8 @@ async function ask(what: string, body: object): Promise<any> {
   return answer.result;
 }
 
+/** The domains this account can make addresses on. The records of a shared one are the provider's own business. */
+export const domains = async (): Promise<{ name: string; isShared: boolean; dnsSummary?: Record<string, unknown> }[]> => (await ask('listDomains', { includeShared: true })).domains ?? [];
 export async function createMailbox(address: string, password: string) {
   const [userName, domainName] = address.split('@');
   // Password reset stays on: without it the provider keeps no way to open the mailbox for an app password made later.

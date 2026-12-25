@@ -8,7 +8,7 @@ import { inboundServer } from './services/inbound.ts';
 import { startSmtpDuties, startWorker } from './worker.ts';
 
 assertReady();
-const db = await openDatabase();
+export const db = await openDatabase();
 const ctx = { db, blobs: openStore(db) };
 const stops: (() => unknown)[] = [];
 

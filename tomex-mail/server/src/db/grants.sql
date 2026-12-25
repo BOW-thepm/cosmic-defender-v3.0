@@ -6,6 +6,7 @@ grant usage on schema public to tomex_web, tomex_mail;
 grant select, insert, update, delete on users, sessions, tokens, backup_codes, security_events, messages, attachments, labels, message_labels,
   rules, sender_verdicts, category_choices, deliveries, recovery_requests, rate_limits, blob_garbage to tomex_web;
 revoke delete on users from tomex_web;
+grant select, update (used_at, busy_until) on invitations to tomex_web; -- uses them, and can't make one
 grant select on settings, plans, trusted_senders, retired_usernames, service_status, migrations to tomex_web;
 grant insert on abuse_reports, audit_log to tomex_web;
 grant select, update (damaged_at) on originals to tomex_web;

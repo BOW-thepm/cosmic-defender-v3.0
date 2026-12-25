@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { ChevronRight, LoaderCircle } from 'lucide-react';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { accountsQuery, get, post, useConfig } from '../api.ts';
+import { accountsQuery, api, type ApiError, post, useConfig } from '../api.ts';
 import { fullDate } from '../format.ts';
 import { inAccount } from '../session.ts';
 import { startWork, takeWork } from '../work.ts';
@@ -12,11 +12,11 @@ import { Button, Field, Notice, Saved, SecretKey, useAction, useLinkToken, useTi
 interface Availability { available: boolean; reason?: string; message: string; suggestions: string[] }
 
 /** Live availability, asked 300ms after typing stops. */
-export function useAvailability(username: string) {
+export function useAvailability(username: string, invite = '') {
   const [asked, setAsked] = useState(username);
   useEffect(() => { const t = setTimeout(() => setAsked(username), 300); return () => clearTimeout(t); }, [username]);
   const enabled = asked.length > 0;
-  const { data, isFetching } = useQuery({ queryKey: ['username', asked], queryFn: () => get<Availability>(`/auth/username?u=${encodeURIComponent(asked)}`), enabled, staleTime: 10_000 });
+  const { data, isFetching } = useQuery({ queryKey: ['username', asked], queryFn: () => api<Availability>('GET', `/auth/username?u=${encodeURIComponent(asked)}`, undefined, invite ? { headers: { 'x-tomex-invite': invite } } : {}), enabled, staleTime: 10_000 });
   const current = asked === username && enabled ? data : undefined;
   return { result: current, checking: username.length > 0 && (asked !== username || (isFetching && !data)) };
 }
@@ -146,7 +146,8 @@ export function Register() {
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [made, setMade] = useState<{ recoveryKey: string; address: string; key: string } | null>(null);
   const a = useAction();
-  const { result, checking } = useAvailability(f.username);
+  const { result, checking } = useAvailability(f.username, invite);
+  const invited = useQuery({ queryKey: ['invitation', invite], queryFn: () => post('/auth/invitation', { invite }), enabled: Boolean(config?.inviteOnly && invite), staleTime: Infinity, retry: false });
   useEffect(() => { startWork(); }, []);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => {
     // Functional updates: password managers fill several fields before the next render.
@@ -175,7 +176,9 @@ export function Register() {
     <Saved what="the recovery key" verb="Open my inbox" next={() => location.assign(inAccount(made.key))} />
   </div></Shell>;
   const closed = config && (!config.registrationOpen ? ['New accounts are paused', 'Tomex isn’t opening new accounts at the moment. Existing accounts work as usual.']
-    : config.inviteOnly && !invite ? ['You need an invitation', 'New Tomex accounts are by invitation for now. Open the link you were given to create yours.'] : null);
+    : config.inviteOnly && !invite ? ['You need an invitation', 'New Tomex accounts are by invitation for now. Open the link you were given to create yours.']
+    : config.inviteOnly && invited.error ? [(invited.error as ApiError).code === 'invite_needed' ? 'This invitation no longer works' : 'Your invitation couldn’t be checked', invited.error.message] : null);
+  if (!config || (config.inviteOnly && invite && invited.isPending)) return null;
   if (closed) return <Shell><div className="stack"><h1>{closed[0]}</h1><p>{closed[1]}</p><Link className="btn full" to="/login">Sign in</Link></div></Shell>;
   const meter = strength(f.password);
   return <Shell><form className="stack" onSubmit={submit} noValidate>

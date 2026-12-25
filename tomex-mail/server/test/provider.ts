@@ -166,6 +166,7 @@ service stats {
     const what = (req.url ?? '').replace('/api/v0/', ''), b = JSON.parse(raw), say = (o: object) => res.setHeader('content-type', 'application/json').end(JSON.stringify(o));
     const no = (code: string) => say({ type: 'error', code, message: `Not done: ${raw}` }), yes = (result: object = {}) => say({ type: 'success', result });
     if (req.method !== 'POST' || req.headers['purelymail-api-token'] !== API_KEY) return no('invalidToken');
+    if (what === 'listDomains') return yes({ domains: [{ name: domain, isShared: false, dnsSummary: { passesMx: true, passesSpf: false } }] });
     const address = b.userName && b.domainName ? `${b.userName}@${b.domainName}` : (b.userHandle ?? b.userName);
     state.asked.push(`${what} ${address}`);
     const now = !state.apiOnly || state.apiOnly === what ? state.api : 'ok';
