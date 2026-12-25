@@ -183,7 +183,7 @@ Nothing here has been bought or set up.
 
 - **Storage is what grows.** The limit is 5 GB each. If 1,000 people averaged 500 MB, that is 500 GB of files, and keeping originals adds more. These are assumptions to plan with, not a forecast.
 - **Cloudflare R2 doesn't list bucket versioning as supported** and offers retention locks instead. Our recovery plan assumes versioning, so choosing R2 means changing the plan. Locks must also not block erasing accounts.
-- **Published prices found:** Vercel Pro at $20 a month. MailChannels, a relay made for hosting companies, from $99.99 a month. Check both before deciding. Other prices need quotes once you choose a region.
+- **Published prices found:** Vercel Pro at $20 a month. **Correction:** MailChannels, named here earlier, forbids serving users of an email service without its written permission. See the [infrastructure plan](8-infrastructure-plan.md) for all providers and costs.
 
 ## 8. Domain readiness: tomexmail.com
 
