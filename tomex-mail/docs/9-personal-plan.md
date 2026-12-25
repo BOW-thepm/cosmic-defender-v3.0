@@ -1,5 +1,7 @@
 # Personal deployment plan
 
+> **Purelymail was chosen.** The [Purelymail connection plan](10-purelymail-plan.md) has the details confirmed since, and is right wherever the two differ.
+
 Revised Phase B, for review. It replaces the [public infrastructure plan](8-infrastructure-plan.md) for the first deployment, which is **for one person only**. Nothing has been bought, configured, implemented or deployed.
 
 ## 1. The short version
@@ -77,7 +79,8 @@ Know its weak points first:
 - In September 2026 it **delayed mail coming from Gmail** until a fix the next day or so [O].
 - In January 2026, a fault in its signing keys made other companies refuse some messages its customers sent [O].
 - An outside write-up lists a storage failure in November 2025 that corrupted about 30 messages [T].
-- Your mail would probably be in the United States, not Frankfurt. **The region is not published in what I could read.**
+- Your mail would be in Northern Virginia in the United States, not Frankfurt [O].
+- **Steam refuses every address hosted there**, own domains included, and other websites may too [O].
 
 **Choose Zoho Mail Lite in its EU region instead** if any of these is true: the mailboxes will protect money or important accounts, the mail must stay in Europe, or you need only two or three mailboxes and $26 to $50 more a year is acceptable.
 
@@ -109,7 +112,7 @@ flowchart LR
 | 4. Real external mail | The mail company sends and receives. **It works even when Tomex is down** |
 | 5. Verification emails | They arrive at the mail company directly. See section 7 |
 
-- **Tomex reads mail live and doesn't keep its own copy.** So a Tomex fault can't lose mail, and a tiny free database is enough. Only headers may be cached for speed.
+- **The mail company keeps the original of every message.** Tomex keeps only a working copy of the text, which can be filled again. So a Tomex fault can't lose received mail, and a small free database is enough.
 - **App passwords, not main passwords**, limited to reading and sending, and each can be revoked. Purelymail offers these [O]. They must be confirmed for whichever company you choose.
 - **One login now opens everything.** That is what you asked for, and it is also the main risk. Two-step sign-in should be compulsory, and the mail company's own account needs a different password.
 - **The design stays the same.** The account switcher remains and shows your connected mailboxes.
@@ -119,7 +122,7 @@ flowchart LR
 | | Allows | Will it fit one person? |
 | --- | --- | --- |
 | **Vercel Hobby**, $0 | Personal, non-commercial use only. 1 million requests and 4 processor hours a month [O]. Going over can pause the site for up to 30 days [O] | Yes, if new-mail checks slow from every 15 seconds to about every minute |
-| **Neon Free**, $0 | 1 GB and 100 compute hours a month, sleeping after 5 minutes. Going over pauses it until next month [O] | Yes. No mail is stored there |
+| **Neon Free**, $0 | 1 GB and 100 compute hours a month, sleeping after 5 minutes. Going over pauses it until next month [O] | Yes. Attachments are not stored there |
 
 If either free plan pauses, your mail keeps arriving, and you read it at the mail company's website or in a phone app. If you ever open Tomex to others or charge for it, the free Vercel plan no longer applies.
 
@@ -189,7 +192,7 @@ Zoho lets one user open another's mailbox without its password, which would give
 | Tomex database copied | Mailbox keys are encrypted with a secret kept only at Vercel |
 | The mail company fails or closes | Keep a copy on your computer with a free mail program such as Thunderbird, monthly. Move DNS elsewhere |
 | Cheap mail company has another incident | Trial first. Zoho as the next choice |
-| Reading live mail feels slow | Measure early. Cache headers if needed |
+| Fetching mail feels slow | Measure early |
 | Domain expires or is stolen | Auto-renewal, two-step sign-in at Truehost and Cloudflare |
 
 ## 11. Sequence
