@@ -1,16 +1,16 @@
-import { ChevronsUpDown, LogOut, Menu as MenuIcon, PenLine, Plus, Search, Settings, ShieldHalf, Inbox } from 'lucide-react';
+import { ChevronsUpDown, Menu as MenuIcon, PenLine, Plus, Search, Settings, ShieldCheck, Inbox } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink } from 'react-router';
-import { signOut, useCounts, useMe } from '../api.ts';
+import { photoUrl, SwitchAccount } from '../account/switch.tsx';
+import { useCounts, useMe } from '../api.ts';
 import { bytes, plural } from '../format.ts';
-import { Logo, Stamp } from '../stamp.tsx';
+import { useNewMail } from '../notify.ts';
+import { Logo, Avatar } from '../brand.tsx';
 import { Dialog, Menu, Meter, useTitle } from '../ui.tsx';
 import { Compose } from './compose.tsx';
 import { List } from './list.tsx';
 import { Reader } from './reader.tsx';
 import { BOXES, labelColor, useAct, useBox, useList, useStartDraft, type Action } from './shared.ts';
-
-export const photoUrl = (me: ReturnType<typeof useMe>) => (me.hasPhoto ? `/api/account/photo?v=${me.photoVersion}` : null);
 
 function Folders({ onGo }: { onGo?: () => void }) {
   const counts = useCounts();
@@ -18,8 +18,8 @@ function Folders({ onGo }: { onGo?: () => void }) {
     <>
       <ul className="nav-list">
         {BOXES.filter((b) => b.id !== 'outbox' || counts?.folders.outbox?.total).map(({ id, name, icon: Icon }) => {
-          const n = id === 'inbox' || id === 'spam' ? counts?.folders[id]?.unread : id === 'drafts' || id === 'outbox' ? counts?.folders[id]?.total : 0;
-          return <li key={id}><NavLink to={`/mail/${id}`} onClick={onGo} title={name}><Icon size={19} strokeWidth={1.9} aria-hidden /><span className="grow">{name}</span>{n ? <span className={`count num ${id === 'inbox' ? 'new' : ''}`}>{n}<span className="sr">{id === 'inbox' || id === 'spam' ? ' unread' : ''}</span></span> : null}</NavLink></li>;
+          const n = id === 'social' ? counts?.socialUnread : id === 'inbox' || id === 'spam' ? counts?.folders[id]?.unread : id === 'drafts' || id === 'outbox' ? counts?.folders[id]?.total : 0;
+          return <li key={id}><NavLink to={`/mail/${id}`} onClick={onGo} title={name}><Icon size={19} strokeWidth={1.9} aria-hidden /><span className="grow">{name}</span>{n ? <span className={`count num ${id === 'inbox' ? 'new' : ''}`}>{n}<span className="sr">{id === 'inbox' || id === 'spam' || id === 'social' ? ' unread' : ''}</span></span> : null}</NavLink></li>;
         })}
       </ul>
       <div className="nav-labels">
@@ -34,15 +34,10 @@ function Folders({ onGo }: { onGo?: () => void }) {
 }
 
 function AccountMenuItems() {
-  const me = useMe();
-  return <>
-    <Link to="/account/profile"><Settings size={17} />Account settings</Link>
-    {me.permissions.length > 0 && <Link to="/admin"><ShieldHalf size={17} />Control panel</Link>}
-    <hr /><button type="button" onClick={signOut}><LogOut size={17} />Sign out</button>
-  </>;
+  return <><Link to="/account/profile"><Settings size={17} />Account settings</Link><hr /><SwitchAccount /></>;
 }
 
-const SHORTCUTS: [string, string][] = [['C', 'Write a message'], ['/', 'Search'], ['J', 'Next message'], ['K', 'Previous message'], ['R', 'Reply'], ['A', 'Reply all'], ['F', 'Forward'], ['E', 'Archive'], ['S', 'Star'], ['#', 'Move to Trash'], ['Esc', 'Back to the list'], ['?', 'Show shortcuts']];
+const SHORTCUTS: [string, string][] = [['C', 'Compose a message'], ['/', 'Search'], ['J', 'Next message'], ['K', 'Previous message'], ['R', 'Reply'], ['A', 'Reply all'], ['F', 'Forward'], ['E', 'Archive'], ['S', 'Star'], ['#', 'Move to Trash'], ['Esc', 'Back to the list'], ['?', 'Show shortcuts']];
 
 export function MailApp() {
   const me = useMe();
@@ -55,6 +50,7 @@ export function MailApp() {
   const [folders, setFolders] = useState(false);
   const [help, setHelp] = useState(false);
   const unread = counts?.folders.inbox?.unread ?? 0;
+  useNewMail((id) => box.open(id));
   useTitle(box.box === 'inbox' && unread ? `(${unread}) Inbox` : box.name);
 
   const step = (by: number) => {
@@ -94,20 +90,20 @@ export function MailApp() {
       <a className="skip" href="#mail-list">Skip to messages</a>
       <nav className="side" aria-label="Mailboxes">
         <Link to="/mail/inbox" className="side-logo" aria-label="Tomex inbox"><Logo size={30} /></Link>
-        <button type="button" className="btn primary write" aria-label="Write a message" title="Write a message" onClick={() => start()}><PenLine size={18} aria-hidden /><span>Write</span></button>
+        <button type="button" className="btn primary write" aria-label="Compose a message" title="Compose a message" onClick={() => start()}><PenLine size={18} aria-hidden /><span>Compose</span></button>
         <div className="side-scroll"><Folders /></div>
         <Link className="side-storage" to="/account/storage"><Meter value={me.storage.used} max={me.storage.limit} label="Storage used" /><span className="small muted">{bytes(me.storage.used)} of {bytes(me.storage.limit)} used</span></Link>
-        <Menu up trigger={(p) => <button type="button" className="who-am-i" {...p}><Stamp address={me.address} name={me.firstName} size={38} photo={photoUrl(me)} /><span className="grow"><b className="cut">{me.firstName} {me.lastName}</b><span className="small muted cut">{me.address}</span></span><ChevronsUpDown size={16} aria-hidden /></button>}><AccountMenuItems /></Menu>
+        <Menu up wide trigger={(p) => <button type="button" className="who-am-i" {...p}><Avatar address={me.address} name={me.firstName} size={38} photo={photoUrl(me)} /><span className="grow"><b className="cut">{me.firstName} {me.lastName}</b><span className="small muted cut">{me.address}</span></span><ChevronsUpDown size={16} aria-hidden /></button>}><AccountMenuItems /></Menu>
       </nav>
       <main className="work">
         <List box={box} />
         <div className="pane">
           {box.compose ? <Compose id={box.compose} box={box} /> : box.id ? <Reader key={box.id} box={box} id={box.id} onMove={move} /> : (
             <div className="rest">
-              <Stamp address={me.address} name={me.firstName} size={120} photo={photoUrl(me)} />
               <h2>{unread ? `${plural(unread, 'unread message')}` : 'You’re all caught up'}</h2>
               <p className="muted">Choose a message to read it here, or press <kbd>C</kbd> to write one.</p>
               <button type="button" className="link-btn small" onClick={() => setHelp(true)}>Keyboard shortcuts</button>
+              {!me.twoStep && <Link to="/account/security" className="protect"><ShieldCheck size={20} aria-hidden /><span><b>Turn on two-step sign-in</b><span className="small muted">Then a stolen password isn’t enough to open {me.address}.</span></span></Link>}
             </div>
           )}
         </div>
@@ -115,9 +111,9 @@ export function MailApp() {
       <nav className="tabs" aria-label="Main">
         <NavLink to="/mail/inbox"><span className="tab-ic"><Inbox size={22} aria-hidden />{unread > 0 && <i className="tab-dot" />}</span>Inbox{unread > 0 && <span className="sr">, {unread} unread</span>}</NavLink>
         <NavLink to="/mail/search"><span className="tab-ic"><Search size={22} aria-hidden /></span>Search</NavLink>
-        <button type="button" className="tab-write" onClick={() => start()} aria-label="Write a message"><PenLine size={24} aria-hidden /></button>
+        <button type="button" className="tab-write" onClick={() => start()} aria-label="Compose a message"><PenLine size={24} aria-hidden /></button>
         <button type="button" onClick={() => setFolders(true)}><span className="tab-ic"><MenuIcon size={22} aria-hidden /></span>Folders</button>
-        <Link to="/account"><span className="tab-ic"><Stamp address={me.address} name={me.firstName} size={24} photo={photoUrl(me)} /></span>Account</Link>
+        <Link to="/account"><span className="tab-ic"><Avatar address={me.address} name={me.firstName} size={24} photo={photoUrl(me)} /></span>Account</Link>
       </nav>
       {folders && <Dialog title="Folders" onClose={() => setFolders(false)}><div className="sheet-folders"><Folders onGo={() => setFolders(false)} /></div></Dialog>}
       {help && <Dialog title="Keyboard shortcuts" onClose={() => setHelp(false)}><dl className="shortcuts">{SHORTCUTS.map(([k, l]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{l}</dd></div>)}</dl></Dialog>}

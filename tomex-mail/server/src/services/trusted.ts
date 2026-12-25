@@ -1,4 +1,4 @@
-/** Senders the company vouches for. Being on the list is never enough: the message must also prove who sent it. */
+/** Senders Tomex knows send wanted mail, such as sign-in links. Being on the list is never enough: the message must also prove who sent it. */
 import type { Queryable } from '../db/index.ts';
 import { isEmail, localKey } from '../lib/address.ts';
 import { AppError } from '../lib/errors.ts';

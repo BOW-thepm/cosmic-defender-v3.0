@@ -5,10 +5,12 @@ import nodemailer, { type Transporter } from 'nodemailer';
 import { config } from '../config.ts';
 import { setting, type Ctx } from '../context.ts';
 import type { Queryable, Row } from '../db/index.ts';
-import { addressOf, localKey, type Address } from '../lib/address.ts';
+import { addressOf, localKey, usernameKey, type Address } from '../lib/address.ts';
 import { IntegrityError, readChecked } from '../lib/storage.ts';
 import { cleanHtml, escapeHtml, htmlToText, previewOf } from '../lib/html.ts';
+import { categoryFor } from './categories.ts';
 import { NOTICES, type LinkMail, writeLinkMail } from './links.ts';
+import { recordBounce, returnPath } from './returns.ts';
 import { markDamaged, settleBlocked, usable, usableSql, type ScanStatus } from './scanning.ts';
 import { spamScore, type AuthResults } from './spam.ts';
 import { isTrusted } from './trusted.ts';
@@ -31,47 +33,26 @@ export const newMessageId = () => `<${randomUUID()}@${config.mailDomain}>`;
 export const recipientsText = (...lists: Address[][]) => lists.flat().map((a) => `${a.name} ${a.address}`).join(' ').trim();
 const bytes = (...parts: string[]) => parts.reduce((n, p) => n + Buffer.byteLength(p), 0);
 
-/** Addresses every mail domain has to answer (RFC 2142), plus DMARC reports. The longest-standing owner receives them. */
+/** Addresses every mail domain has to answer (RFC 2142), plus DMARC reports. They go to one ordinary mailbox the operators name. */
 const ROLE_KEYS = new Set(['postmaster', 'abuse', 'hostmaster', 'dmarc']);
 
 export type Lookup = { box: Row } | { box: null; mailboxId: string | null; reason: string };
 
 /**
- * Says whether an address takes mail right now.
- *   active, suspended   yes. A suspended holder can't sign in, but nothing sent to them is lost.
- *   deactivated         yes for a grace period (a setting, 30 days at first), then refused.
- *   archived, closing   refused.
- * Every refusal has a reason, which callers log.
+ * Says whether an address takes mail right now. A suspended account can't be signed in to, but nothing sent to it is lost.
+ * One that is closing refuses mail. Every refusal has a reason, which callers log.
  */
 export async function lookUp(q: Queryable, address: string): Promise<Lookup> {
   const none = { box: null, mailboxId: null, reason: 'No such mailbox' };
-  const key = localKey(address);
+  let key = localKey(address);
+  if (key && ROLE_KEYS.has(key)) key = await setting<string | null>(q, 'operations_mailbox').then((name) => name && usernameKey(name));
   if (!key) return none;
-  const select = `select u.id, u.username, u.status, u.storage_used, p.storage_bytes, u.status = 'deactivated'
-      and u.status_changed_at > now() - make_interval(days => (select (value #>> '{}')::int from settings where key = 'deactivated_grace_days')) as in_grace
-    from users u join plans p on p.id = u.plan_id`;
-  const [u] = ROLE_KEYS.has(key)
-    ? await q.query(`${select} where u.role = 'owner' and u.status = 'active' order by u.created_at limit 1`)
-    : await q.query(`${select} where u.username_key = $1`, [key]);
+  const [u] = await q.query('select u.id, u.username, u.status, u.storage_used, p.storage_bytes from users u join plans p on p.id = u.plan_id where u.username_key = $1', [key]);
   if (!u) return none;
-  if (!['active', 'suspended'].includes(u.status) && !u.in_grace) return { box: null, mailboxId: u.id, reason: u.status === 'closing' ? 'Mailbox closed' : `Mailbox ${u.status}` };
-  // Its holder can't make room while locked out, so there is as much again before mail has to wait.
-  if (u.status !== 'active') u.storage_bytes = Number(u.storage_bytes) * 2;
+  if (u.status === 'closing') return { box: null, mailboxId: u.id, reason: 'Mailbox closed' };
+  // Nobody can make room while locked out, so there is as much again before mail has to wait.
+  if (u.status === 'suspended') u.storage_bytes = Number(u.storage_bytes) * 2;
   return { box: u };
-}
-/**
- * Where mail accepted at a given moment belongs. If the address has been given a new mailbox since, the message was
- * written to the previous holder, so it goes to the archive and the new holder never sees it.
- */
-export async function lookUpAt(q: Queryable, address: string, at: Date): Promise<Lookup> {
-  const found = await lookUp(q, address);
-  const now = found.box ? found.box.id as string : found.mailboxId;
-  if (!now || ROLE_KEYS.has(localKey(address)!)) return found;
-  for (let id = now; ;) {
-    const [u] = await q.query('select id, username, status, storage_used, previous_mailbox_id, created_at from users where id = $1', [id]);
-    if (u!.previous_mailbox_id && u!.created_at > at) { id = u!.previous_mailbox_id; continue; }
-    return id === now ? found : { box: { ...u!, storage_bytes: 0 } }; // already accepted, so room isn't checked
-  }
 }
 export const findMailbox = async (q: Queryable, address: string): Promise<Row | null> => (await lookUp(q, address)).box;
 
@@ -109,6 +90,7 @@ export async function deliverLocal(q: Queryable, mailbox: Row, m: Incoming): Pro
   const allowed = trusted || (verdict?.verdict === 'allow' && (!m.auth || m.auth.verified === domain));
   const isSpam = !m.system && (verdict?.verdict === 'spam' || (!allowed && score >= (await setting<number>(q, 'spam_threshold'))));
 
+  const category = m.system ? 'primary' : await categoryFor(q, mailbox.id, sender, m.subject);
   const infected = m.files.some((f) => f.scan === 'infected');
   const effects = { folder: isSpam || infected ? 'spam' : 'inbox', read: false, star: false, important: m.important ?? false, labels: new Set<string>() };
   if (!isSpam && !infected && !m.system) {
@@ -128,13 +110,13 @@ export async function deliverLocal(q: Queryable, mailbox: Row, m: Incoming): Pro
   const [row] = await q.query(
     `insert into messages (user_id, thread_id, folder, previous_folder, from_name, from_address, recipients_to, recipients_cc, recipients_text,
        subject, preview, body_html, body_text, is_read, is_starred, is_important, message_id, in_reply_to, reference_ids,
-       size_bytes, spam_score, auth_results, date, trashed_at)
-     values ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19::text[],$20,$21,$22::jsonb,$23,$24) returning id`,
+       size_bytes, spam_score, auth_results, date, trashed_at, category)
+     values ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19::text[],$20,$21,$22::jsonb,$23,$24,$25) returning id`,
     [mailbox.id, await threadFor(q, mailbox.id, [m.inReplyTo, ...(m.references ?? [])]), effects.folder,
       effects.folder === 'inbox' ? null : 'inbox', m.from.name, sender, JSON.stringify(m.to), JSON.stringify(m.cc),
       recipientsText(m.to, m.cc), m.subject, previewOf(text), html, text, effects.read, effects.star, effects.important,
       m.messageId, m.inReplyTo ?? null, m.references ?? [], size, score, auth ? JSON.stringify(auth) : null, m.date ?? new Date(),
-      ['trash', 'spam'].includes(effects.folder) ? new Date() : null]);
+      ['trash', 'spam'].includes(effects.folder) ? new Date() : null, category]);
   for (const f of m.files) {
     await q.query(
       `insert into attachments (user_id, message_id, filename, content_type, size_bytes, storage_key, content_id, scan_status, sha256)
@@ -234,7 +216,7 @@ export async function dispatchDue(ctx: Ctx, batch = 25): Promise<number> {
   return sent;
 }
 
-const bounceNotice = (q: Queryable, userId: string, subject: string, recipient: string, reason: string) =>
+export const bounceNotice = (q: Queryable, userId: string, subject: string, recipient: string, reason: string) =>
   notifyInside(q, userId, 'bounce', `Not delivered: ${subject || '(no subject)'}`, [
     `Your message could not be delivered to ${recipient}.`, `Reason: ${reason}`, 'Check the address, then send it again from your Sent folder.',
   ]);
@@ -270,8 +252,9 @@ export async function deliverExternal(ctx: Ctx, batch = 20): Promise<number> {
   }
   const claimed = await ctx.db.query(
     `update deliveries set attempts = attempts + 1, next_attempt_at = now() + interval '5 minutes', updated_at = now()
-     where id in (select id from deliveries where status in ('queued','deferred') and next_attempt_at <= now()
-                  order by message_id is not null, next_attempt_at limit $1 for update skip locked) returning *`, [batch]);
+     where id in (select d.id from deliveries d left join users u on u.id = d.user_id where d.status in ('queued','deferred') and d.next_attempt_at <= now()
+                    and (d.message_id is null or (u.status = 'active' and (u.sending_paused_until is null or u.sending_paused_until < now())))
+                  order by d.message_id is not null, d.next_attempt_at limit $1 for update of d skip locked) returning *`, [batch]);
   await Promise.all(claimed.map(async (d) => {
     const isReset = d.system_mail?.kind === 'password_reset';
     const backoff = isReset ? RESET_BACKOFF_MINUTES : BACKOFF_MINUTES;
@@ -299,11 +282,8 @@ export async function deliverExternal(ctx: Ctx, batch = 20): Promise<number> {
         return;
       }
       await ctx.db.tx(async (q) => {
-        await q.query(`update deliveries set status = 'bounced', detail = $2, updated_at = now() where id = $1`, [d.id, detail]);
-        if (d.message_id) {
-          const [m] = await q.query('select subject from messages where id = $1', [d.message_id]);
-          await bounceNotice(q, d.user_id, m?.subject ?? '', d.recipient, detail);
-        }
+        const [m] = d.message_id ? await q.query('select subject from messages where id = $1', [d.message_id]) : [];
+        await recordBounce(q, { ...d, subject: m?.subject }, detail);
       });
     }
   }));
@@ -316,7 +296,7 @@ async function compose(ctx: Ctx, d: Row) {
     if (!mail) return null;
     const { subject, lines } = mail;
     const from = addressOf('security');
-    return { from: { name: 'Tomex Security', address: from }, to: d.recipient, subject, text: lines.join('\n\n'), envelope: { from, to: d.recipient } };
+    return { from: { name: 'Tomex Security', address: from }, to: d.recipient, subject, text: lines.join('\n\n'), envelope: { from: returnPath(d.id), to: d.recipient } };
   }
   const [m] = await ctx.db.query('select * from messages where id = $1', [d.message_id]);
   const files = await ctx.db.query('select * from attachments where message_id = $1', [d.message_id]);
@@ -329,7 +309,7 @@ async function compose(ctx: Ctx, d: Row) {
     attachments: await Promise.all(files.map(async (f) => ({
       filename: f.filename, contentType: f.content_type, content: await readChecked(ctx.blobs, f.storage_key, f.sha256).catch(async (err) => { if (err instanceof IntegrityError) await markDamaged(ctx, f.storage_key, f.sha256); throw err; }), cid: f.content_id ?? undefined,
     }))),
-    envelope: { from: m!.from_address, to: d.recipient },
+    envelope: { from: returnPath(d.id), to: d.recipient },
   };
 }
 

@@ -1,24 +1,24 @@
 import { z } from 'zod';
-import { config } from '../config.ts';
 import type { Viewer } from '../context.ts';
 import { addressOf } from '../lib/address.ts';
 import { AppError, notFound } from '../lib/errors.ts';
 import { cleanHtml } from '../lib/html.ts';
 import * as accounts from '../services/accounts.ts';
 import * as mail from '../services/mail.ts';
-import { clientOf, COOKIE, id, optionalEmail, optionalPhone, parse, permissionsOf, publicOnly, signedIn, viewer, type Routes } from './http.ts';
+import { clientOf, closeSession, id, optionalEmail, parse, viewer, type Routes } from './http.ts';
 
 export const ACCENTS = ['tomex', 'sea', 'brick', 'plum'] as const;
 
-function profile(v: Viewer) {
+function profile(v: Viewer, backupCodesLeft: number) {
   return {
-    id: v.id, firstName: v.first_name, lastName: v.last_name, username: v.username, address: addressOf(v.username), role: v.role,
-    permissions: permissionsOf(v.role), hasPhoto: Boolean(v.photo_key), photoVersion: v.photo_key?.slice(0, 8) ?? null,
+    id: v.id, firstName: v.first_name, lastName: v.last_name, key: accounts.accountKey(v.id), username: v.username, address: addressOf(v.username),
+    hasPhoto: Boolean(v.photo_key), photoVersion: v.photo_key?.slice(0, 8) ?? null,
     signatureHtml: v.signature_html, prefs: v.prefs, createdAt: v.created_at,
-    recoveryEmail: v.recovery_email, recoveryEmailVerified: Boolean(v.recovery_email_verified_at), recoveryPhone: v.recovery_phone,
-    twoStep: Boolean(v.totp_enabled_at), twoStepNeeded: config.requireTwoStep && !v.totp_enabled_at, premiumInterest: Boolean(v.premium_interest_at),
+    recoveryEmail: v.recovery_email, recoveryEmailVerified: Boolean(v.recovery_email_verified_at),
+    twoStep: Boolean(v.totp_enabled_at), twoStepOffAt: v.totp_enabled_at ? v.two_step_off_at : null, backupCodesLeft,
+    sendingPausedUntil: v.sending_paused_until > new Date() ? v.sending_paused_until : null,
     storage: { used: Number(v.storage_used), limit: Number(v.storage_bytes) },
-    plan: { id: v.plan_id, name: v.plan_name, scheduleSend: v.schedule_send, customAccent: v.custom_accent, maxLabels: v.max_labels, maxRules: v.max_rules },
+    limits: { labels: v.max_labels, rules: v.max_rules },
   };
 }
 
@@ -30,7 +30,11 @@ function imageType(data: Buffer): string | null {
 }
 
 export const accountRoutes: Routes = (app, ctx) => {
-  app.get('/api/me', async (req) => profile(await signedIn(ctx, req)));
+  app.get('/api/me', async (req) => {
+    const v = await viewer(ctx, req);
+    const [codes] = await ctx.db.query('select count(*)::int as n from backup_codes where user_id = $1', [v.id]);
+    return profile(v, codes!.n);
+  });
 
   app.patch('/api/account/profile', async (req) => {
     const v = await viewer(ctx, req);
@@ -43,7 +47,6 @@ export const accountRoutes: Routes = (app, ctx) => {
   app.patch('/api/account/prefs', async (req) => {
     const v = await viewer(ctx, req);
     const b = parse(z.object({ theme: z.enum(['system', 'light', 'dark']), accent: z.enum(ACCENTS), loadImages: z.boolean() }).partial(), req.body);
-    if (b.accent && b.accent !== 'tomex' && !v.custom_accent) throw new AppError(403, 'plan', config.publicService ? 'Accent colours are part of Premium.' : 'Accent colours aren’t turned on for this mailbox.');
     await ctx.db.query('update users set prefs = prefs || $2::jsonb where id = $1', [v.id, JSON.stringify(b)]);
     return {};
   });
@@ -87,9 +90,9 @@ export const accountRoutes: Routes = (app, ctx) => {
   const confirm = z.object({ currentPassword: z.string().max(200) });
   app.put('/api/account/recovery', async (req) => {
     const v = await viewer(ctx, req);
-    const b = parse(confirm.extend({ recoveryEmail: optionalEmail, recoveryPhone: optionalPhone }), req.body);
+    const b = parse(confirm.extend({ recoveryEmail: optionalEmail }), req.body);
     await accounts.requirePassword(ctx, v, b.currentPassword);
-    await accounts.updateRecovery(ctx, v, b.recoveryEmail || null, b.recoveryPhone || null, clientOf(req));
+    await accounts.updateRecovery(ctx, v, b.recoveryEmail || null, clientOf(req));
     return {};
   });
   app.post('/api/account/recovery-key', async (req) => {
@@ -98,24 +101,29 @@ export const accountRoutes: Routes = (app, ctx) => {
     return { recoveryKey: await accounts.rotateRecoveryKey(ctx, v, clientOf(req)) };
   });
   app.post('/api/account/two-step/begin', async (req) => {
-    const v = await signedIn(ctx, req);
-    const { currentPassword } = parse(confirm.partial(), req.body);
-    // Someone who has just typed their password on the way in isn't asked for it twice.
-    const fresh = config.requireTwoStep && Date.now() - v.session_created_at.getTime() < accounts.FRESH_MS;
-    if (!fresh || currentPassword !== undefined) await accounts.requirePassword(ctx, v, currentPassword ?? '');
+    const v = await viewer(ctx, req);
+    await accounts.requirePassword(ctx, v, parse(confirm, req.body).currentPassword);
     return accounts.beginTotp(ctx, v);
   });
   app.post('/api/account/two-step/enable', async (req) => {
-    const v = await signedIn(ctx, req);
+    const v = await viewer(ctx, req);
     return { backupCodes: await accounts.enableTotp(ctx, v, parse(z.object({ code: z.string().max(12) }), req.body).code, clientOf(req)) };
   });
+  const withCode = confirm.extend({ code: z.string().min(6, 'Enter a code from your app, or a backup code.').max(30) });
   app.post('/api/account/two-step/disable', async (req) => {
     const v = await viewer(ctx, req);
-    const b = parse(confirm.extend({ code: z.string().max(30).optional() }), req.body);
+    const b = parse(withCode, req.body);
     await accounts.requirePassword(ctx, v, b.currentPassword);
     await accounts.disableTotp(ctx, v, clientOf(req), b.code);
     return {};
   });
+  app.post('/api/account/two-step/codes', async (req) => {
+    const v = await viewer(ctx, req);
+    const b = parse(withCode, req.body);
+    await accounts.requirePassword(ctx, v, b.currentPassword);
+    return { backupCodes: await accounts.replaceBackupCodes(ctx, v, b.code, clientOf(req)) };
+  });
+  app.post('/api/account/two-step/keep', async (req) => { await accounts.keepTwoStep(ctx, await viewer(ctx, req), clientOf(req)); return {}; });
 
   app.get('/api/account/sessions', async (req) => {
     const v = await viewer(ctx, req);
@@ -139,18 +147,11 @@ export const accountRoutes: Routes = (app, ctx) => {
   });
 
   app.get('/api/account/storage', async (req) => mail.storageBreakdown(ctx, await viewer(ctx, req)));
-  app.post('/api/account/premium-interest', async (req) => {
-    publicOnly();
-    const v = await viewer(ctx, req);
-    await ctx.db.query('update users set premium_interest_at = coalesce(premium_interest_at, now()) where id = $1', [v.id]);
-    return {};
-  });
   app.post('/api/account/close', async (req, reply) => {
     const v = await viewer(ctx, req);
-    if (!config.publicService) throw new AppError(403, 'company_mailbox', 'This mailbox belongs to your company. Ask an administrator to deactivate or archive it.');
     await accounts.requirePassword(ctx, v, parse(confirm, req.body).currentPassword);
     await accounts.closeAccount(ctx, v, clientOf(req));
-    reply.clearCookie(COOKIE, { path: '/', secure: config.production });
+    await closeSession(ctx, req, reply);
     return { days: accounts.CLOSE_DAYS };
   });
 };

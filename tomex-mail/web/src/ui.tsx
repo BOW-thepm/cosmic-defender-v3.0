@@ -54,7 +54,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
 }
 
 /** A trigger plus a list of actions. Arrow keys move, Escape closes and returns focus. */
-export function Menu({ trigger, children, align = 'left', up }: { trigger: (props: { onClick: () => void; 'aria-expanded': boolean; 'aria-haspopup': 'menu' }) => ReactNode; children: ReactNode; align?: 'left' | 'right'; up?: boolean }) {
+export function Menu({ trigger, children, align = 'left', up, wide }: { trigger: (props: { onClick: () => void; 'aria-expanded': boolean; 'aria-haspopup': 'menu' }) => ReactNode; children: ReactNode; align?: 'left' | 'right'; up?: boolean; wide?: boolean }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const close = useCallback((refocus = false) => { setOpen(false); if (refocus) box.current?.querySelector<HTMLElement>('button')?.focus(); }, []);
@@ -78,7 +78,7 @@ export function Menu({ trigger, children, align = 'left', up }: { trigger: (prop
   return (
     <div ref={box} style={{ position: 'relative' }}>
       {trigger({ onClick: () => setOpen(!open), 'aria-expanded': open, 'aria-haspopup': 'menu' })}
-      {open && <div className="menu" style={{ [align]: 0, [up ? 'bottom' : 'top']: 'calc(100% + 6px)' }} onClick={() => close(true)}>{children}</div>}
+      {open && <div className={`menu ${wide ? 'wide' : ''}`} style={{ [align]: 0, [up ? 'bottom' : 'top']: 'calc(100% + 6px)' }} onClick={() => close(true)}>{children}</div>}
     </div>
   );
 }
@@ -157,3 +157,16 @@ export function useLinkToken(): string {
 }
 
 export function useTitle(title: string) { useEffect(() => { document.title = `${title} | Tomex Mail`; }, [title]); }
+
+/** For things shown only once, so going on takes a deliberate tick. */
+export function Saved({ what, next, verb }: { what: string; next: () => void; verb: string }) {
+  const [saved, setSaved] = useState(false);
+  const [nudge, setNudge] = useState(false);
+  return <>
+    <div className="field">
+      <label className="check" style={{ fontWeight: 400 }}><input type="checkbox" checked={saved} onChange={(e) => { setSaved(e.target.checked); setNudge(false); }} /><span>I’ve saved {what} somewhere safe.</span></label>
+      {nudge && <p className="error" role="alert">Save {what} and tick the box to continue.</p>}
+    </div>
+    <Button kind="primary full" onClick={() => (saved ? next() : setNudge(true))}>{verb}</Button>
+  </>;
+}

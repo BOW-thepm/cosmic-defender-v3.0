@@ -5,7 +5,7 @@ export interface AuthResults {
   spf: string; dkim: string; dmarc: string; policy?: string;
   /** The From domain, set only when a DMARC pass or a DKIM signature from that same organisation proves it. */
   verified?: string | null;
-  /** On the company's trusted list, and verified. */
+  /** On Tomex's list of known senders, and verified. */
   trusted?: boolean;
 }
 

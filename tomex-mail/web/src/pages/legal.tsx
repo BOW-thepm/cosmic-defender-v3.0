@@ -9,9 +9,10 @@ function Page({ title, children }: { title: string; children: ReactNode }) {
 
 export const Terms = () => (
   <Page title="Terms of service">
-    <h2>Your account</h2><p>You’re responsible for what is sent from your address and for keeping your password and recovery key safe. One person or organisation holds each address.</p>
-    <h2>What isn’t allowed</h2><p>Don’t use Tomex to send bulk unsolicited mail, impersonate others, spread malware, harass people or break the law. Accounts that do may be suspended, and the reason is recorded.</p>
-    <h2>Limits</h2><p>Each plan has storage and daily sending limits, shown under Account. New accounts have a lower sending limit for their first day.</p>
+    <h2>Your account</h2><p>You’re responsible for what is sent from your address and for keeping your password, recovery key and backup codes safe. You can have more than one account. Each stands on its own.</p>
+    <h2>What isn’t allowed</h2><p>Don’t use Tomex to send bulk unsolicited mail, impersonate others, spread malware, harass people or break the law. Tomex may pause sending from an account, or suspend it, when its mail is reported or keeps coming back. A suspended account’s mail is kept.</p>
+    <h2>Limits</h2><p>Accounts have storage and daily sending limits. New accounts can write to fewer people outside Tomex in their first week, because that is where spam usually comes from.</p>
+    <h2>Getting back in</h2><p>A recovery email and two-step sign-in are optional. If you lose your password and recovery key and have no confirmed recovery email, nobody can open the account again, including Tomex.</p>
     <h2>Closing your account</h2><p>You can close your account at any time. Sign in within 30 days to keep it. After that your mail is erased, and your address is never given to anyone else.</p>
     <h2>Service status</h2><p>Tomex is in development. Mail to and from other providers may not be available, and the app says so where it matters.</p>
   </Page>
@@ -19,9 +20,10 @@ export const Terms = () => (
 export const Privacy = () => (
   <Page title="Privacy policy">
     <h2>What Tomex stores</h2><p>Your name, address, recovery details, messages, attachments, labels and rules. For security, it also stores the network address and browser of each sign-in.</p>
-    <h2>Who can read your mail</h2><p>The staff control panel shows account details and delivery records, never the contents of a mailbox. If you report a message, staff see its sender and subject, and an excerpt only if you choose to include one.</p>
-    <h2>Automated checks</h2><p>Incoming mail is scored for spam and your own rules are applied to it. This happens on Tomex’s servers.</p>
+    <h2>Who can read your mail</h2><p>You. The tools Tomex uses to handle abuse and delivery problems show account status and delivery records, never the contents of a mailbox. If you report a message, Tomex sees its sender and subject, and an excerpt only if you choose to include one. The people who run the servers could technically reach stored mail, as with any service that isn’t end-to-end encrypted.</p>
+    <h2>Automated checks</h2><p>Incoming mail is scored for spam, sorted into Primary or Social, and your own rules are applied to it. Files are checked for viruses. Messages you send outside Tomex are checked for signs of spam. This happens on Tomex’s servers.</p>
+    <h2>Several accounts</h2><p>Your browser keeps a separate sign-in for each account. Tomex doesn’t record that the accounts belong to one person, though each account’s security log holds the network address it was used from.</p>
     <h2>Images and tracking</h2><p>Remote images in messages are blocked until you load them, because loading one can tell the sender you opened their message.</p>
-    <h2>How long it’s kept</h2><p>Messages in Trash and Spam are erased after 30 days. Closed accounts are erased 30 days after closing.</p>
+    <h2>How long it’s kept</h2><p>Messages in Trash and Junk are erased after 30 days. Closed accounts are erased 30 days after closing.</p>
   </Page>
 );

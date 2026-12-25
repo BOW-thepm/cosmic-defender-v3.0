@@ -22,7 +22,7 @@ export const mailRoutes: Routes = (app, ctx) => {
   app.get('/api/mail/messages', async (req) => {
     const v = await viewer(ctx, req);
     return mail.listMessages(ctx, v, parse(z.object({
-      folder: z.enum(mail.FOLDERS).optional(), view: z.enum(['starred', 'important']).optional(), label: z.uuid().optional(),
+      folder: z.enum(mail.FOLDERS).optional(), view: z.enum(['starred', 'important', 'social', 'primary']).optional(), label: z.uuid().optional(),
       q: z.string().max(300).optional(), unread: flag, attachments: flag, cursor: z.string().max(80).optional(),
     }), req.query));
   });

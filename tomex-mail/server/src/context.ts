@@ -3,11 +3,8 @@ import type { BlobStore } from './lib/storage.ts';
 
 export interface Ctx { db: Database; blobs: BlobStore }
 export interface Client { ip: string; userAgent: string }
-/** A signed-in person: the users row joined with their plan. */
-export interface Viewer extends Row {
-  id: string; username: string; role: Role; plan_id: string; session_id: string;
-}
-export type Role = 'member' | 'support' | 'operator' | 'owner';
+/** A signed-in account: the users row joined with its limits. Everyone has the same standing. There are no staff accounts. */
+export interface Viewer extends Row { id: string; username: string; session_id: string }
 
 export async function setting<T>(q: Queryable, key: string): Promise<T> {
   const [row] = await q.query('select value from settings where key = $1', [key]);

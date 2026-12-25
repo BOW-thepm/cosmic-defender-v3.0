@@ -1,9 +1,9 @@
-import { Archive, Flag, ListFilter, Mail, MailOpen, Paperclip, Search, ShieldAlert, ShieldCheck, Star, Tag, Trash2, Undo2, X, type LucideIcon } from 'lucide-react';
+import { Archive, Flag, ListFilter, Mail, MailOpen, Paperclip, Search, ShieldAlert, ShieldCheck, Star, Tag, Trash2, Undo2, UserRound, UsersRound, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api, useCounts, useMe, type Summary } from '../api.ts';
 import { dayGroup, shortDate, who } from '../format.ts';
-import { Stamp } from '../stamp.tsx';
+import { Avatar } from '../brand.tsx';
 import { Button, Dialog, Empty, IconButton, LoadError, Menu, useAction } from '../ui.tsx';
 import { labelColor, useAct, useList, type Action, type useBox } from './shared.ts';
 
@@ -35,13 +35,14 @@ export function SearchBar({ box, autoFocus }: { box: Box; autoFocus?: boolean })
 
 const EMPTY: Record<string, [string, string]> = {
   inbox: ['Your inbox is clear', 'New mail lands here. Write to someone with a Tomex address to start a conversation.'],
+  social: ['Nothing from social networks', 'Notifications from social networks show up here and in your Inbox. Use Move to Social on any message to add its sender.'],
   starred: ['No starred messages', 'Star the messages you’ll want to find again.'],
   important: ['Nothing marked important', 'Mark a message as important, or add a rule that does it for you.'],
   sent: ['Nothing sent yet', 'Messages you send are kept here, with the delivery status of each recipient.'],
   drafts: ['No drafts', 'Anything you start writing is saved here as you go.'],
   outbox: ['Nothing waiting to go', 'Messages wait here for ten seconds, or until the time you schedule.'],
   archive: ['Nothing archived', 'Archive messages you’re done with. They stay searchable.'],
-  spam: ['No spam', 'Suspicious mail is kept here for 30 days, then erased.'],
+  spam: ['No junk', 'Suspicious mail is kept here for 30 days, then erased.'],
   trash: ['Trash is empty', 'Deleted messages are kept here for 30 days, then erased.'],
 };
 
@@ -83,16 +84,17 @@ function Row({ m, active, picked, picking, onPick, onOpen, box }: { m: Summary; 
       <div className="mail-row-in" style={swipe.dx ? { transform: `translateX(${swipe.dx}px)`, transition: 'none' } : undefined} {...swipe.handlers}>
         <label className="pick" onClick={(e) => e.stopPropagation()}>
           <input type="checkbox" checked={picked} onChange={(e) => onPick((e.nativeEvent as MouseEvent).shiftKey)} aria-label={`Select message from ${name}: ${m.subject || 'no subject'}`} />
-          <Stamp address={person?.address ?? me.address} name={person ? who(person) : '?'} size={42} />
+          <Avatar address={person?.address ?? me.address} name={person ? who(person) : '?'} size={40} />
         </label>
         <button type="button" className="mail-row-body" onClick={() => { if (!swipe.swiped.current) onOpen(); }} aria-current={active || undefined}>
           <span className="mail-row-top"><span className="who cut">{unread && <span className="sr">Unread. </span>}{name}</span>{m.isImportant && <Flag size={14} aria-label="Important" className="imp" />}<time dateTime={m.sendAt ?? m.date}>{m.sendAt ? `Sends ${shortDate(m.sendAt)}` : shortDate(m.date)}</time></span>
           <span className="subject cut">{m.subject || '(no subject)'}</span>
           <span className="preview">{m.preview || 'No text'}</span>
-          {(m.labels.length > 0 || m.attachmentCount > 0 || m.undelivered || (box.box === 'search' && m.folder !== 'inbox')) && (
+          {(m.category === 'social' && box.box === 'inbox' && !box.tab || m.labels.length > 0 || m.attachmentCount > 0 || m.undelivered || (box.box === 'search' && m.folder !== 'inbox')) && (
             <span className="mail-row-tags">
+              {m.category === 'social' && box.box === 'inbox' && !box.tab && <span className="tag"><UsersRound size={13} aria-hidden />Social</span>}
               {m.undelivered && <span className="tag bad">Not delivered</span>}
-              {box.box === 'search' && m.folder !== 'inbox' && <span className="tag">In {m.folder}</span>}
+              {box.box === 'search' && m.folder !== 'inbox' && <span className="tag">In {m.folder === 'spam' ? 'junk' : m.folder}</span>}
               {m.labels.map((id) => labels.find((l) => l.id === id)).filter((l) => l !== undefined).map((l) => <span className="tag" key={l.id}><i className="dot" style={{ background: labelColor(l.color) }} />{l.name}</span>)}
               {m.attachmentCount > 0 && <span className="tag"><Paperclip size={13} aria-hidden />{m.attachmentCount}<span className="sr"> attachments</span></span>}
             </span>
@@ -116,6 +118,7 @@ export function LabelMenuItems({ current, onToggle }: { current: (id: string) =>
 export function List({ box }: { box: Box }) {
   const list = useList(box.query, box.box !== 'search' || Boolean(box.q));
   const { act, refresh } = useAct();
+  const socialUnread = useCounts()?.socialUnread;
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const lastPick = useRef<number>(-1);
   const [emptying, setEmptying] = useState(false);
@@ -143,14 +146,15 @@ export function List({ box }: { box: Box }) {
     setPicked(next);
   };
   const run = (action: Action, labelId?: string) => { act(ids, action, labelId); if (!['label', 'unlabel'].includes(action)) setPicked(new Set()); };
-  const f = box.box;
+  const f = box.box, called = f === 'spam' ? 'Junk' : 'Trash';
   const inTrash = f === 'trash', inSpam = f === 'spam';
   const bulk: [LucideIcon, string, Action, boolean][] = [
     [chosen.some((m) => !m.isRead) ? MailOpen : Mail, chosen.some((m) => !m.isRead) ? 'Mark as read' : 'Mark as unread', chosen.some((m) => !m.isRead) ? 'read' : 'unread', true],
-    [Undo2, 'Restore', 'restore', inTrash], [ShieldCheck, 'Not spam', 'not_spam', inSpam],
+    [Undo2, 'Restore', 'restore', inTrash], [ShieldCheck, 'Not junk', 'not_spam', inSpam],
     [Archive, 'Archive', 'archive', chosen.some((m) => m.folder === 'inbox')],
     [Star, 'Star', 'star', !inTrash && !inSpam], [Flag, 'Mark as important', 'important', !inTrash && !inSpam],
-    [ShieldAlert, 'Mark as spam', 'spam', !inSpam && chosen.some((m) => ['inbox', 'archive'].includes(m.folder))],
+    [UsersRound, 'Move to Social', 'social', ['inbox', 'social'].includes(f) && chosen.some((m) => m.category === 'primary')], [UserRound, 'Move to Primary', 'primary', ['inbox', 'social'].includes(f) && chosen.length > 0 && chosen.every((m) => m.category === 'social')],
+    [ShieldAlert, 'Move to Junk', 'spam', !inSpam && chosen.some((m) => ['inbox', 'archive'].includes(m.folder))],
     [Trash2, inTrash || inSpam ? 'Delete for good' : 'Move to Trash', inTrash || inSpam ? 'delete' : 'trash', f !== 'outbox'],
   ];
   const filterName = { unread: 'Unread', attachments: 'With files' }[box.filter];
@@ -171,24 +175,27 @@ export function List({ box }: { box: Box }) {
           <div className="list-title">
             <h1 className="cut">{box.name}</h1><span className="grow" />
             {items.length > 0 && <Button kind="quiet small" className="select-all" onClick={() => setPicked(new Set(items.map((m) => m.id)))}>Select all</Button>}
-            {(inTrash || inSpam) && items.length > 0 && <Button kind="quiet small" onClick={() => setEmptying(true)}>Empty {f}</Button>}
+            {(inTrash || inSpam) && items.length > 0 && <Button kind="quiet small" onClick={() => setEmptying(true)}>Empty {called}</Button>}
             {f !== 'search' && <Menu align="right" trigger={(p) => <IconButton icon={ListFilter} label="Filter" edge="right" aria-pressed={Boolean(box.filter)} {...p} />}>
               {[['', 'All messages'], ['unread', 'Unread'], ['attachments', 'With files']].map(([v, l]) => <button key={v} type="button" role="menuitemradio" aria-checked={box.filter === v} onClick={() => box.setFilter(v!)}>{l}</button>)}
             </Menu>}
           </div>
         )}
+        {f === 'inbox' && !picked.size && <div className="cats" role="tablist" aria-label="Inbox categories">
+          {[['', 'All'], ['primary', 'Primary'], ['social', 'Social']].map(([v, l]) => <button key={v} type="button" role="tab" aria-selected={box.tab === v} onClick={() => box.setTab(v!)}>{l}{v === 'social' && socialUnread ? <span className="num">{socialUnread}<span className="sr"> unread</span></span> : null}</button>)}
+        </div>}
         {filterName && <div className="filter-on"><span>Showing: {filterName.toLowerCase()}</span><button type="button" className="link-btn" onClick={() => box.setFilter('')}>Show all</button></div>}
       </div>
       <div className="list-scroll" id="mail-list">
         {f === 'search' && !box.q ? (
           <Empty title="Search your mail">Try a name, a word from the message, or combine them: from:sarah subject:“lake” has:attachment</Empty>
         ) : list.isPending ? (
-          <ul role="status" aria-label="Loading messages">{Array.from({ length: 7 }, (_, i) => <li key={i} className="mail-row"><div className="mail-row-in"><div className="skeleton" style={{ width: 35, height: 42 }} /><div className="grow stack tight"><div className="skeleton" style={{ height: 14, width: '45%' }} /><div className="skeleton" style={{ height: 14, width: '80%' }} /><div className="skeleton" style={{ height: 14 }} /></div></div></li>)}</ul>
+          <ul role="status" aria-label="Loading messages">{Array.from({ length: 7 }, (_, i) => <li key={i} className="mail-row"><div className="mail-row-in"><div className="skeleton" style={{ width: 40, height: 40, borderRadius: 99 }} /><div className="grow stack tight"><div className="skeleton" style={{ height: 14, width: '45%' }} /><div className="skeleton" style={{ height: 14, width: '80%' }} /><div className="skeleton" style={{ height: 14 }} /></div></div></li>)}</ul>
         ) : list.isError && !items.length ? <LoadError error={list.error} retry={() => list.refetch()} />
         : !items.length ? (
-          f === 'search' ? <Empty title={`Nothing matches “${box.q}”`}>Check the spelling or use fewer words. Spam and Trash are only searched when you add in:spam or in:trash.</Empty>
+          f === 'search' ? <Empty title={`Nothing matches “${box.q}”`}>Check the spelling or use fewer words. Junk and Trash are only searched when you add in:junk or in:trash.</Empty>
           : box.filter ? <Empty title="Nothing here matches the filter" action={<Button onClick={() => box.setFilter('')}>Show all messages</Button>} />
-          : <Empty title={box.labelId ? `Nothing labelled ${box.name}` : EMPTY[f]?.[0] ?? 'Nothing here'}>{box.labelId ? 'Add this label from any message, or let a rule do it.' : EMPTY[f]?.[1]}</Empty>
+          : <Empty title={box.labelId ? `Nothing labelled ${box.name}` : EMPTY[box.tab === 'social' ? 'social' : f]?.[0] ?? 'Nothing here'}>{box.labelId ? 'Add this label from any message, or let a rule do it.' : EMPTY[box.tab === 'social' ? 'social' : f]?.[1]}</Empty>
         ) : (
           <ul>
             {items.map((m, i) => {
@@ -205,10 +212,10 @@ export function List({ box }: { box: Box }) {
         {isFetchingNextPage && <p className="muted small" style={{ padding: 16, textAlign: 'center' }}>Loading older messages</p>}
       </div>
       {emptying && (
-        <Dialog title={`Empty ${f}?`} onClose={() => setEmptying(false)}>
-          <p>Every message in {f} will be erased. This can’t be undone.</p>
+        <Dialog title={`Empty ${called}?`} onClose={() => setEmptying(false)}>
+          <p>Every message in {called} will be erased. This can’t be undone.</p>
           {emptyAction.error && <p className="error" role="alert">{emptyAction.error.message}</p>}
-          <div className="actions"><Button onClick={() => setEmptying(false)}>Keep them</Button><Button kind="danger" busy={emptyAction.busy} onClick={async () => { if (await emptyAction.run(() => api('POST', '/mail/empty', { folder: f }))) { setEmptying(false); box.close(); refresh(); } }}>Empty {f}</Button></div>
+          <div className="actions"><Button onClick={() => setEmptying(false)}>Keep them</Button><Button kind="danger" busy={emptyAction.busy} onClick={async () => { if (await emptyAction.run(() => api('POST', '/mail/empty', { folder: f }))) { setEmptying(false); box.close(); refresh(); } }}>Empty {called}</Button></div>
         </Dialog>
       )}
     </section>

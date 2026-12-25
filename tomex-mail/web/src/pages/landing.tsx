@@ -1,10 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { Check, LoaderCircle, X } from 'lucide-react';
+import { Check, LoaderCircle, UsersRound, X } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { get, useConfig } from '../api.ts';
-import { bytes } from '../format.ts';
-import { Logo, Stamp } from '../stamp.tsx';
+import { Logo, Avatar } from '../brand.tsx';
 import { useTitle } from '../ui.tsx';
 
 export interface Availability { available: boolean; reason?: string; message: string; suggestions: string[] }
@@ -37,14 +36,35 @@ export function PublicFooter() {
   );
 }
 
+/** A drawing of the inbox, with invented senders. */
+function Preview({ address }: { address: string }) {
+  const rows: [string, string, string, string, boolean, boolean][] = [
+    ['Sarah Lindqvist', 'Saturday at the lake', 'The cabin is free after all. Could you bring the small stove?', '09:41', true, false],
+    ['Northline Rail', 'Your booking to Edinburgh', 'Sunday 12 January. Coach C, seat 41, by the window.', '08:15', true, false],
+    ['Kite Club', 'Three new photos from Sunday', 'Mei and two others shared photos with the group.', '07:52', false, true],
+    ['Ruth Johnson', 'Photographs of your grandfather', 'I found the box we talked about. There are eleven.', 'Mon', false, false],
+  ];
+  return (
+    <div className="preview-box" aria-hidden="true">
+      <div className="preview-top"><Logo size={22} /><span className="cut">{address}</span><Avatar address={address} name={address} size={30} /></div>
+      <div className="cats"><span className="on">All</span><span>Primary</span><span>Social</span></div>
+      {rows.map(([from, subject, text, at, unread, social]) => (
+        <div key={from} className={`preview-row ${unread ? 'unread' : ''}`}>
+          <Avatar address={from} name={from} size={36} />
+          <div><p><b className="grow cut">{from}</b><time>{at}</time></p><p className="cut subject">{subject}</p><p className="cut small muted">{text}</p>{social && <span className="tag"><UsersRound size={13} />Social</span>}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function Landing() {
-  useTitle('Personal email');
+  useTitle('Email');
   const config = useConfig();
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const { result, checking } = useAvailability(name);
   const domain = config?.mailDomain ?? 'tomex.com';
-  const shown = name || 'your.name';
   const submit = (e: FormEvent) => { e.preventDefault(); navigate(name ? `/register?u=${encodeURIComponent(name)}` : '/register'); };
 
   return (
@@ -53,14 +73,14 @@ export function Landing() {
       <main>
         <section className="hero">
           <div className="hero-copy">
-            <h1>An address with your name on it.</h1>
-            <p>Tomex is independent personal email. Pick an address, write to people, and keep your correspondence in order.</p>
+            <h1>Your own email address, in a minute.</h1>
+            <p>Tomex is an independent email service. Choose an address, set a password, and start writing. Make another account whenever you need one.</p>
             <form onSubmit={submit}>
               <label htmlFor="claim">Choose your address</label>
               <div className="claim">
                 <input id="claim" value={name} onChange={(e) => setName(cleanUsername(e.target.value))} placeholder="your.name" maxLength={30} autoComplete="off" autoCapitalize="none" spellCheck={false} aria-describedby="claim-note" />
                 <span>@{domain}</span>
-                <button type="submit" className="btn primary">Claim it</button>
+                <button type="submit" className="btn primary">Create account</button>
               </div>
               <div id="claim-note" className="claim-note" aria-live="polite">
                 {checking ? <><LoaderCircle size={17} className="spin" /> Checking</> : result ? (
@@ -70,23 +90,11 @@ export function Landing() {
               </div>
             </form>
           </div>
-          <div className="envelope" aria-hidden="true">
-            <div className="envelope-in">
-              <div className="envelope-stamp"><Stamp address={`${shown}@${domain}`} name={shown} size={132} /></div>
-              <svg className={`postmark ${result?.available ? 'on' : ''}`} viewBox="0 0 210 110" fill="none" stroke="currentColor" strokeWidth="2.500">
-                <circle cx="54" cy="55" r="46" /><circle cx="54" cy="55" r="31" />
-                <path id="pm" d="M54 94a39 39 0 1 1 .1 0" stroke="none" />
-                <text fill="currentColor" stroke="none" fontSize="12.500" fontWeight="700" letterSpacing="2.500"><textPath href="#pm" startOffset="12">Tomex Mail  Tomex Mail</textPath></text>
-                <text x="54" y="60" textAnchor="middle" fill="currentColor" stroke="none" fontSize="15" fontWeight="800">yours</text>
-                <path d="M104 30q13-9 26 0t26 0 26 0 26 0M104 47q13-9 26 0t26 0 26 0 26 0M104 64q13-9 26 0t26 0 26 0 26 0M104 81q13-9 26 0t26 0 26 0 26 0" />
-              </svg>
-              <p className="envelope-to"><span>{shown}</span><span>@{domain}</span></p>
-            </div>
-          </div>
+          <Preview address={`${name || 'your.name'}@${domain}`} />
         </section>
 
         <section className="habits">
-          <h2>Built around how you handle letters</h2>
+          <h2>What your mailbox does for you</h2>
           <div className="habit-grid">
             <article className="habit wide">
               <h3>Change your mind before it leaves</h3>
@@ -99,9 +107,9 @@ export function Landing() {
               <ul className="demo-list"><li><Check size={16} /> sarah@{domain} <b>Delivered</b></li><li className="no"><X size={16} /> old.friend@{domain} <b>No such address</b></li></ul>
             </article>
             <article className="habit">
-              <h3>Know a sender at a glance</h3>
-              <p>Every address gets its own stamp. The same sender always looks the same, so a stranger using a familiar name stands out.</p>
-              <div className="demo-stamps">{['sarah', 'david', 'mei', 'kwame', 'ruth'].map((n) => <Stamp key={n} address={`${n}@${domain}`} name={n} size={58} />)}</div>
+              <h3>Keep accounts apart</h3>
+              <p>One for home, one for a project. Each has its own password, mailbox and settings, and you can switch between them.</p>
+              <ul className="demo-accounts">{['ruth.home', 'ruth.studio'].map((n) => <li key={n}><Avatar address={`${n}@${domain}`} name={n} size={30} />{n}@{domain}</li>)}</ul>
             </article>
             <article className="habit wide">
               <h3>Images wait for your say-so</h3>
@@ -109,24 +117,6 @@ export function Landing() {
               <div className="demo-block"><span>Images are blocked so the sender can’t see that you opened this.</span><b>Load images</b></div>
             </article>
           </div>
-        </section>
-
-        <section className="plans" id="plans">
-          <h2>Two plans, one address</h2>
-          <div className="plan-table" role="table" aria-label="Plans">
-            <div role="row"><span role="columnheader" className="sr">Feature</span><b role="columnheader">Free</b><b role="columnheader">Premium</b></div>
-            {(config?.plans.length ? [
-              ['Storage', ...config.plans.map((p) => bytes(p.storage_bytes))],
-              ['Recipients a day', ...config.plans.map((p) => p.daily_send_limit.toLocaleString())],
-              ['Labels', ...config.plans.map((p) => String(p.max_labels))],
-              ['Sorting rules', ...config.plans.map((p) => String(p.max_rules))],
-              ['Undo send', 'Yes', 'Yes'], ['Two-step sign-in', 'Yes', 'Yes'],
-              ['Send later', ...config.plans.map((p) => (p.schedule_send ? 'Yes' : 'No'))],
-              ['Accent colours', ...config.plans.map((p) => (p.custom_accent ? 'Yes' : 'No'))],
-              ['Priority support', ...config.plans.map((p) => (p.priority_support ? 'Yes' : 'No'))],
-            ] : []).map(([label, ...v]) => <div role="row" key={label}><span role="rowheader">{label}</span>{v.map((x, i) => <span role="cell" key={i} className={x === 'No' ? 'muted' : ''}>{x}</span>)}</div>)}
-          </div>
-          <p className="muted">Premium isn’t on sale yet. Start on Free and your address and mail stay put when it opens.</p>
         </section>
 
         {config && !(config.outbound && config.inbound) && (

@@ -80,9 +80,11 @@ export async function migrate(db: Database) {
       await q.query('insert into migrations (name) values ($1)', [name]);
     });
   }
-  const roles = await db.query(`select rolname from pg_roles where rolname in ('tomex_web','tomex_mail')`);
-  if (roles.length === 2) await db.tx(async (q) => { for (const statement of splitSql(readFileSync(join(import.meta.dirname, 'grants.sql'), 'utf8'))) await q.query(statement); });
-  return { limitedLogins: roles.length === 2 };
+  const roles = (await db.query(`select rolname from pg_roles where rolname in ('tomex_web','tomex_mail','tomex_ops') order by 1`)).map((r) => r.rolname as string);
+  const apply = (file: string) => db.tx(async (q) => { for (const statement of splitSql(readFileSync(join(import.meta.dirname, file), 'utf8'))) await q.query(statement); });
+  if (roles.includes('tomex_web') && roles.includes('tomex_mail')) await apply('grants.sql');
+  if (roles.includes('tomex_ops')) await apply('grants-ops.sql');
+  return { limitedLogins: roles };
 }
 
 /** Production logins can't change tables, so starting against an old schema stops here instead of failing later. */

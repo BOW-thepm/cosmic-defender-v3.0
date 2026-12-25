@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Download, LoaderCircle, Lock, ShieldAlert } from 'lucide-react';
 import { api, get, post, type Config, type FileInfo, type Scan } from '../api.ts';
 import { bytes } from '../format.ts';
+import { accountUrl } from '../session.ts';
 
 /** What each check result means to the person looking at the file. */
 export const SCAN: Record<Scan, { label: string; tone: '' | 'good' | 'warn' | 'bad'; locked: boolean }> = {
@@ -47,7 +48,7 @@ export async function upload(draftId: string, file: File, config: Config | undef
 
 /** Fetches a file, proves it is the one Tomex checked, and only then hands it to the browser to save. */
 async function download(file: FileInfo) {
-  const res = await fetch(`/api/mail/attachments/${file.id}`, { cache: 'no-store' }).catch(() => null);
+  const res = await fetch(accountUrl(`/mail/attachments/${file.id}`), { cache: 'no-store' }).catch(() => null);
   if (!res) throw new Error('Tomex can’t be reached. Check your connection and try again.');
   if (!res.ok) throw new Error((await res.json().catch(() => null))?.error?.message ?? 'This file couldn’t be downloaded. Try again in a moment.');
   const data = await res.arrayBuffer().catch(() => { throw new Error('The download was cut short. Try again.'); });

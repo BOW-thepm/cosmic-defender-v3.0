@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { Archive, Clock, FileText, Flag, Inbox, Send, ShieldAlert, Star, Trash2, type LucideIcon } from 'lucide-react';
+import { Archive, Clock, FileText, Flag, Inbox, Send, ShieldAlert, Star, Trash2, UsersRound, type LucideIcon } from 'lucide-react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { get, post, useCounts, type Message, type Person, type Summary } from '../api.ts';
 import { plural } from '../format.ts';
@@ -7,8 +7,8 @@ import { useToast } from '../ui.tsx';
 
 export const BOXES: { id: string; name: string; icon: LucideIcon }[] = [
   { id: 'inbox', name: 'Inbox', icon: Inbox }, { id: 'starred', name: 'Starred', icon: Star }, { id: 'important', name: 'Important', icon: Flag },
-  { id: 'sent', name: 'Sent', icon: Send }, { id: 'drafts', name: 'Drafts', icon: FileText }, { id: 'outbox', name: 'Outbox', icon: Clock },
-  { id: 'archive', name: 'Archive', icon: Archive }, { id: 'spam', name: 'Spam', icon: ShieldAlert }, { id: 'trash', name: 'Trash', icon: Trash2 },
+  { id: 'social', name: 'Social', icon: UsersRound }, { id: 'sent', name: 'Sent', icon: Send }, { id: 'drafts', name: 'Drafts', icon: FileText }, { id: 'outbox', name: 'Outbox', icon: Clock },
+  { id: 'archive', name: 'Archive', icon: Archive }, { id: 'spam', name: 'Junk', icon: ShieldAlert }, { id: 'trash', name: 'Trash', icon: Trash2 },
 ];
 export const LABEL_COLORS = ['ink', 'sky', 'sea', 'leaf', 'marigold', 'brick', 'rose', 'plum'];
 export const labelColor = (c: string) => `var(--l-${c})`;
@@ -23,21 +23,23 @@ export function useBox() {
   const labelId = box.startsWith('label-') ? box.slice(6) : undefined;
   const q = params.get('q') ?? '';
   const filter = params.get('filter') ?? '';
+  const tab = box === 'inbox' && ['primary', 'social'].includes(params.get('tab') ?? '') ? params.get('tab')! : '';
   const compose = params.get('compose');
   const query = new URLSearchParams();
   if (labelId) query.set('label', labelId);
   else if (box === 'search') query.set('q', q);
   else if (box === 'starred' || box === 'important') query.set('view', box);
-  else query.set('folder', box);
+  else { query.set('folder', box === 'social' ? 'inbox' : box); if (box === 'social' || tab) query.set('view', tab || 'social'); }
   if (filter) query.set(filter, '1');
   const keep = (drop: string[] = []) => { const p = new URLSearchParams(params); drop.forEach((d) => p.delete(d)); const s = p.toString(); return s ? `?${s}` : ''; };
   return {
-    box, id, q, filter, compose, labelId, query: query.toString(),
+    box, id, q, filter, tab, compose, labelId, query: query.toString(),
     name: labelId ? counts?.labels.find((l) => l.id === labelId)?.name ?? 'Label' : box === 'search' ? 'Search' : BOXES.find((b) => b.id === box)?.name ?? 'Mail',
     open: (messageId: string) => navigate(`/mail/${box}/${messageId}${keep(['compose'])}`, { replace: Boolean(id) }),
     close: () => navigate(`/mail/${box}${keep(['compose'])}`),
     write: (draftId: string) => { const p = new URLSearchParams(params); p.set('compose', draftId); navigate(`${location.pathname}?${p}`, { replace: Boolean(compose) }); },
     stopWriting: () => navigate(`${location.pathname}${keep(['compose'])}`, { replace: true }),
+    setTab: (t: string) => { const p = new URLSearchParams(params); if (t) p.set('tab', t); else p.delete('tab'); p.delete('compose'); const s = p.toString(); navigate(`/mail/inbox${s && `?${s}`}`); },
     setFilter: (f: string) => { const p = new URLSearchParams(params); if (f) p.set('filter', f); else p.delete('filter'); navigate(`/mail/${box}?${p}`, { replace: true }); },
   };
 }
@@ -49,11 +51,11 @@ export const useList = (query: string, enabled = true) => useInfiniteQuery({
   getNextPageParam: (last) => last.nextCursor ?? undefined,
 });
 
-export type Action = 'read' | 'unread' | 'star' | 'unstar' | 'important' | 'unimportant' | 'archive' | 'inbox' | 'trash' | 'spam' | 'not_spam' | 'restore' | 'label' | 'unlabel' | 'delete';
+export type Action = 'read' | 'unread' | 'star' | 'unstar' | 'important' | 'unimportant' | 'archive' | 'inbox' | 'trash' | 'spam' | 'not_spam' | 'restore' | 'label' | 'unlabel' | 'delete' | 'social' | 'primary';
 const PATCH: Partial<Record<Action, Partial<Summary>>> = {
-  read: { isRead: true }, unread: { isRead: false }, star: { isStarred: true }, unstar: { isStarred: false }, important: { isImportant: true }, unimportant: { isImportant: false },
+  read: { isRead: true }, unread: { isRead: false }, star: { isStarred: true }, unstar: { isStarred: false }, important: { isImportant: true }, unimportant: { isImportant: false }, social: { category: 'social' }, primary: { category: 'primary' },
 };
-const MOVED: Partial<Record<Action, string>> = { archive: 'archived', trash: 'moved to Trash', spam: 'marked as spam', inbox: 'moved to Inbox', not_spam: 'moved to Inbox', restore: 'restored', delete: 'deleted for good' };
+const MOVED: Partial<Record<Action, string>> = { archive: 'archived', trash: 'moved to Trash', spam: 'moved to Junk', inbox: 'moved to Inbox', not_spam: 'moved to Inbox', restore: 'restored', delete: 'deleted for good' };
 
 /** Applies an action at once in the interface, then on the server. Moves offer Undo; failures roll back. */
 export function useAct() {
@@ -78,6 +80,10 @@ export function useAct() {
     },
     onError: (e, _v, ctx) => { ctx?.before.forEach(([key, data]) => client.setQueryData(key, data)); toast(e.message); },
     onSuccess: ({ changed }, { action }) => {
+      if (action === 'social' || action === 'primary') {
+        if (changed.length) toast(`Moved to ${action === 'social' ? 'Social' : 'Primary'}. New mail from ${changed.length === 1 ? 'this sender' : 'these senders'} will go there too`, { label: 'Undo', run: () => mutation.mutate({ ids: changed, action: action === 'social' ? 'primary' : 'social' }) });
+        return;
+      }
       if (!MOVED[action] || !changed.length) return;
       toast(`${plural(changed.length, 'message')} ${MOVED[action]}`, ['delete', 'restore'].includes(action) ? undefined : { label: 'Undo', run: () => mutation.mutate({ ids: changed, action: 'restore' }) });
     },

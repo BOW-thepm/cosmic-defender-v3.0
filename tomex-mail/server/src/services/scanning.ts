@@ -5,7 +5,7 @@ import type { Queryable } from '../db/index.ts';
 import { addressOf } from '../lib/address.ts';
 import { scan } from '../lib/clamav.ts';
 import { IntegrityError, readChecked, sha256 } from '../lib/storage.ts';
-import { notifyInside, resize } from './delivery.ts';
+import { findMailbox, notifyInside, resize } from './delivery.ts';
 
 export type ScanStatus = 'uploading' | 'pending' | 'clean' | 'infected' | 'failed' | 'not_scanned' | 'damaged';
 
@@ -27,7 +27,7 @@ export async function inspect(ctx: Ctx, data: Buffer, direction: 'incoming' | 'o
 }
 
 /**
- * Locks every copy of a stored file that no longer matches its hash, and tells the owners once. No file name or sender is passed on.
+ * Locks every copy of a stored file that no longer matches its hash, and tells the people who hold them once. The operators' notice names no file or sender.
  * The scanner keeps looking at it, so restoring the right bytes from a backup unlocks it.
  */
 export async function markDamaged(ctx: Ctx, key: string, hash: string) {
@@ -35,17 +35,23 @@ export async function markDamaged(ctx: Ctx, key: string, hash: string) {
     await q.query(`update attachments set next_scan_at = now() + interval '6 hours' where storage_key = $1 and scan_status = 'damaged'`, [key]);
     const rows = await q.query(
       `update attachments a set scan_status = 'damaged', next_scan_at = now() + interval '6 hours' from users u
-       where a.storage_key = $1 and a.sha256 = $2 and a.scan_status not in ('damaged','infected') and u.id = a.user_id returning u.username`, [key, hash]);
+       where a.storage_key = $1 and a.sha256 = $2 and a.scan_status not in ('damaged','infected') and u.id = a.user_id returning u.id, u.username, a.filename`, [key, hash]);
     if (!rows.length) return;
     const boxes = [...new Set(rows.map((r) => addressOf(r.username)))].join(', ');
-    // Only the web app may write to the activity log. The owners' notice goes out either way.
+    // Only the web app may write to the activity log. The notices go out either way.
     if (config.processes.includes('api')) await q.query(`insert into audit_log (actor_name, action, target, detail) values ('Tomex', 'Locked a damaged file', $1, 'What is in storage no longer matches the file that was checked')`, [boxes]);
-    for (const o of await q.query(`select id from users where role = 'owner' and status = 'active'`)) {
-      await notifyInside(q, o.id, 'security', 'A stored file was changed or damaged', [
-        `A file in ${boxes} no longer matches the copy Tomex checked for viruses. It is locked, and nobody received the changed version.`,
-        'Storage may be faulty, or someone may have access to it who shouldn’t. Check who holds the storage keys, then restore the file from a backup. Tomex unlocks it once it matches again.',
+    for (const id of new Set(rows.map((r) => r.id as string))) {
+      await notifyInside(q, id, 'security', 'A file in your mailbox was locked', [
+        `${rows.filter((r) => r.id === id).map((r) => r.filename).join(', ')} no longer matches the copy Tomex checked for viruses, so it can’t be opened. Your messages are not affected.`,
+        'Tomex unlocks it by itself if the original can be restored. If you need it sooner, ask the sender for another copy.',
       ]);
     }
+    const operations = await findMailbox(q, addressOf('postmaster'));
+    if (operations) await notifyInside(q, operations.id, 'security', 'A stored file was changed or damaged', [
+      `A file in ${boxes} no longer matches the copy Tomex checked for viruses. It is locked, and nobody received the changed version.`,
+      'Storage may be faulty, or someone may have access to it who shouldn’t. Check who holds the storage keys, then restore the file from a backup. Tomex unlocks it once it matches again.',
+    ]);
+    console.error('storage', 'A stored file no longer matches its hash. It is locked.');
   });
 }
 
@@ -76,7 +82,7 @@ export async function scanDue(ctx: Ctx, batch = 4): Promise<number> {
         for (const r of rows) {
           // Outgoing mail has its own notice, written when the message is taken back.
           const [got] = await q.query(`select from_address from messages where id = $1 and folder not in ('drafts','outbox','sent')`, [r.message_id]);
-          if (got) await notice(q, r.user_id, 'A file sent to you was removed', [`${r.filename}, sent by ${got.from_address}, contains a virus. It was never available to open, and it has now been removed.`, 'The message itself has moved to Spam.']);
+          if (got) await notice(q, r.user_id, 'A file sent to you was removed', [`${r.filename}, sent by ${got.from_address}, contains a virus. It was never available to open, and it has now been removed.`, 'The message itself has moved to Junk.']);
         }
         await q.query(`update messages set scan_notice_at = null where id = any($1::uuid[]) and folder not in ('drafts','outbox')`, [ids]);
         await q.query(`update messages set folder = 'spam', previous_folder = folder, trashed_at = now() where id = any($1::uuid[]) and folder in ('inbox','archive')`, [ids]);

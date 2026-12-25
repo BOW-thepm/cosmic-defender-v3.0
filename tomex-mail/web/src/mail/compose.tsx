@@ -1,10 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, CalendarClock, ChevronDown, LoaderCircle, Paperclip, Send, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
 import { api, get, post, useConfig, useMe, type FileInfo, type Message, type Person } from '../api.ts';
 import { bytes, fullDate, isEmail, who } from '../format.ts';
-import { Stamp } from '../stamp.tsx';
+import { Avatar } from '../brand.tsx';
 import { Button, Dialog, Field, IconButton, LoadError, Menu, Notice, Skeletons, useTitle, useToast } from '../ui.tsx';
 import { EditorContent, Toolbar, useRichText } from './editor.tsx';
 import { SCAN, upload, useScans } from './files.tsx';
@@ -39,7 +38,7 @@ function Recipients({ label, value, onChange, domain, autoFocus, children, inval
       <div className="chips">
         {value.map((p) => (
           <span key={p.address} className={`chip ${isEmail(p.address) ? '' : 'bad'}`} title={p.address}>
-            <Stamp address={p.address} name={who(p)} size={22} /><span className="cut">{who(p)}</span>
+            <Avatar address={p.address} name={who(p)} size={22} /><span className="cut">{who(p)}</span>
             <button type="button" aria-label={`Remove ${p.address}`} onClick={() => onChange(value.filter((v) => v !== p))}><X size={14} /></button>
           </span>
         ))}
@@ -55,7 +54,7 @@ function Recipients({ label, value, onChange, domain, autoFocus, children, inval
           }} />
         {options.length > 0 && (
           <ul className="menu suggest" id={`${id}-list`} role="listbox">
-            {options.map((o, i) => <li key={o.address} id={`${id}-${i}`} role="option" aria-selected={i === pick} onMouseDown={(e) => { e.preventDefault(); add([o]); }}><Stamp address={o.address} name={who(o)} size={30} /><span className="grow"><b className="cut" style={{ display: 'block' }}>{o.name || o.address}</b>{o.name && <span className="small muted cut" style={{ display: 'block' }}>{o.address}</span>}</span></li>)}
+            {options.map((o, i) => <li key={o.address} id={`${id}-${i}`} role="option" aria-selected={i === pick} onMouseDown={(e) => { e.preventDefault(); add([o]); }}><Avatar address={o.address} name={who(o)} size={30} /><span className="grow"><b className="cut" style={{ display: 'block' }}>{o.name || o.address}</b>{o.name && <span className="small muted cut" style={{ display: 'block' }}>{o.address}</span>}</span></li>)}
           </ul>
         )}
       </div>
@@ -181,7 +180,7 @@ function Writer({ draft, box }: { draft: Message; box: Box }) {
   const monday = new Date(tomorrow); monday.setDate(monday.getDate() + ((8 - monday.getDay()) % 7 || (tomorrow.getDay() === 1 ? 7 : 0)));
   if (!editor) return null;
   return (
-    <section className={`reader writer ${dragging ? 'dragging' : ''}`} aria-label="Write a message"
+    <section className={`reader writer ${dragging ? 'dragging' : ''}`} aria-label="Compose a message"
       onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }}
       onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true); } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }}
       onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); setDragging(false); attach(e.dataTransfer.files); } }}>
@@ -193,11 +192,9 @@ function Writer({ draft, box }: { draft: Message; box: Box }) {
         <div className="send-split">
           <Button kind="primary" busy={sending} onClick={() => send()}><Send size={17} />Send</Button>
           <Menu align="right" trigger={(p) => <button type="button" className="btn primary" aria-label="Send later" {...p}><ChevronDown size={17} /></button>}>
-            {me.plan.scheduleSend ? <>
               <button type="button" onClick={() => send(tomorrow)}><CalendarClock size={17} />Tomorrow at 8:00</button>
               <button type="button" onClick={() => send(monday)}><CalendarClock size={17} />Monday at 8:00</button>
               <button type="button" onClick={() => setScheduling(true)}><CalendarClock size={17} />Choose a time</button>
-            </> : config?.publicService && <Link to="/account/plan"><CalendarClock size={17} />Send later is part of Premium</Link>}
           </Menu>
         </div>
       </div>
@@ -209,6 +206,7 @@ function Writer({ draft, box }: { draft: Message; box: Box }) {
         </div>
         {problem && <div className="pad"><Notice kind="bad">{problem.message}</Notice></div>}
         {config && !config.outbound && outside.length > 0 && <div className="pad"><Notice>Tomex isn’t connected to other email providers yet. Your message to {outside.length === 1 ? outside[0]!.address : `${outside.length} outside addresses`} will be kept in Sent and marked as not sent.</Notice></div>}
+        {me.sendingPausedUntil && outside.length > 0 && <div className="pad"><Notice kind="bad">Mail to other providers is paused for this account until {fullDate(me.sendingPausedUntil)}. The message in your inbox says why. You can still write to Tomex addresses.</Notice></div>}
         {config?.mailDelayed && <div className="pad"><Notice>Delivery is running late at the moment. Your message will be kept and sent as soon as it’s back.</Notice></div>}
         <EditorContent editor={editor} className="write-body" />
         {f.keepQuote && (

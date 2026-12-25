@@ -9,7 +9,6 @@ import { config } from './config.ts';
 import type { Ctx } from './context.ts';
 import { AppError, brief } from './lib/errors.ts';
 import { accountRoutes } from './routes/account.ts';
-import { adminRoutes } from './routes/admin.ts';
 import { authRoutes } from './routes/auth.ts';
 import { mailRoutes } from './routes/mail.ts';
 import { mailStatus } from './services/status.ts';
@@ -53,7 +52,7 @@ export async function buildApp(ctx: Ctx, opts: { logger?: boolean } = {}) {
     return reply.status(500).send({ error: { code: 'server', message: 'Something broke on our side. Nothing was lost. Try again in a moment.' } });
   });
 
-  for (const routes of [authRoutes, accountRoutes, mailRoutes, adminRoutes]) routes(app, ctx);
+  for (const routes of [authRoutes, accountRoutes, mailRoutes]) routes(app, ctx);
   // For an outside uptime monitor: fails when the mail host has gone quiet, which nobody would otherwise notice from the website.
   app.get('/api/health/mail', async (req, reply) => {
     const s = await mailStatus(ctx.db);

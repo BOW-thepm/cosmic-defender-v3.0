@@ -1,13 +1,15 @@
 import { config } from '../config.ts';
 import { setting, type Ctx, type Viewer } from '../context.ts';
 import type { Queryable, Row } from '../db/index.ts';
-import { addressOf, isEmail, type Address } from '../lib/address.ts';
+import { addressOf, isEmail, localKey, type Address } from '../lib/address.ts';
 import { isBlockedFile } from '../lib/clamav.ts';
 import { AppError, brief, notFound } from '../lib/errors.ts';
 import { cleanHtml, escapeHtml, htmlToText, previewOf } from '../lib/html.ts';
 import { IntegrityError, newKey, readChecked, sha256 } from '../lib/storage.ts';
+import { accountKey } from './accounts.ts';
 import { HELD, newMessageId, recipientsText, resize } from './delivery.ts';
 import { markDamaged, scannerOptional, usable } from './scanning.ts';
+import { spamScore } from './spam.ts';
 import { mailStatus } from './status.ts';
 
 export const FOLDERS = ['inbox', 'sent', 'drafts', 'outbox', 'archive', 'spam', 'trash'] as const;
@@ -15,7 +17,7 @@ export type Folder = (typeof FOLDERS)[number];
 const PAGE = 40;
 
 export interface ListQuery {
-  folder?: Folder; view?: 'starred' | 'important'; label?: string; q?: string;
+  folder?: Folder; view?: 'starred' | 'important' | 'social' | 'primary'; label?: string; q?: string;
   unread?: boolean; attachments?: boolean; cursor?: string;
 }
 
@@ -38,6 +40,9 @@ class Where {
 
 const like = (text: string) => `%${text.replace(/[\\%_]/g, '\\$&')}%`;
 
+/** People know the folder as Junk. */
+const folderNamed = (value: string) => { const v = value.toLowerCase(); return v === 'junk' ? 'spam' : v; };
+
 /** Understands from: to: subject: label: in: is: has: before: after:, quoted values, and plain words. */
 export function applySearch(where: Where, input: string) {
   let scoped = false;
@@ -50,8 +55,8 @@ export function applySearch(where: Where, input: string) {
     else if (op === 'to') where.add((n) => `m.recipients_text ilike ${n}`, like(value));
     else if (op === 'subject') where.add((n) => `m.subject ilike ${n}`, like(value));
     else if (op === 'label') where.add((n) => `exists (select 1 from message_labels x join labels l on l.id = x.label_id where x.message_id = m.id and lower(l.name) = lower(${n}))`, value);
-    else if (op === 'in' && (FOLDERS as readonly string[]).includes(value.toLowerCase())) { scoped = true; where.add((n) => `m.folder = ${n}`, value.toLowerCase()); }
-    else if (op === 'is' && ['unread', 'read', 'starred', 'important'].includes(value)) where.raw({ unread: 'not m.is_read', read: 'm.is_read', starred: 'm.is_starred', important: 'm.is_important' }[value]!);
+    else if (op === 'in' && (FOLDERS as readonly string[]).includes(folderNamed(value))) { scoped = true; where.add((n) => `m.folder = ${n}`, folderNamed(value)); }
+    else if (op === 'is' && ['unread', 'read', 'starred', 'important', 'social'].includes(value)) where.raw({ unread: 'not m.is_read', read: 'm.is_read', starred: 'm.is_starred', important: 'm.is_important', social: `m.category = 'social'` }[value]!);
     else if (op === 'has' && value.startsWith('attach')) where.raw('exists (select 1 from attachments a where a.message_id = m.id)');
     else if ((op === 'before' || op === 'after') && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value))) where.add((n) => `m.date ${op === 'before' ? '<' : '>='} ${n}::date`, value);
     else words.push(op ? `${op} ${value}` : value);
@@ -66,7 +71,7 @@ const LABELS = `(select coalesce(json_agg(x.label_id), '[]'::json) from message_
 const summary = (m: Row) => ({
   id: m.id, threadId: m.thread_id, folder: m.folder, from: { name: m.from_name, address: m.from_address }, to: m.recipients_to,
   subject: m.subject, preview: m.preview, date: m.date, sendAt: m.send_at, isRead: m.is_read, isStarred: m.is_starred, isImportant: m.is_important,
-  attachmentCount: m.attachment_count, labels: m.labels, undelivered: m.undelivered ?? false,
+  attachmentCount: m.attachment_count, labels: m.labels, category: m.category, undelivered: m.undelivered ?? false,
 });
 
 export async function listMessages(ctx: Ctx, viewer: Viewer, query: ListQuery) {
@@ -76,6 +81,7 @@ export async function listMessages(ctx: Ctx, viewer: Viewer, query: ListQuery) {
   else where.raw(`m.folder not in ('spam','trash','drafts','outbox')`);
   if (query.view === 'starred') where.raw('m.is_starred');
   if (query.view === 'important') where.raw('m.is_important');
+  if (query.view === 'social' || query.view === 'primary') where.add((n) => `m.category = ${n}`, query.view);
   if (query.label) where.add((n) => `exists (select 1 from message_labels x where x.message_id = m.id and x.label_id = ${n})`, query.label);
   if (query.unread) where.raw('not m.is_read');
   if (query.attachments) where.raw('exists (select 1 from attachments a where a.message_id = m.id)');
@@ -86,7 +92,7 @@ export async function listMessages(ctx: Ctx, viewer: Viewer, query: ListQuery) {
   }
   const rows = await ctx.db.query(
     `select m.id, m.thread_id, m.folder, m.from_name, m.from_address, m.recipients_to, m.subject, m.preview, m.date, m.send_at, m.is_read, m.is_starred,
-            m.is_important, ${LABELS}, (select count(*)::int from attachments a where a.message_id = m.id) as attachment_count,
+            m.is_important, m.category, ${LABELS}, (select count(*)::int from attachments a where a.message_id = m.id) as attachment_count,
             m.folder = 'sent' and exists (select 1 from deliveries d where d.message_id = m.id and d.status in ('held','bounced')) as undelivered
      from messages m where ${where} order by date_trunc('milliseconds', m.date) desc, m.id desc limit ${PAGE + 1}`, where.params);
   const more = rows.length > PAGE;
@@ -98,7 +104,8 @@ export async function listMessages(ctx: Ctx, viewer: Viewer, query: ListQuery) {
 export async function counts(ctx: Ctx, viewer: Viewer) {
   const [folders, [flags], labels] = await Promise.all([
     ctx.db.query('select folder, count(*)::int as total, (count(*) filter (where not is_read))::int as unread from messages where user_id = $1 group by folder', [viewer.id]),
-    ctx.db.query(`select (count(*) filter (where is_starred))::int as starred, (count(*) filter (where is_important))::int as important
+    ctx.db.query(`select (count(*) filter (where is_starred))::int as starred, (count(*) filter (where is_important))::int as important,
+                    (count(*) filter (where category = 'social' and folder = 'inbox' and not is_read))::int as social
                   from messages where user_id = $1 and folder not in ('spam','trash','drafts','outbox')`, [viewer.id]),
     ctx.db.query(`select l.id, l.name, l.color, (count(m.id) filter (where not m.is_read and m.folder not in ('spam','trash')))::int as unread
                   from labels l left join message_labels x on x.label_id = l.id left join messages m on m.id = x.message_id
@@ -106,7 +113,7 @@ export async function counts(ctx: Ctx, viewer: Viewer) {
   ]);
   return {
     folders: Object.fromEntries(FOLDERS.map((f) => [f, folders.find((r) => r.folder === f) ?? { total: 0, unread: 0 }]).map(([k, v]: any) => [k, { total: v.total, unread: v.unread }])),
-    starred: flags!.starred, important: flags!.important, labels,
+    starred: flags!.starred, important: flags!.important, socialUnread: flags!.social, labels,
   };
 }
 
@@ -127,7 +134,7 @@ export async function getMessage(ctx: Ctx, viewer: Viewer, id: string) {
     m.folder === 'sent' ? ctx.db.query('select recipient, status, detail, updated_at from deliveries where message_id = $1 order by created_at', [id]) : [],
   ]);
   const byCid = new Map(files.filter((f) => f.content_id).map((f) => [f.content_id, f.id]));
-  const html = (m.body_html as string).replace(/src="cid:([^"]+)"/g, (_, cid) => (byCid.has(cid) ? `src="/api/mail/attachments/${byCid.get(cid)}?inline=1"` : 'src=""'));
+  const html = (m.body_html as string).replace(/src="cid:([^"]+)"/g, (_, cid) => (byCid.has(cid) ? `src="/api/mail/attachments/${byCid.get(cid)}?inline=1&amp;a=${accountKey(viewer.id)}"` : 'src=""'));
   return {
     ...summary({ ...m, attachment_count: files.length }),
     cc: m.recipients_cc, bcc: m.recipients_bcc, html, quotedHtml: m.quoted_html,
@@ -138,7 +145,7 @@ export async function getMessage(ctx: Ctx, viewer: Viewer, id: string) {
   };
 }
 
-export const ACTIONS = ['read', 'unread', 'star', 'unstar', 'important', 'unimportant', 'archive', 'inbox', 'trash', 'spam', 'not_spam', 'restore', 'label', 'unlabel', 'delete'] as const;
+export const ACTIONS = ['read', 'unread', 'star', 'unstar', 'important', 'unimportant', 'archive', 'inbox', 'trash', 'spam', 'not_spam', 'restore', 'label', 'unlabel', 'delete', 'social', 'primary'] as const;
 export type Action = (typeof ACTIONS)[number];
 
 export async function act(ctx: Ctx, viewer: Viewer, ids: string[], action: Action, labelId?: string) {
@@ -167,6 +174,11 @@ export async function act(ctx: Ctx, viewer: Viewer, ids: string[], action: Actio
       changed = await q.query(`update messages set folder = previous_folder, previous_folder = null, trashed_at = null where ${mine} and previous_folder is not null and folder <> 'outbox' returning id`, args);
       const unspam = before.filter((b) => b.folder === 'spam').map((b) => b.from_address);
       if (unspam.length) await q.query(`delete from sender_verdicts where user_id = $1 and verdict = 'spam' and address = any($2::text[])`, [viewer.id, unspam]);
+    } else if (action === 'social' || action === 'primary') {
+      changed = await q.query(`update messages set category = $3 where ${mine} and folder not in ('sent','drafts','outbox') returning id, from_address`, [...args, action]);
+      // The choice is remembered, so the sender's next message goes to the same place.
+      await q.query(`insert into category_choices (user_id, address, category) select $1, a, $3 from unnest($2::text[]) a on conflict (user_id, address) do update set category = excluded.category`,
+        [viewer.id, [...new Set(changed.map((r) => r.from_address).filter(Boolean))], action]);
     } else if (action === 'delete') {
       changed = await q.query(`delete from messages where ${mine} and folder in ('trash','spam','drafts') returning id`, args);
     } else {
@@ -329,7 +341,7 @@ export async function getAttachment(ctx: Ctx, viewer: Viewer, id: string) {
   const [file] = await ctx.db.query('select filename, content_type, storage_key, size_bytes, scan_status, sha256 from attachments where id = $1 and user_id = $2', [id, viewer.id]);
   if (!file) throw notFound('That file');
   if (file.scan_status === 'infected') throw new AppError(410, 'infected', `${file.filename} was removed because it contains a virus.`);
-  const damaged = new AppError(409, 'damaged', `${file.filename} no longer matches the copy that was checked, so it is locked. Your administrator has been told.`);
+  const damaged = new AppError(409, 'damaged', `${file.filename} no longer matches the copy that was checked, so it is locked. Ask the sender for another copy.`);
   if (file.scan_status === 'damaged') throw damaged;
   if (!usable(file.scan_status)) throw new AppError(423, 'not_checked', `${file.filename} hasn't passed the virus check yet. Try again in a minute.`);
   // These exact bytes go to the reader. Storage isn't asked again, so nothing can change between the check and the download.
@@ -341,15 +353,20 @@ export async function getAttachment(ctx: Ctx, viewer: Viewer, id: string) {
   return { filename: file.filename as string, contentType: file.content_type as string, sha256: file.sha256 as string, data };
 }
 
-const RECIPIENTS = 'jsonb_array_length(recipients_to) + jsonb_array_length(recipients_cc) + jsonb_array_length(recipients_bcc)';
+/** Outside recipients a day. New accounts start lower, because that is where spam comes from. */
+async function outsideLimit(q: Queryable, viewer: Viewer) {
+  const [first, week, later] = await setting<[number, number, number]>(q, 'outside_daily_limits');
+  const days = (Date.now() - viewer.created_at.getTime()) / 86_400_000, confirmed = Boolean(viewer.recovery_email_verified_at);
+  const cap = (n: number) => Math.min(viewer.daily_send_limit, confirmed ? 2 * n : n);
+  return { now: cap(days < 1 ? first : days < 7 ? week : later), hint: `${days < 7 ? ` It rises to ${cap(days < 1 ? week : later)} ${days < 1 ? 'tomorrow' : 'after your first week'}.` : ''}${confirmed ? '' : ' Confirming a recovery email doubles it.'}` };
+}
 
 /** Validates a draft and places it in the outbox. The worker dispatches it once the undo window closes. */
 export async function sendDraft(ctx: Ctx, viewer: Viewer, id: string, sendAt?: Date) {
-  if (sendAt && !viewer.schedule_send) throw new AppError(403, 'plan', config.publicService ? 'Scheduled sending is part of Premium.' : 'Sending later isn’t turned on for this mailbox. Ask your administrator.');
   if (sendAt && (sendAt.getTime() < Date.now() + 30_000 || sendAt.getTime() > Date.now() + 366 * 86_400_000)) throw new AppError(400, 'invalid', 'Choose a time in the next year.', 'sendAt');
   return ctx.db.tx(async (q) => {
     await q.query('select 1 from users where id = $1 for update', [viewer.id]); // serialises the daily-limit check
-    // The mailbox may have been handed on while this request waited. The previous holder's mail must not leave after that.
+    // Suspending an account ends its sessions, and nothing may leave after that.
     const [here] = await q.query('select 1 from sessions where id = $1', [viewer.session_id]);
     if (!here) throw new AppError(401, 'signed_out', 'Sign in to continue.');
     const m = await ownDraft(q, viewer, id);
@@ -365,12 +382,21 @@ export async function sendDraft(ctx: Ctx, viewer: Viewer, id: string, sendAt?: D
     if (broken) throw new AppError(422, 'damaged', `${broken.filename} no longer matches the copy that was checked. Remove it and attach it again.`);
     if (unfinished) throw new AppError(409, 'upload_incomplete', `${unfinished.filename} didn't finish uploading. Remove it or attach it again.`);
 
-    const fresh = Date.now() - viewer.created_at.getTime() < 86_400_000;
-    const cap = fresh ? Math.min(viewer.daily_send_limit, await setting<number>(q, 'new_account_daily_limit')) : viewer.daily_send_limit;
+    const outside = all.filter((a) => localKey(a.address) === null).length;
+    if (outside) {
+      if (viewer.sending_paused_until > new Date()) throw new AppError(403, 'sending_paused', `Mail to other providers is paused for this account until ${viewer.sending_paused_until.toUTCString().replace(/:\d\d GMT/, ' UTC')}, because ${viewer.sending_paused_reason}. Your draft is saved, and you can still write to Tomex addresses.`);
+      // Only what they wrote is judged. A quoted original may well be spam they are reporting.
+      if (spamScore({ subject: m.subject, text: htmlToText(m.body_html), html: m.body_html, attachments: files as { filename: string }[] }) >= (await setting<number>(q, 'spam_threshold'))) {
+        throw new AppError(422, 'looks_like_spam', 'Other providers would treat this message as spam, so Tomex hasn’t sent it. Take out phrases about prizes, urgent payments or verifying accounts, and links that show a different address from where they lead. Your draft is saved.');
+      }
+    }
+    const waiting = (await q.query(`select recipients_to || recipients_cc || recipients_bcc as people from messages where user_id = $1 and folder = 'outbox'`, [viewer.id])).flatMap((r) => r.people as Address[]);
     const [used] = await q.query(
-      `select ((select count(*) from deliveries where user_id = $1 and message_id is not null and created_at > now() - interval '1 day')
-        + (select coalesce(sum(${RECIPIENTS}), 0) from messages where user_id = $1 and folder = 'outbox'))::int as n`, [viewer.id]);
-    if (used!.n + all.length > cap) throw new AppError(429, 'daily_limit', `This would pass your limit of ${cap} recipients a day${fresh ? ' for new accounts' : ''}. Your draft is saved.`);
+      `select count(*)::int as n, (count(*) filter (where route = 'external'))::int as outside from deliveries where user_id = $1 and message_id is not null and created_at > now() - interval '1 day'`, [viewer.id]);
+    const limitReached = (message: string) => new AppError(429, 'daily_limit', `${message} Your draft is saved.`);
+    if (used!.n + waiting.length + all.length > viewer.daily_send_limit) throw limitReached(`This would pass the limit of ${viewer.daily_send_limit} recipients a day.`);
+    const cap = await outsideLimit(q, viewer);
+    if (outside && used!.outside + waiting.filter((a) => localKey(a.address) === null).length + outside > cap.now) throw limitReached(`This would pass your limit of ${cap.now} people outside Tomex a day.${cap.hint}`);
 
     const at = sendAt ?? new Date(Date.now() + config.undoSeconds * 1000);
     await q.query(`update messages set folder = 'outbox', send_at = $2, date = now() where id = $1`, [id, at]);
@@ -403,7 +429,7 @@ const duplicate = (err: any) => {
 
 export async function createLabel(ctx: Ctx, viewer: Viewer, name: string, color: string) {
   const [n] = await ctx.db.query('select count(*)::int as n from labels where user_id = $1', [viewer.id]);
-  if (n!.n >= viewer.max_labels) throw new AppError(403, 'plan', `${config.publicService ? `The ${viewer.plan_name} plan includes` : 'A mailbox can have'} ${viewer.max_labels} labels. Delete one to add another.`);
+  if (n!.n >= viewer.max_labels) throw new AppError(409, 'full', `You can have ${viewer.max_labels} labels. Delete one to add another.`);
   const [row] = await ctx.db.query('insert into labels (user_id, name, color) values ($1,$2,$3) returning id, name, color', [viewer.id, name, color]).catch(duplicate);
   return row!;
 }
@@ -419,7 +445,7 @@ export const listRules = (ctx: Ctx, viewer: Viewer) =>
 
 export async function createRule(ctx: Ctx, viewer: Viewer, r: { field: string; contains: string; action: string; labelId?: string }) {
   const [n] = await ctx.db.query('select count(*)::int as n from rules where user_id = $1', [viewer.id]);
-  if (n!.n >= viewer.max_rules) throw new AppError(403, 'plan', `${config.publicService ? `The ${viewer.plan_name} plan includes` : 'A mailbox can have'} ${viewer.max_rules} rules. Delete one to add another.`);
+  if (n!.n >= viewer.max_rules) throw new AppError(409, 'full', `You can have ${viewer.max_rules} rules. Delete one to add another.`);
   if (r.action === 'label') {
     const [label] = await ctx.db.query('select 1 from labels where id = $1 and user_id = $2', [r.labelId ?? null, viewer.id]);
     if (!label) throw new AppError(400, 'invalid', 'Choose a label for this rule.', 'labelId');

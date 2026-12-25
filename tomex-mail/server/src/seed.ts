@@ -4,9 +4,7 @@ import { config } from './config.ts';
 import { openDatabase, type Row } from './db/index.ts';
 import { addressOf, type Address } from './lib/address.ts';
 import { openStore, sha256 } from './lib/storage.ts';
-import { encryptField, newTotpSecret } from './lib/crypto.ts';
 import { register } from './services/accounts.ts';
-import { createMailbox } from './services/mailboxes.ts';
 import { deliverLocal, newMessageId } from './services/delivery.ts';
 import { textToHtml } from './lib/html.ts';
 
@@ -18,7 +16,6 @@ if ((await db.query('select 1 from users limit 1')).length) {
   process.exit(0);
 }
 const password = process.env.DEMO_PASSWORD ?? randomBytes(9).toString('base64url');
-const twoStepKey = process.env.DEMO_TWO_STEP_KEY ?? newTotpSecret();
 const client = { ip: '127.0.0.1', userAgent: 'Sample data' };
 const DAY = 86_400_000;
 const now = Date.now();
@@ -29,16 +26,9 @@ for (const [first, last] of [['Abraham', 'Johnson'], ['David', 'Okafor'], ['Sara
   await register(ctx, { firstName: first, lastName: last, username: first.toLowerCase(), password }, client);
   users[first] = (await db.query('select u.*, p.storage_bytes from users u join plans p on p.id = u.plan_id where username = $1', [first.toLowerCase()]))[0]!;
 }
-await db.query(`update users set recovery_email = username || '@personal.example' where recovery_email is null`);
-await db.query('update users set recovery_email_verified_at = now(), totp_secret_enc = $1, totp_enabled_at = now()', [encryptField(twoStepKey)]);
-if (config.publicService) {
-  await db.query('update users set totp_secret_enc = null, totp_enabled_at = null');
-  await db.query(`update settings set value = 'true' where key = 'registration_open'`);
-}
+await db.query(`update users set recovery_email = username || '@personal.example', recovery_email_verified_at = now() where username <> 'david'`);
 await db.query(`update users set created_at = now() - interval '9 months'`);
 await db.query(`update users set created_at = now() - interval '3 days' where username in ('noor','elena')`);
-await db.query(`update users set role = 'owner' where username = 'amara'`);
-await db.query(`update users set plan_id = 'premium' where username in ('abraham','mei')`);
 await db.query(`update messages set date = now() - interval '9 months', is_read = true`);
 await db.query('delete from rate_limits');
 await db.query('delete from sessions');
@@ -112,6 +102,9 @@ await receive({ from: { name: 'Kestrel Energy', address: 'billing@kestrel.exampl
 await receive({ from: { name: 'Open Hours Studio', address: 'hello@openhours.example' }, subject: 'Pottery on Wednesdays: one place left', at: ago(7), read: true, text: `Hello,\n\nA place has come up in the Wednesday evening group, 18:30 to 20:30, starting in January. You were first on the list.\n\nReply by Sunday and it's yours.` });
 await receive({ from: inside('Kwame'), subject: 'Contract, final version', at: ago(9), read: true, label: 'Work', archive: true, text: `Abraham,\n\nThe final version is attached with both changes we agreed. Sign whenever suits you this week.\n\nKwame`, files: [['agreement-final.txt', 'text/plain', 'Agreement\n'.repeat(900)]] });
 await receive({ from: { name: 'Meridian Hotels', address: 'stay@meridian.example' }, subject: 'Receipt for your stay in Lisbon', at: ago(21), read: true, archive: true, text: 'Three nights, breakfast included.\n\nTotal paid: 342.00' });
+await receive({ from: { name: 'LinkedIn', address: 'invitations@linkedin.com' }, subject: 'Priya Raman would like to connect', at: ago(0, 4), text: `Priya Raman, structural engineer in Leeds, sent you an invitation.\n\nYou both know Kwame Mensah.` });
+await receive({ from: { name: 'Instagram', address: 'no-reply@mail.instagram.com' }, subject: 'northern.trails and 3 others posted this week', at: ago(1, 2), text: `See what the people you follow shared this week.\n\nnorthern.trails: Helvellyn before the snow` });
+await receive({ from: { name: 'Reddit', address: 'noreply@redditmail.com' }, subject: 'Popular in r/film: developing at home for the first time', at: ago(2, 8), read: true, text: `142 comments\n\nI finally bought a tank and some chemistry. Here is what I wish someone had told me first.` });
 await receive({ from: { name: 'Prize Office', address: 'winner@claims-desk.example' }, subject: 'CONGRATULATIONS YOU HAVE WON!!!', at: ago(1, 9), text: `You have been selected. Claim your prize now by wire transfer. 100% guaranteed, no risk. Act now!` });
 await receive({ from: { name: 'Account Desk', address: 'alert@secure-notice.example' }, subject: 'Your account will be suspended', at: ago(4), html: `<p>Your account will be suspended. Verify your account immediately at <a href="https://login.secure-notice.example/x">www.yourbank.example.com</a>.</p><p>Act now.</p>` });
 
@@ -119,7 +112,7 @@ await wrote({ name: 'Ruth Johnson', address: 'ruth.johnson@example.org' }, 'Re: 
 await wrote(inside('Mei'), 'Re: Notes from the Osaka visit', `Three yeses is about right. I'll take the summary, you take the honest list.\n\nAbraham`, ago(1, 5));
 await wrote({ name: 'Open Hours Studio', address: 'hello@openhours.example' }, 'Re: Pottery on Wednesdays: one place left', `Yes please! I'll take it.\n\nIs there anything I should bring to the first`, ago(0, 12), { folder: 'drafts' });
 
-// A little history for the control panel.
+// A little history, for the operators' commands.
 const names = Object.keys(users);
 for (let day = 13; day >= 0; day--) {
   for (let i = 0; i < 6 + ((day * 7) % 11); i++) {
@@ -137,36 +130,17 @@ await db.query(`insert into abuse_reports (reporter_id, sender, subject, reason,
 const refused: [string, string, string, string, number][] = [
   ['tickets@northline.example', 'abraham', 'delivered', '', 0], ['letters@slowkitchen.example', 'abraham', 'delivered', '', 0], ['winner@claims-desk.example', 'abraham', 'spam', '', 1],
   ['no-reply@mail.anthropic.com', 'david', 'delivered', '', 1], ['no-reply@mail.anthropic.com', 'mei', 'delivered', '', 2], ['alert@secure-notice.example', 'abraham', 'spam', '', 4],
-  ['someone@example.net', 'unknown', 'rejected', 'No such mailbox', 2], ['billing@old-supplier.example', 'kwame', 'rejected', 'This mailbox is deactivated', 1], ['spoof@bank.example', 'sarah', 'rejected', 'The sender’s own policy (DMARC) says to refuse it', 3],
+  ['someone@example.net', 'unknown', 'rejected', 'No such mailbox', 2], ['billing@old-supplier.example', 'kwame', 'rejected', 'Mailbox closed', 1], ['spoof@bank.example', 'sarah', 'rejected', 'The sender’s own policy (DMARC) says to refuse it', 3],
   ['news@slowlink.example', 'elena', 'deferred', 'Too many connections, asked to try again', 5],
 ];
 for (const [sender, name, outcome, detail, day] of refused)
   await db.query('insert into inbound_log (sender, recipient, outcome, detail, mailbox_id, created_at, last_at) values ($1,$2,$3,$4,(select id from users where username = $5),$6,$6)', [sender, addressOf(name), outcome, detail, name, ago(day, 2)]);
 
-// Company records: what each mailbox is for, one that changed hands, and one in every state.
-if (!config.publicService) {
-  const purposes = { Abraham: 'Claude account for the product lead', David: 'Claude account for the pilot team', Sarah: 'Supplier correspondence', Amara: 'Running Tomex', Tomas: 'Claude account for field research', Mei: 'Claude account for the Osaka office', Kwame: 'Contracts until the end of the pilot', Elena: 'Claude account for data analysis', Noor: 'Claude account for customer support' };
-  for (const [name, purpose] of Object.entries(purposes))
-    await db.query(`update mailbox_assignments set purpose = $2, assigned_by = $4, holder_contact = $3, assigned_at = (select created_at from users where id = $1) where mailbox_id = $1`, [users[name]!.id, purpose, `${name.toLowerCase()}@staff.example`, addressOf('amara')]);
-  await db.query(`update mailbox_assignments set assigned_at = $2 where mailbox_id = $1`, [users.Mei!.id, ago(60)]);
-  await db.query(`insert into mailbox_assignments (mailbox_id, holder_name, holder_contact, purpose, assigned_at, assigned_by, ended_at, ended_by, end_reason) values ($1,'Ines Duarte','ines@staff.example','Claude account for the Osaka office',$2,$4,$3,$4,'Ines moved to another team')`, [users.Mei!.id, ago(270), ago(60), addressOf('amara')]);
-  const log = (days: number, action: string, target: string, detail: string) => db.query('insert into audit_log (actor_id, actor_name, action, target, detail, created_at) values ($1,$2,$3,$4,$5,$6)', [users.Amara!.id, addressOf('amara'), action, target, detail, ago(days)]);
-  await log(60, 'Reassigned mailbox', addressOf('mei'), 'From Ines Duarte to Mei Tanaka (mei@staff.example). Reason: Ines moved to another team');
-  for (const [name, status, reason, days] of [['Kwame', 'deactivated', 'Contract ended', 40], ['Elena', 'suspended', 'On leave until February', 2]] as const) {
-    await db.query('update users set status = $2, status_reason = $3, status_changed_at = $4 where id = $1', [users[name]!.id, status, reason, ago(days)]);
-    await log(days, status === 'suspended' ? 'Suspended mailbox' : 'Deactivated mailbox', addressOf(name.toLowerCase()), reason);
-  }
-  await db.query(`update users set totp_secret_enc = null, totp_enabled_at = null where username = 'noor'`);
-  const shell = { id: null, name: addressOf('amara') };
-  await createMailbox(ctx, shell, { username: 'joseph.lane', holderName: 'Joseph Lane', holderContact: 'joseph@staff.example', purpose: 'Claude account for the design team' });
-  const old = await createMailbox(ctx, shell, { username: 'launch', holderName: 'Ines Duarte', holderContact: 'ines@staff.example', purpose: 'Launch planning, finished in spring' });
-  await db.query(`update users set status = 'archived', setup_pending = null, status_reason = 'Kept for records', status_changed_at = $2 where id = $1`, [old.id, ago(120)]);
-}
+await db.query(`update users set status = 'suspended', status_reason = 'Sample: reported for spam', status_changed_at = $1 where username = 'elena'`, [ago(2)]);
 await db.query(`update users u set last_received_at = (select max(date) from messages where user_id = u.id and folder in ('inbox','archive','spam')), last_sent_at = (select max(created_at) from deliveries where user_id = u.id and status = 'delivered')`);
 
-console.log(`Sample accounts are ready. Password for all of them: ${password}${config.publicService ? '' : `
-Two-step sign-in key for all of them, to add to an authenticator app: ${twoStepKey}`}
+console.log(`Sample accounts are ready. Password for all of them: ${password}
   abraham   a full mailbox
-  david     a new mailbox
-  amara     owner, can open /admin`);
+  david     a new mailbox, with no recovery email yet
+  sarah     another account, for trying the account switcher`);
 await db.close();

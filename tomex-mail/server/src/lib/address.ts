@@ -19,7 +19,7 @@ export const addressOf = (username: string) => `${username}@${config.mailDomain}
 
 const RESERVED = new Set(`
 abuse accounts admin administrator alerts api app auth autoconfig autodiscover billing bounce bounces careers ceo cert
-compliance contact copyright customercare customerservice dev developer dkim dmarc dns donotreply email enquiries ftp
+compliance complaints contact copyright customercare customerservice dev developer dkim dmarc dns donotreply email enquiries fbl ftp
 founder finance fraud hello help helpdesk hostmaster hr imap info investor invoice invoices it jobs legal listserv
 login mail mailbox mailer mailerdaemon marketing media moderator mx mx1 mx2 network news newsletter noc noreply notifications
 notify nobody office official operator operators owner password payments phishing pop pop3 postmaster premium press privacy
@@ -27,10 +27,6 @@ recovery register registration reply root sales security service signin signup s
 support sysadmin system team test tls tomex tomexmail tomexsecurity tomexsupport trust undisclosedrecipients unsubscribe
 updates usenet uucp verify verification webmail webmaster www
 `.trim().split(/\s+/));
-
-/** Names Tomex writes from or answers itself. A person holding one could pose as the service, so even administrators can't assign them. */
-const SYSTEM = new Set(['security', 'hello', 'mailerdaemon', 'noreply', 'donotreply', 'root', 'undisclosedrecipients', 'postmaster', 'abuse', 'hostmaster', 'dmarc']);
-export const isSystemName = (username: string) => SYSTEM.has(usernameKey(username)) || usernameKey(username).startsWith('tomex');
 
 export function isReserved(username: string): boolean {
   const key = usernameKey(username);

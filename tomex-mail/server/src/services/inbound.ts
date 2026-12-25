@@ -10,7 +10,8 @@ import { brief } from '../lib/errors.ts';
 import { cleanHtml, htmlToText, textToHtml } from '../lib/html.ts';
 import { limit } from '../lib/ratelimit.ts';
 import { readChecked, sha256 } from '../lib/storage.ts';
-import { deliverLocal, lookUp, lookUpAt, notifyInside, type IncomingFile } from './delivery.ts';
+import { deliverLocal, lookUp, notifyInside, type IncomingFile } from './delivery.ts';
+import { readReport, reportAddress } from './returns.ts';
 import { inspect } from './scanning.ts';
 import type { AuthResults } from './spam.ts';
 
@@ -58,7 +59,7 @@ export async function receive(ctx: Ctx, raw: Buffer, envelope: Envelope, resolve
     policy: verdict.dmarc?.policy,
     verified: proven ? shown.slice(shown.lastIndexOf('@') + 1) : null,
   };
-  /** Staff see the log, so it leaves out anything from the message itself, such as a file's name. */
+  /** Operators see the log, so it leaves out anything from the message itself, such as a file's name. */
   const refuse = async (detail: string, logged = detail): Promise<never> => {
     for (const to of envelope.to) await log(ctx.db, envelope.from, to, 'rejected', logged, (await lookUp(ctx.db, to)).box?.id);
     throw smtpError(550, detail);
@@ -78,7 +79,7 @@ export async function receive(ctx: Ctx, raw: Buffer, envelope: Envelope, resolve
 
 const LIMIT = config.maxMessageBytes * 1.4;
 const RETRY_MINUTES = [1, 1, 2, 5, 10, 30];
-const GIVE_UP_AFTER = 100; // about four days. The message is kept and shown to staff, never dropped.
+const GIVE_UP_AFTER = 100; // about four days. The message is kept and shown to operators, never dropped.
 
 /** Puts accepted mail into mailboxes. A failure leaves it queued, and nothing is half-delivered. */
 export async function processInbound(ctx: Ctx, batch = 5): Promise<number> {
@@ -98,7 +99,8 @@ export async function processInbound(ctx: Ctx, batch = 5): Promise<number> {
 }
 
 async function file(ctx: Ctx, item: Row) {
-  const mail = await parseMail(item.sha256 ? await readChecked(ctx.blobs, item.storage_key, item.sha256) : await ctx.blobs.get(item.storage_key)); // accepted before hashes were kept
+  const raw = item.sha256 ? await readChecked(ctx.blobs, item.storage_key, item.sha256) : await ctx.blobs.get(item.storage_key); // accepted before hashes were kept
+  const mail = await parseMail(raw);
   const files: IncomingFile[] = [];
   try {
     for (const a of mail.attachments) {
@@ -116,7 +118,9 @@ async function file(ctx: Ctx, item: Row) {
     await ctx.db.tx(async (q) => {
       await q.query('select pg_advisory_xact_lock(hashtext($1))', [messageId]);
       for (const recipient of item.recipients as string[]) {
-        const found = await lookUpAt(q, recipient, item.created_at);
+        const report = reportAddress(recipient);
+        if (report) { await log(q, item.sender, report.kind === 'bounce' ? 'bounces@' : recipient, 'delivered', await readReport(q, report, raw)); continue; }
+        const found = await lookUp(q, recipient);
         const result = found.box
           ? await deliverLocal(q, found.box, {
               from: senderOf(mail, item.sender), to: addresses(mail.to), cc: addresses(mail.cc), subject: (mail.subject ?? '').slice(0, 998), html, text,
@@ -137,10 +141,10 @@ async function file(ctx: Ctx, item: Row) {
   }
 }
 
-/** Tells a holder that Tomex took a file out of something sent to them. The rest of the message is in Spam. */
+/** Tells a holder that Tomex took a file out of something sent to them. The rest of the message is in Junk. */
 const removedNotice = (q: Queryable, userId: string, sender: string, files: string) =>
   notifyInside(q, userId, 'bounce', 'A file sent to you was removed', [
-    `${sender} sent you a message with a file that contains a virus: ${files}.`, 'The file was removed before it reached you. The message itself is in Spam.', 'If you were expecting the file, ask the sender to check their computer, using a contact you already trust.']);
+    `${sender} sent you a message with a file that contains a virus: ${files}.`, 'The file was removed before it reached you. The message itself is in Junk.', 'If you were expecting the file, ask the sender to check their computer, using a contact you already trust.']);
 
 export function inboundServer(ctx: Ctx, resolver?: Resolver): SMTPServer {
   const { tlsCert, tlsKey } = config.inbound;
@@ -165,6 +169,7 @@ export function inboundServer(ctx: Ctx, resolver?: Resolver): SMTPServer {
       const sender = mailFrom ? mailFrom.address : '', to = address.address.toLowerCase();
       const declared = Number(mailFrom && (mailFrom.args as any)?.SIZE) || 0;
       (async () => {
+        if (reportAddress(to)) return null;
         const found = await lookUp(ctx.db, to);
         if (!found.box) {
           // Someone guessing addresses would fill the log one line at a time, so past a point they share a line.

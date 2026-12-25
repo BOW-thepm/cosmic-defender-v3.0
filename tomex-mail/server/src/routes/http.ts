@@ -1,36 +1,66 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { config } from '../config.ts';
-import type { Client, Ctx, Role, Viewer } from '../context.ts';
+import type { Client, Ctx, Viewer } from '../context.ts';
 import { isEmail } from '../lib/address.ts';
+import { hashToken } from '../lib/crypto.ts';
 import { AppError } from '../lib/errors.ts';
-import { viewerFor } from '../services/accounts.ts';
+import { accountKey, viewerFor } from '../services/accounts.ts';
 
 export type Routes = (app: FastifyInstance, ctx: Ctx) => void;
 
-export const COOKIE = config.production ? '__Host-tomex' : 'tomex';
-export const setSession = (reply: FastifyReply, token: string) =>
-  reply.setCookie(COOKIE, token, { path: '/', httpOnly: true, sameSite: 'lax', secure: config.production, maxAge: 30 * 86400 });
+/**
+ * One browser can hold several accounts, each with a session of its own in a cookie of its own. Every request names the
+ * account its page was opened for, and only that account's session is looked at. So no tab can act as another account,
+ * whatever happens in the other tabs.
+ */
+const COOKIE = config.production ? '__Host-tomex-' : 'tomex-';
+export const MAX_ACCOUNTS = 10;
+const cookie = { path: '/', httpOnly: true, sameSite: 'lax', secure: config.production } as const;
+const KEY = /^[0-9a-f]{12}$/;
+
+/** Pages send a header. Pictures can't, so their address carries the same name. It is only a name: the cookie still has to match. */
+function named(req: FastifyRequest): string {
+  const key = String(req.headers['x-tomex-account'] ?? (req.query as Record<string, unknown> | undefined)?.a ?? '');
+  return KEY.test(key) ? key : '';
+}
 
 export const clientOf = (req: FastifyRequest): Client => ({ ip: req.ip, userAgent: String(req.headers['user-agent'] ?? '') });
 
-/** Someone signed in, who may still have to set up two-step sign-in. Only the routes that do that should use this. */
-export async function signedIn(ctx: Ctx, req: FastifyRequest): Promise<Viewer> {
-  const v = await viewerFor(ctx.db, req.cookies[COOKIE]);
+export async function viewer(ctx: Ctx, req: FastifyRequest): Promise<Viewer> {
+  const key = named(req);
+  const v = key && await viewerFor(ctx.db, req.cookies[COOKIE + key], key);
   if (!v) throw new AppError(401, 'signed_out', 'Sign in to continue.');
   return v;
 }
 
-/** Someone allowed to use their mailbox. */
-export async function viewer(ctx: Ctx, req: FastifyRequest): Promise<Viewer> {
-  const v = await signedIn(ctx, req);
-  if (config.requireTwoStep && !v.totp_enabled_at) throw new AppError(403, 'two_step_required', 'Set up two-step sign-in to open your mailbox.');
-  return v;
+const keysHere = (req: FastifyRequest) => Object.keys(req.cookies).filter((n) => n.startsWith(COOKIE)).map((n) => n.slice(COOKIE.length)).filter((k) => KEY.test(k)).slice(0, 2 * MAX_ACCOUNTS);
+
+/** The accounts signed in on this browser, the last used first. The server keeps no record that they belong together. */
+export async function accountsHere(ctx: Ctx, req: FastifyRequest): Promise<Viewer[]> {
+  const found = await Promise.all(keysHere(req).map((k) => viewerFor(ctx.db, req.cookies[COOKIE + k], k)));
+  return found.filter((v) => v !== null).sort((a, b) => b.last_seen_at - a.last_seen_at);
 }
 
-/** Kept for a public service, and answered as if it didn't exist on a company one. */
-export function publicOnly() {
-  if (!config.publicService) throw new AppError(404, 'not_found', 'Nothing here.');
+const endSession = (ctx: Ctx, token: string | undefined) => token ? ctx.db.query('delete from sessions where token_hash = $1', [hashToken(token)]) : Promise.resolve([]);
+
+export async function roomForOne(ctx: Ctx, req: FastifyRequest) {
+  if ((await accountsHere(ctx, req)).length >= MAX_ACCOUNTS) throw new AppError(409, 'too_many_accounts', `This browser already has ${MAX_ACCOUNTS} accounts signed in. Sign out of one first.`);
+}
+export async function openSession(ctx: Ctx, req: FastifyRequest, reply: FastifyReply, s: { id: string; token: string }) {
+  const key = accountKey(s.id), before = req.cookies[COOKIE + key];
+  if (!before) await roomForOne(ctx, req).catch(async (err) => { await endSession(ctx, s.token); throw err; });
+  await endSession(ctx, before); // signing in again replaces this browser's old session for the account
+  reply.setCookie(COOKIE + key, s.token, { ...cookie, maxAge: 30 * 86400 });
+  return key;
+}
+export async function closeSession(ctx: Ctx, req: FastifyRequest, reply: FastifyReply, key = named(req)) {
+  if (!key) return;
+  await endSession(ctx, req.cookies[COOKIE + key]);
+  reply.clearCookie(COOKIE + key, cookie);
+}
+export async function closeAllSessions(ctx: Ctx, req: FastifyRequest, reply: FastifyReply) {
+  for (const key of keysHere(req)) await closeSession(ctx, req, reply, key);
 }
 
 export function parse<T extends z.ZodType>(schema: T, value: unknown): z.infer<T> {
@@ -41,28 +71,3 @@ export function parse<T extends z.ZodType>(schema: T, value: unknown): z.infer<T
 }
 export const id = z.object({ id: z.uuid('That link is not valid.') });
 export const optionalEmail = z.string().trim().toLowerCase().refine((v) => v === '' || isEmail(v), 'Enter a complete email address, like name@example.com.').optional();
-export const optionalPhone = z.string().trim().refine((v) => v === '' || /^\+[1-9][\d ()-]{6,20}$/.test(v), 'Start with the country code, like +234 801 234 5678.').optional();
-
-const PERMISSIONS = {
-  'users.read': ['support', 'operator', 'owner'],
-  'users.suspend': ['support', 'operator', 'owner'],
-  'mailboxes.manage': ['operator', 'owner'],
-  'mailboxes.handover': ['owner'],
-  'users.plan': ['operator', 'owner'],
-  'users.role': ['owner'],
-  'reports.manage': ['support', 'operator', 'owner'],
-  'delivery.read': ['support', 'operator', 'owner'],
-  'domain.read': ['operator', 'owner'],
-  'settings.manage': ['operator', 'owner'],
-  'audit.read': ['operator', 'owner'],
-} satisfies Record<string, Role[]>;
-export type Permission = keyof typeof PERMISSIONS;
-export const may = (role: Role, p: Permission) => (PERMISSIONS[p] as Role[]).includes(role);
-export const permissionsOf = (role: Role) => (Object.keys(PERMISSIONS) as Permission[]).filter((p) => may(role, p));
-
-export async function staff(ctx: Ctx, req: FastifyRequest, permission: Permission): Promise<Viewer> {
-  const v = await viewer(ctx, req);
-  if (!may(v.role, permission)) throw new AppError(403, 'forbidden', "Your account doesn't have access to this.");
-  if (config.requireAdmin2fa && !v.totp_enabled_at) throw new AppError(403, 'two_step_required', 'Turn on two-step sign-in for your account to use the control panel.');
-  return v;
-}

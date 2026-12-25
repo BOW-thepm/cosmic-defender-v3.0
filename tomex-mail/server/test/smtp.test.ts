@@ -6,6 +6,7 @@ import nodemailer from 'nodemailer';
 import { dkimVerify } from 'mailauth';
 import { SMTPServer } from 'smtp-server';
 import { boot, config, delivery } from './helpers.ts';
+import { setOperationsMailbox } from '../src/services/operations.ts';
 import { inboundServer, processInbound } from '../src/services/inbound.ts';
 
 const t = await boot();
@@ -103,8 +104,8 @@ test('incoming: unknown mailboxes, relaying, forged senders and programs are ref
   await assert.rejects(send({ from: 'ceo@strict.example' }), /DMARC/);
   await assert.rejects(send({ from: 'security@tomex.com' }), /Unauthenticated/);
   await assert.rejects(send({ attachments: [{ filename: 'invoice.pdf.exe', content: 'MZ' }] }), /not accepted/);
-  await assert.rejects(send({ to: 'postmaster@tomex.com' }), /No such mailbox/); // nobody owns the service yet
-  await t.ctx.db.query(`update users set role = 'owner' where username = 'ada'`);
+  await assert.rejects(send({ to: 'postmaster@tomex.com' }), /No such mailbox/); // nobody has been chosen to read it yet
+  await setOperationsMailbox(t.ctx.db, 'Test', 'ada');
   for (const role of ['postmaster', 'abuse', 'dmarc']) await send({ to: `${role}@tomex.com`, subject: `For ${role}` });
   await processInbound(t.ctx);
   const owned = await ada.list();

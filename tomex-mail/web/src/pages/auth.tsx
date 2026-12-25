@@ -1,10 +1,12 @@
-import { useMutation } from '@tanstack/react-query';
-import { ArrowLeft, LoaderCircle } from 'lucide-react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { ArrowLeft, ChevronRight, LoaderCircle } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
-import { meQuery, post, queryClient, useConfig } from '../api.ts';
-import { isEmail } from '../format.ts';
-import { Logo, Stamp } from '../stamp.tsx';
+import { Link, useSearchParams } from 'react-router';
+import { accountsQuery, post, useConfig } from '../api.ts';
+import { fullDate, isEmail } from '../format.ts';
+import { inAccount } from '../session.ts';
+import { startWork, takeWork } from '../work.ts';
+import { Logo, Avatar } from '../brand.tsx';
 import { Button, Field, Notice, SecretKey, useAction, useLinkToken, useTitle } from '../ui.tsx';
 import { cleanUsername, useAvailability } from './landing.tsx';
 
@@ -17,54 +19,102 @@ export function Shell({ children, aside }: { children: ReactNode; aside?: ReactN
   );
 }
 
-/** Waits for the new account to load, so the guard on the next page never sees the old signed-out answer. */
-export const signedIn = () => queryClient.fetchQuery({ ...meQuery, staleTime: 0 });
+/** The other accounts signed in on this browser, each a full page load away. */
+export function AccountsHere({ except }: { except?: string }) {
+  const { data } = useQuery(accountsQuery);
+  return <>{data?.filter((a) => a.key !== except).map((a) => (
+    <a key={a.key} className="account-link" href={inAccount(a.key)}><Avatar address={a.address} name={a.firstName} size={36} /><span className="grow"><b className="cut">{a.firstName} {a.lastName}</b><span className="small muted cut">{a.address}</span></span><ChevronRight size={17} aria-hidden /></a>
+  ))}</>;
+}
 
+type SignIn = { step: 'done'; key: string } | { step: 'code'; ticket: string; twoStepOffAt: string | null };
 export function Login() {
   useTitle('Sign in');
   const [params] = useSearchParams();
-  const navigate = useNavigate();
+  const here = useQuery(accountsQuery).data ?? [];
   const [address, setAddress] = useState(params.get('u') ?? '');
   const [password, setPassword] = useState('');
-  const [ticket, setTicket] = useState<string | null>(null);
+  const [ticket, setTicket] = useState<Extract<SignIn, { step: 'code' }> | null>(null);
   const [code, setCode] = useState('');
+  const [lost, setLost] = useState(false);
   const action = useAction();
   const next = params.get('next');
-  const open = useConfig()?.publicService;
-  const done = async (r: { step: string; ticket?: string }) => {
-    if (r.step === 'code') return setTicket(r.ticket!);
-    await signedIn();
-    navigate(next?.startsWith('/') && !next.startsWith('//') ? next : '/mail/inbox', { replace: true });
+  const done = (r: SignIn) => {
+    if (r.step === 'code') return setTicket(r);
+    // The page someone was sent from is only opened again for the account it belongs to.
+    location.assign(next?.startsWith(inAccount(r.key, '/')) ? next : inAccount(r.key));
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    action.run(async () => done(ticket ? await post('/auth/login/code', { ticket, code }) : await post('/auth/login', { address, password })));
+    action.run(async () => done(ticket ? await post('/auth/login/code', { ticket: ticket.ticket, code }) : await post('/auth/login', { address, password })));
   };
+  const again = () => { setTicket(null); setLost(false); setCode(''); action.clear(); };
+  if (ticket && lost) return <LostPhone ticket={ticket.ticket} address={address} onBack={() => setLost(false)} onExpired={again} />;
   return (
     <Shell>
       <form className="stack" onSubmit={submit} noValidate>
         {ticket ? (
           <>
             <div><h1>Enter your code</h1><p className="muted">Open your authenticator app and type the 6-digit code for Tomex. A backup code works too.</p></div>
-            <Field label="Code" value={code} onChange={(e) => setCode(e.target.value)} autoFocus autoComplete="one-time-code" error={action.error?.message} />
+            {ticket.twoStepOffAt && <Notice>Two-step sign-in will be turned off on {fullDate(ticket.twoStepOffAt)}, and your password will then be enough. Signing in with a code calls that off.</Notice>}
+            <Field label="Code" value={code} onChange={(e) => { setCode(e.target.value); action.clear(); }} autoFocus autoComplete="one-time-code" error={action.error?.message} />
             <Button type="submit" kind="primary full" busy={action.busy}>Sign in</Button>
-            <button type="button" className="link-btn" onClick={() => { setTicket(null); setCode(''); action.clear(); }}>Use a different account</button>
+            <div className="row wrap" style={{ justifyContent: 'space-between' }}>
+              <button type="button" className="link-btn" onClick={() => { action.clear(); setLost(true); }}>Lost your phone and codes?</button>
+              <button type="button" className="link-btn" onClick={again}>Use a different account</button>
+            </div>
           </>
         ) : (
           <>
-            <h1>Sign in to Tomex</h1>
+            <div><h1>{here.length ? 'Add an account' : 'Sign in'}</h1>{here.length > 0 && <p className="muted">Each account has its own password and mailbox. The others stay signed in.</p>}</div>
+            {here.length > 0 && <nav className="accounts-here" aria-label="Signed in on this browser"><AccountsHere /></nav>}
             {action.general('address', 'password') && <Notice kind="bad">{action.general('address', 'password')}</Notice>}
-            <Field label="Tomex address" value={address} onChange={(e) => setAddress(e.target.value)} autoFocus autoComplete="username" autoCapitalize="none" spellCheck={false} error={action.on('address')} hint="You can leave out the part after @." />
-            <Field label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" error={action.on('password')} />
+            <Field label="Tomex address" value={address} onChange={(e) => { setAddress(e.target.value); action.clear(); }} autoFocus autoComplete="username" autoCapitalize="none" spellCheck={false} error={action.on('address')} hint="You can leave out the part after @." />
+            <Field label="Password" type="password" value={password} onChange={(e) => { setPassword(e.target.value); action.clear(); }} autoComplete="current-password" error={action.on('password')} />
             <Button type="submit" kind="primary full" busy={action.busy}>Sign in</Button>
-            <div className="row wrap" style={{ justifyContent: 'space-between' }}><Link to="/recover">Forgot your password?</Link>{open && <Link to="/register">Create an account</Link>}</div>
-            {open === false && <p className="small muted">Mailboxes are created by your Tomex administrator. New here? Open the link they sent you.</p>}
+            <div className="row wrap" style={{ justifyContent: 'space-between' }}><Link to="/recover">Forgot your password?</Link><Link to="/register">Create an account</Link></div>
           </>
         )}
       </form>
     </Shell>
   );
 }
+
+function LostPhone({ ticket, address, onBack, onExpired }: { ticket: string; address: string; onBack: () => void; onExpired: () => void }) {
+  const [recoveryKey, setKey] = useState('');
+  const [sent, setSent] = useState<string | null>(null);
+  const a = useAction();
+  if (sent) return <Shell><div className="stack">
+    <h1>Check your recovery inbox</h1><p>{sent === 'delayed' ? 'A link is waiting to be sent' : 'A link is on its way'}. Open it within an hour to start the 3-day wait. After that, your password alone will sign you in to {address}.</p>
+    {sent === 'off' && <Notice>Tomex can’t reach other email providers yet, so the link only arrives if your recovery email is another Tomex address.</Notice>}
+    <Link className="btn full" to="/login" reloadDocument>Back to sign in</Link>
+  </div></Shell>;
+  return <Shell><form className="stack" onSubmit={(e) => { e.preventDefault(); a.run(async () => { setSent((await post('/auth/two-step/lost', { ticket, recoveryKey })).sending); }); }} noValidate>
+    <div><h1>Turn off two-step sign-in</h1><p className="muted">For when you’ve lost both your authenticator app and your backup codes.</p></div>
+    <ol className="how"><li>Enter the recovery key you saved for this account.</li><li>Open the link we send to your confirmed recovery email.</li><li>Wait 3 days. Your inbox and recovery email are both told, and either can stop it.</li></ol>
+    <Field label="Recovery key" value={recoveryKey} onChange={(e) => { setKey(e.target.value); a.clear(); }} autoFocus autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" error={a.on('recoveryKey')} />
+    {a.general('recoveryKey') && <Notice kind="bad">{a.general('recoveryKey')}</Notice>}
+    <Button type="submit" kind="primary full" busy={a.busy}>Send the link</Button>
+    <div className="row wrap" style={{ justifyContent: 'space-between' }}><button type="button" className="link-btn" onClick={onBack}>I have a code</button><button type="button" className="link-btn" onClick={onExpired}>Start again</button></div>
+  </form></Shell>;
+}
+
+/** Both links from the recovery inbox. Opening one does nothing by itself, because some mail programs open links to check them. */
+function LinkStep({ title, about, verb, path, kind, done }: { title: string; about: ReactNode; verb: string; path: string; kind: string; done: (r: any) => ReactNode }) {
+  useTitle(title);
+  const token = useLinkToken();
+  const go = useMutation({ mutationFn: () => post(path, { token }) });
+  return <Shell><div className="stack">{go.isSuccess ? done(go.data) : <>
+    <h1>{title}</h1>{go.isError ? <Notice kind="bad">{go.error.message}</Notice> : about}
+    <Button kind={kind} busy={go.isPending} onClick={() => go.mutate()}>{verb}</Button><Link to="/login">Go to sign in</Link>
+  </>}</div></Shell>;
+}
+export const TwoStepOff = () => <LinkStep title="Start the 3-day wait?" path="/auth/two-step/start" kind="primary full" verb="Start the wait"
+  about={<p>After 3 days, the password alone will open this account. If you didn’t ask for this, close this page, then change your password and recovery key. Someone else has both.</p>}
+  done={(r) => <><h1>The wait has started</h1><p>Sign in with only your password after {fullDate(r.readyAt)}. If you find your phone or a backup code before then, signing in with it calls this off.</p><Link className="btn full" to="/login">Go to sign in</Link></>} />;
+export const TwoStepKeep = () => <LinkStep title="Keep two-step sign-in on?" path="/auth/two-step/cancel" kind="primary full" verb="Keep it on"
+  about={<p>This stops the request to turn it off.</p>}
+  done={() => <><h1>Two-step sign-in stays on</h1><p>If you didn’t make that request, someone has your password and recovery key. Sign in, change your password, and replace your recovery key under Security.</p><Link className="btn primary full" to="/login">Go to sign in</Link></>} />;
 
 const STEPS = ['Name', 'Address', 'Password', 'Recovery'];
 
@@ -80,14 +130,14 @@ export function Register() {
   const [params] = useSearchParams();
   const config = useConfig();
   const [step, setStep] = useState(0);
-  const [f, setF] = useState({ firstName: '', lastName: '', username: cleanUsername(params.get('u') ?? ''), password: '', confirm: '', recoveryEmail: '', recoveryPhone: '', acceptTerms: false });
+  const [f, setF] = useState({ firstName: '', lastName: '', username: cleanUsername(params.get('u') ?? ''), password: '', confirm: '', recoveryEmail: '', acceptTerms: false });
   const [touched, setTouched] = useState<Record<string, boolean>>({});
-  const [created, setCreated] = useState<{ recoveryKey: string; address: string } | null>(null);
+  const [created, setCreated] = useState<{ recoveryKey: string; address: string; key: string } | null>(null);
   const action = useAction();
   const { result, checking } = useAvailability(f.username);
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
-  useEffect(() => { if (moved.current) (heading.current?.parentElement?.parentElement?.querySelector<HTMLElement>('input') ?? heading.current)?.focus(); moved.current = true; }, [step]);
+  useEffect(() => { if (moved.current) (heading.current?.parentElement?.parentElement?.querySelector<HTMLElement>('input') ?? heading.current)?.focus(); moved.current = true; if (step > 0) startWork(); }, [step]);
 
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => {
     // Functional updates: password managers fill several fields before the next render.
@@ -104,10 +154,9 @@ export function Register() {
     password: f.password.length < 10 ? 'Use at least 10 characters.' : f.username && f.password.toLowerCase().includes(f.username) ? 'Leave your username out of your password.' : null,
     confirm: f.confirm === f.password ? null : "These passwords don't match.",
     recoveryEmail: !f.recoveryEmail || isEmail(f.recoveryEmail) ? null : 'Enter a complete email address, like name@example.com.',
-    recoveryPhone: !f.recoveryPhone || /^\+[1-9][\d ()-]{6,20}$/.test(f.recoveryPhone) ? null : 'Start with the country code, like +234 801 234 5678.',
     acceptTerms: f.acceptTerms ? null : 'Accept the terms and privacy policy to continue.',
   };
-  const fields = [['firstName', 'lastName'], ['username'], ['password', 'confirm'], ['recoveryEmail', 'recoveryPhone', 'acceptTerms']];
+  const fields = [['firstName', 'lastName'], ['username'], ['password', 'confirm'], ['recoveryEmail', 'acceptTerms']];
   const err = (k: string) => (touched[k] ? problems[k] : null) ?? action.on(k);
   const domain = config?.mailDomain ?? 'tomex.com';
   const ideas = [f.firstName, `${f.firstName}.${f.lastName}`, `${f.firstName[0] ?? ''}${f.lastName}`]
@@ -121,7 +170,7 @@ export function Register() {
     if (step < 3) return setStep(step + 1);
     action.run(async () => {
       try {
-        setCreated(await post('/auth/register', { ...f, confirm: undefined }));
+        setCreated(await post('/auth/register', { ...f, confirm: undefined, work: await takeWork() }));
       } catch (e2: any) {
         const back = fields.findIndex((s) => s.includes(e2.field));
         if (back >= 0) setStep(back);
@@ -130,10 +179,11 @@ export function Register() {
     });
   };
 
-  if (created) return <Welcome {...created} name={f.firstName} />;
+  if (config && !config.registrationOpen && !created) return <Shell><div className="stack"><h1>New accounts are paused</h1><p>Tomex isn’t opening new accounts at the moment. Existing accounts work as usual. Please try again later.</p><Link className="btn full" to="/login">Sign in</Link></div></Shell>;
+  if (created) return <Welcome recoveryKey={created.recoveryKey} address={created.address} account={created.key} name={f.firstName} />;
   const meter = strength(f.password);
   return (
-    <Shell aside={<div className="auth-aside" aria-hidden="true"><Stamp address={`${f.username || 'you'}@${domain}`} name={f.username || f.firstName || 'you'} size={220} /><p className="cut">{f.username || 'your.name'}@{domain}</p></div>}>
+    <Shell aside={<div className="auth-aside" aria-hidden="true"><Avatar address={`${f.username || 'you'}@${domain}`} name={f.username || f.firstName || 'you'} size={132} /><p className="cut">{f.username || 'your.name'}@{domain}</p></div>}>
       <form className="stack" onSubmit={submit} noValidate>
         <div className="row">
           {step > 0 && <button type="button" className="icon-btn" aria-label="Go back" onClick={() => setStep(step - 1)}><ArrowLeft size={20} /></button>}
@@ -162,10 +212,10 @@ export function Register() {
           <Field label="Type it again" type="password" value={f.confirm} onChange={set('confirm')} onBlur={blur('confirm')} error={err('confirm')} good={f.confirm && !problems.confirm && !problems.password ? 'Passwords match.' : null} autoComplete="new-password" maxLength={200} />
         </>}
         {step === 3 && <>
-          <div><h1 ref={heading} tabIndex={-1}>A way back in</h1><p className="muted">Both are optional. You’ll also get a recovery key on the next screen.</p></div>
+          <div><h1 ref={heading} tabIndex={-1}>A way back in</h1><p className="muted">A recovery email is optional, and you can add one later.</p></div>
           <Field label="Recovery email (optional)" type="email" value={f.recoveryEmail} onChange={set('recoveryEmail')} onBlur={blur('recoveryEmail')} error={err('recoveryEmail')} autoComplete="email"
-            hint={config && !config.outbound ? 'We can’t email outside addresses yet, so confirming it will have to wait. Your recovery key works today.' : 'We’ll send a link to confirm it.'} />
-          <Field label="Recovery phone (optional)" type="tel" value={f.recoveryPhone} onChange={set('recoveryPhone')} onBlur={blur('recoveryPhone')} error={err('recoveryPhone')} autoComplete="tel" hint="Saved for later. Recovery by text message isn’t available yet." />
+            hint={config && !config.outbound ? 'Tomex can’t email outside addresses yet, so only another Tomex address can be confirmed today.' : 'We’ll send a link to confirm it. Use an inbox only you can open, because whoever opens it can reset your password.'} />
+          {!f.recoveryEmail && <Notice><b>Without a recovery email</b><ul className="plain-list"><li>Your recovery key is the only way back if you forget your password.</li><li>If you turn on two-step sign-in and lose your phone, only a backup code will work.</li><li>Tomex can’t let you in without them, even if you can prove who you are.</li></ul></Notice>}
           <div className="field">
             <label className="check" style={{ fontWeight: 400 }}><input type="checkbox" checked={f.acceptTerms} onChange={(e) => { setF({ ...f, acceptTerms: e.target.checked }); }} aria-invalid={Boolean(err('acceptTerms'))} /><span>I accept the <Link to="/terms" target="_blank">terms</Link> and <Link to="/privacy" target="_blank">privacy policy</Link>.</span></label>
             {err('acceptTerms') && <p className="error" role="alert">{err('acceptTerms')}</p>}
@@ -179,24 +229,25 @@ export function Register() {
   );
 }
 
-function Welcome({ recoveryKey, address, name }: { recoveryKey: string; address: string; name: string }) {
+function Welcome({ recoveryKey, address, name, account }: { recoveryKey: string; address: string; name: string; account: string }) {
   useTitle('Your account is ready');
   const config = useConfig();
-  const navigate = useNavigate();
   const [saved, setSaved] = useState(false);
   const [nudge, setNudge] = useState(false);
-  const open = async () => { if (!saved) return setNudge(true); await signedIn(); navigate('/mail/inbox', { replace: true }); };
+  const open = (path?: string) => (saved ? location.assign(inAccount(account, path)) : setNudge(true));
   return (
-    <Shell aside={<div className="auth-aside arrived" aria-hidden="true"><Stamp address={address} name={name} size={220} /><p className="cut">{address}</p></div>}>
+    <Shell aside={<div className="auth-aside" aria-hidden="true"><Avatar address={address} name={name} size={132} /><p className="cut">{address}</p></div>}>
       <div className="stack">
-        <div><h1>{address} is yours</h1><p className="muted">Save your recovery key before you go on. It’s the only copy, and it lets you back in if you forget your password.</p></div>
+        <div><h1>{address} is yours</h1><p className="muted">Save your recovery key before you go on. It lets you back in if you forget your password, and this is the only copy.</p></div>
         <SecretKey value={recoveryKey} label="Recovery key" />
         {config && !(config.outbound && config.inbound) && <Notice>You can write to other Tomex addresses straight away. Mail to and from other providers isn’t connected yet.</Notice>}
         <div className="field">
           <label className="check" style={{ fontWeight: 400 }}><input type="checkbox" checked={saved} onChange={(e) => { setSaved(e.target.checked); setNudge(false); }} /><span>I’ve saved my recovery key somewhere safe.</span></label>
           {nudge && <p className="error" role="alert">Save the key and tick the box to continue.</p>}
         </div>
-        <Button kind="primary full" onClick={open}>Open my inbox</Button>
+        <Button kind="primary full" onClick={() => open('/account/security')}>Set up two-step sign-in</Button>
+        <Button kind="full" onClick={() => open()}>Open my inbox</Button>
+        <p className="small muted">Two-step sign-in is optional. We recommend it, because then a stolen password isn’t enough to read your mail.</p>
       </div>
     </Shell>
   );
@@ -258,12 +309,12 @@ export function Recover() {
 export function Verify() {
   useTitle('Confirm recovery email');
   const token = useLinkToken();
-  const confirm = useMutation({ mutationFn: () => post('/auth/verify-recovery', { token }), onSuccess: signedIn });
+  const confirm = useMutation({ mutationFn: () => post('/auth/verify-recovery', { token }) });
   return (
     <Shell>
       <div className="stack">
         <h1>{confirm.isSuccess ? 'Recovery email confirmed' : 'Confirm your recovery email'}</h1>
-        {confirm.isSuccess ? <><p>You can now use it to reset your password.</p><Link className="btn primary" to="/mail/inbox">Open Tomex</Link></>
+        {confirm.isSuccess ? <><p>You can now use it to reset your password.</p><Link className="btn primary" to="/">Open Tomex</Link></>
           : <>{confirm.isError ? <Notice kind="bad">{confirm.error.message}</Notice> : <p>Confirming lets Tomex send password reset links to this inbox.</p>}
             <Button kind="primary" busy={confirm.isPending} onClick={() => confirm.mutate()}>Confirm this address</Button></>}
       </div>

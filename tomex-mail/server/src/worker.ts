@@ -11,11 +11,12 @@ export const TRASH_DAYS = 30, QUARANTINE_DAYS = 30, LOG_DAYS = 90;
 
 export async function sweep(ctx: Ctx) {
   await purgeClosed(ctx);
-  // Only the holder of a working mailbox can have looked through Trash and Spam first. Everyone else's stays as it was.
+  // Someone who is suspended can't look through Trash and Junk first, so theirs stay as they were.
   await ctx.db.query(`delete from messages where folder in ('trash','spam') and trashed_at < now() - interval '${TRASH_DAYS} days'
-    and user_id in (select id from users where status in ('active','closing') and setup_pending is null)`);
+    and user_id in (select id from users where status in ('active','closing'))`);
   await ctx.db.query('delete from sessions where expires_at < now()');
   await ctx.db.query('delete from tokens where expires_at < now()');
+  await ctx.db.query('delete from recovery_requests where expires_at < now()');
   await ctx.db.query('delete from rate_limits where resets_at < now()');
   await ctx.db.query(`delete from inbound_log where last_at < now() - interval '${LOG_DAYS} days'`);
   await ctx.db.query(`delete from quarantine where created_at < now() - interval '${QUARANTINE_DAYS} days'`);

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Tomex Mail: company-controlled email",
+  "description": "Tomex Mail: an independent email service",
   "engines": {
     "node": ">=22.18"
   },
@@ -14,8 +14,7 @@
     "build": "vite build --config web/vite.config.ts",
     "seed": "node server/src/seed.ts",
     "migrate": "node server/src/migrate.ts",
-    "requeue": "node server/src/requeue.ts",
-    "admin": "node server/src/admin-cli.ts",
+    "ops": "node server/src/ops.ts",
     "typecheck": "tsc -p tsconfig.server.json && tsc -p tsconfig.web.json",
     "test": "node --test \"server/test/**/*.test.ts\"",
     "e2e": "node e2e/run.mjs"

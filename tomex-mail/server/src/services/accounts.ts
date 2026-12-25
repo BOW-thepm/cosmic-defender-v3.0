@@ -1,7 +1,6 @@
-import { config } from '../config.ts';
 import { type Client, type Ctx, type Viewer } from '../context.ts';
 import type { Queryable, Row } from '../db/index.ts';
-import { addressOf, isReserved, isSystemName, localKey, USERNAME, usernameKey } from '../lib/address.ts';
+import { addressOf, isReserved, localKey, USERNAME, usernameKey } from '../lib/address.ts';
 import {
   decoyHash, decryptField, encryptField, hashPassword, hashToken, matchTotp, newReadableKey, newToken, newTotpSecret, normalizeKey, verifyPassword,
 } from '../lib/crypto.ts';
@@ -20,17 +19,15 @@ export async function logEvent(q: Queryable, userId: string, kind: string, clien
 
 export type Availability = { available: boolean; reason?: 'invalid' | 'reserved' | 'taken'; message: string; suggestions: string[] };
 
-/** "company": an administrator is choosing, so role names like support@ and two-letter ones like hr@ are allowed. */
-export async function checkUsername(q: Queryable, raw: string, opts: { company?: boolean } = {}): Promise<Availability> {
+export async function checkUsername(q: Queryable, raw: string): Promise<Availability> {
   const username = raw.trim().toLowerCase();
   const no = (reason: Availability['reason'], message: string, suggestions: string[] = []) => ({ available: false, reason, message, suggestions });
-  const least = opts.company ? 2 : 3;
-  if (username.length < least) return no('invalid', `Use at least ${least} characters.`);
+  if (username.length < 3) return no('invalid', 'Use at least 3 characters.');
   if (username.length > 30) return no('invalid', 'Use 30 characters or fewer.');
   if (!/^[a-z]/.test(username)) return no('invalid', 'Start with a letter.');
   if (!USERNAME.test(username)) return no('invalid', 'Use letters, numbers, and single dots, hyphens or underscores between them.');
-  if (opts.company ? isSystemName(username) : isReserved(username)) return no('reserved', opts.company ? 'Tomex uses this address itself, so nobody can hold it.' : 'This address is reserved for Tomex.');
-  if (await isTaken(q, username)) return no('taken', `${addressOf(username)} is taken.`, opts.company ? [] : await suggest(q, username));
+  if (isReserved(username)) return no('reserved', 'This address is reserved for Tomex.');
+  if (await isTaken(q, username)) return no('taken', `${addressOf(username)} is taken.`, await suggest(q, username));
   return { available: true, message: `${addressOf(username)} is available.`, suggestions: [] };
 }
 
@@ -57,7 +54,7 @@ export function checkPassword(password: string, username: string) {
 }
 
 export interface Registration {
-  firstName: string; lastName: string; username: string; password: string; recoveryEmail?: string; recoveryPhone?: string;
+  firstName: string; lastName: string; username: string; password: string; recoveryEmail?: string;
 }
 
 export async function register(ctx: Ctx, input: Registration, client: Client) {
@@ -70,11 +67,9 @@ export async function register(ctx: Ctx, input: Registration, client: Client) {
   try {
     return await ctx.db.tx(async (q) => {
       const [user] = await q.query(
-        `insert into users (username, username_key, first_name, last_name, password_hash, recovery_email, recovery_phone, recovery_key_hash, terms_accepted_at, last_login_at)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,now(),now()) returning id`,
-        [username, usernameKey(username), input.firstName, input.lastName, passwordHash, input.recoveryEmail || null, input.recoveryPhone || null, hashToken(normalizeKey(recoveryKey))]);
-      await q.query('insert into mailbox_assignments (mailbox_id, holder_name, holder_contact, purpose, assigned_by) values ($1,$2,$3,$4,$5)',
-        [user!.id, `${input.firstName} ${input.lastName}`, input.recoveryEmail || null, 'Personal account', 'Signed up']);
+        `insert into users (username, username_key, first_name, last_name, password_hash, recovery_email, recovery_key_hash, terms_accepted_at, last_login_at)
+         values ($1,$2,$3,$4,$5,$6,$7,now(),now()) returning id`,
+        [username, usernameKey(username), input.firstName, input.lastName, passwordHash, input.recoveryEmail || null, hashToken(normalizeKey(recoveryKey))]);
       await logEvent(q, user!.id, 'account_created', client);
       await notifyInside(q, user!.id, 'welcome', `Welcome to Tomex, ${input.firstName}`, [
         `${addressOf(username)} is yours.`,
@@ -83,7 +78,7 @@ export async function register(ctx: Ctx, input: Registration, client: Client) {
         'To protect your account further, turn on two-step sign-in under Account, then Security.',
       ]);
       if (input.recoveryEmail) await sendSystemMail(q, user!.id, input.recoveryEmail, 'verify_recovery');
-      return { token: await createSession(q, user!.id, client), recoveryKey, address: addressOf(username) };
+      return { id: user!.id as string, token: await createSession(q, user!.id, client), recoveryKey, address: addressOf(username) };
     });
   } catch (err: any) {
     if (err.code === '23505') throw new AppError(409, 'taken', `${addressOf(username)} was just taken.`, 'username');
@@ -98,22 +93,18 @@ export async function createSession(q: Queryable, userId: string, client: Client
   return token;
 }
 
-/** What the two sets of limits are called when there are no plans to buy. */
-export const LIMIT_NAMES: Record<string, string> = { free: 'Standard', premium: 'Extended' };
+/** Names an account in web addresses, cookies and requests. It says nothing about who holds it. */
+export const accountKey = (id: string) => id.replace(/-/g, '').slice(0, 12);
 
-export async function viewerFor(q: Queryable, token: string | undefined): Promise<Viewer | null> {
+/** Opens a session, and only for the account the page says it belongs to. A tab can't act for any other one. */
+export async function viewerFor(q: Queryable, token: string | undefined, key: string): Promise<Viewer | null> {
   if (!token) return null;
   const [row] = await q.query(
-    `select u.*, s.id as session_id, s.last_seen_at, s.created_at as session_created_at, p.name as plan_name, p.storage_bytes, p.daily_send_limit, p.max_labels, p.max_rules,
-            p.schedule_send, p.custom_accent, p.priority_support
-     from sessions s join users u on u.id = s.user_id join plans p on p.id = u.plan_id
+    `select u.*, s.id as session_id, s.last_seen_at, p.storage_bytes, p.daily_send_limit, p.max_labels, p.max_rules, p.schedule_send, p.custom_accent,
+            r.ready_at as two_step_off_at
+     from sessions s join users u on u.id = s.user_id join plans p on p.id = u.plan_id left join recovery_requests r on r.user_id = u.id and r.expires_at > now()
      where s.token_hash = $1 and s.expires_at > now() and u.status = 'active'`, [hashToken(token)]);
-  if (!row) return null;
-  // Without public plans there is nothing to upgrade to, so every company mailbox has every feature.
-  if (!config.publicService) {
-    row.schedule_send = row.custom_accent = true;
-    row.plan_name = LIMIT_NAMES[row.plan_id] ?? row.plan_name;
-  }
+  if (!row || accountKey(row.id) !== key) return null;
   if (Date.now() - row.last_seen_at.getTime() > 5 * 60_000) await q.query('update sessions set last_seen_at = now() where id = $1', [row.session_id]);
   return row as Viewer;
 }
@@ -127,9 +118,9 @@ const findAccount = async (q: Queryable, identifier: string) => {
 
 const canSignIn = (user: Row) => ['active', 'closing'].includes(user.status);
 /** Said only to someone who already gave the right password. */
-const closedTo = (user: Row) => new AppError(403, user.status, `This mailbox is ${user.status}. Contact ${config.publicService ? 'Tomex support' : 'your Tomex administrator'}.`);
+const closedTo = (user: Row) => new AppError(403, user.status, `This account is suspended. Its mail is kept. If you think that’s a mistake, write to ${addressOf('abuse')} from another address.`);
 
-export type LoginResult = { step: 'done'; token: string; reopened: boolean } | { step: 'code'; ticket: string };
+export type LoginResult = { step: 'done'; id: string; token: string; reopened: boolean } | { step: 'code'; ticket: string; twoStepOffAt: Date | null };
 
 export async function login(ctx: Ctx, identifier: string, password: string, client: Client): Promise<LoginResult> {
   const { user, key } = await findAccount(ctx.db, identifier);
@@ -142,7 +133,11 @@ export async function login(ctx: Ctx, identifier: string, password: string, clie
   }
   if (!canSignIn(user)) throw closedTo(user);
   await clearLimit(ctx.db, `login:${key}`);
-  if (user.totp_enabled_at) return { step: 'code', ticket: await issueToken(ctx.db, user.id, 'login_2fa', 10) };
+  if (user.totp_enabled_at) {
+    const [asked] = await ctx.db.query('select ready_at, ready_at <= now() as ready from recovery_requests where user_id = $1 and expires_at > now()', [user.id]);
+    if (!asked?.ready) return { step: 'code', ticket: await issueToken(ctx.db, user.id, 'login_2fa', 15), twoStepOffAt: asked?.ready_at ?? null };
+    await dropTwoStep(ctx, user.id, client, user.id);
+  }
   return finishLogin(ctx, user, client);
 }
 
@@ -154,6 +149,7 @@ export async function loginWithCode(ctx: Ctx, ticket: string, code: string, clie
   await spendCode(ctx.db, row, code);
   await clearLimit(ctx.db, `code:${row.id}`);
   await ctx.db.query('delete from tokens where token_hash = $1', [hashToken(ticket)]);
+  await callOff(ctx.db, row.id, client); // whoever has the codes doesn't need them turned off
   return finishLogin(ctx, row, client);
 }
 
@@ -176,11 +172,11 @@ async function spendCode(q: Queryable, user: Row, code: string) {
 async function finishLogin(ctx: Ctx, user: Row, client: Client): Promise<LoginResult> {
   return ctx.db.tx(async (q) => {
     const [seen] = await q.query(
-      `select 1 from security_events where user_id = $1 and user_agent = $2 and kind in ('sign_in','account_created','mailbox_set_up') limit 1`, [user.id, client.userAgent.slice(0, 400)]);
+      `select 1 from security_events where user_id = $1 and user_agent = $2 and kind in ('sign_in','account_created') limit 1`, [user.id, client.userAgent.slice(0, 400)]);
     const reopened = user.status === 'closing';
-    // The state is checked again here: a mailbox suspended while its holder was typing must stay suspended.
+    // The state is checked again here: an account suspended while its holder was typing must stay suspended.
     const [open] = await q.query(`update users set last_login_at = now(), status = 'active', close_after = null where id = $1 and status in ('active','closing') and password_hash = $2 returning id`, [user.id, user.password_hash]);
-    if (!open) throw new AppError(403, 'unavailable', 'This mailbox was just changed by an administrator. Try signing in again.');
+    if (!open) throw new AppError(403, 'unavailable', 'This account was just changed. Try signing in again.');
     await logEvent(q, user.id, 'sign_in', client);
     if (reopened) await logEvent(q, user.id, 'account_reopened', client);
     if (!seen) {
@@ -189,7 +185,7 @@ async function finishLogin(ctx: Ctx, user: Row, client: Client): Promise<LoginRe
         "If this was you, there's nothing to do. If not, change your password and sign out other devices under Account, then Security.",
       ]);
     }
-    return { step: 'done', token: await createSession(q, user.id, client), reopened };
+    return { step: 'done', id: user.id, token: await createSession(q, user.id, client), reopened };
   });
 }
 
@@ -212,14 +208,14 @@ export async function requestReset(ctx: Ctx, identifier: string, client: Client)
   const { user, key } = await findAccount(ctx.db, identifier);
   await limit(ctx.db, `reset:${key}`, 5, 3600, 'Too many reset requests.');
   await limit(ctx.db, `reset-ip:${client.ip}`, 20, 3600, 'Too many reset requests.');
-  if (!user || !canSignIn(user) || user.setup_pending || !user.recovery_email_verified_at) return;
+  if (!user || !canSignIn(user) || !user.recovery_email_verified_at) return;
   await ctx.db.tx((q) => sendSystemMail(q, user.id, user.recovery_email, 'password_reset'));
   await logEvent(ctx.db, user.id, 'reset_requested', client);
 }
 
-/** An administrator may hand the mailbox on while a request is running. The previous holder's request must then change nothing. */
-const STILL_THEIRS = `setup_pending is null and status in ('active','closing')`;
-const changedUnderneath = () => new AppError(409, 'unavailable', 'This mailbox was just changed by an administrator. Sign in again.');
+/** An account can be suspended while a request is running. */
+const OPEN = `status in ('active','closing')`;
+const changedUnderneath = () => new AppError(409, 'unavailable', 'This account was just changed. Sign in again.');
 const usedLink = () => new AppError(400, 'link_expired', 'This link has expired or was already used. Ask for a new one.');
 
 export async function resetWithToken(ctx: Ctx, token: string, password: string, client: Client) {
@@ -248,11 +244,12 @@ export async function setPassword(ctx: Ctx, userId: string, password: string, cl
   await ctx.db.tx(async (q) => {
     // Spending the link and changing the password happen together, so one link can't be used twice at once.
     if (opts.claim && !(await q.query('delete from tokens where token_hash = $1 and expires_at > now() returning user_id', [hashToken(opts.claim)])).length) throw usedLink();
-    const [done] = await q.query(`update users set password_hash = $2, recovery_key_hash = coalesce($3, recovery_key_hash) where id = $1 and ${STILL_THEIRS} returning id`,
+    const [done] = await q.query(`update users set password_hash = $2, recovery_key_hash = coalesce($3, recovery_key_hash) where id = $1 and ${OPEN} returning id`,
       [userId, hash, newKey && hashToken(normalizeKey(newKey))]);
     if (!done) throw changedUnderneath();
     await q.query('delete from sessions where user_id = $1 and ($2::uuid is null or id <> $2::uuid)', [userId, opts.keepSession ?? null]);
     await q.query('delete from tokens where user_id = $1', [userId]);
+    await q.query('delete from recovery_requests where user_id = $1', [userId]);
     await logEvent(q, userId, kind, client);
     await notifyInside(q, userId, 'security', 'Your password was changed', [
       `Your Tomex password was changed from ${describeDevice(client.userAgent)}. Other devices have been signed out.`,
@@ -268,17 +265,16 @@ export async function requirePassword(ctx: Ctx, viewer: Viewer, password: string
   await clearLimit(ctx.db, `confirm:${viewer.id}`);
 }
 
-export async function updateRecovery(ctx: Ctx, viewer: Viewer, email: string | null, phone: string | null, client: Client) {
+export async function updateRecovery(ctx: Ctx, viewer: Viewer, email: string | null, client: Client) {
   if (email && localKey(email) === viewer.username_key) throw new AppError(400, 'invalid', "Use an address other than this one, so you can reach it when you're locked out.", 'recoveryEmail');
-  if (!email && !config.publicService) throw new AppError(400, 'invalid', 'A company mailbox needs a recovery email, so you can always get back in.', 'recoveryEmail');
   await ctx.db.tx(async (q) => {
-    if (viewer.role === 'owner' && email && !config.publicService) await checkOwnerRecovery(q, viewer.id, email, 'recoveryEmail');
     const changed = (email ?? '') !== (viewer.recovery_email ?? '');
-    const [done] = await q.query(`update users set recovery_email = $2, recovery_phone = $3, recovery_email_verified_at = case when $4 then null else recovery_email_verified_at end where id = $1 and ${STILL_THEIRS} returning id`,
-      [viewer.id, email, phone, changed]);
+    const [done] = await q.query(`update users set recovery_email = $2, recovery_email_verified_at = case when $3 then null else recovery_email_verified_at end where id = $1 and ${OPEN} returning id`,
+      [viewer.id, email, changed]);
     if (!done) throw changedUnderneath();
     if (changed) {
-      await q.query(`delete from tokens where user_id = $1 and kind in ('verify_recovery','password_reset')`, [viewer.id]);
+      await q.query(`delete from tokens where user_id = $1 and kind in ('verify_recovery','password_reset','two_step_start','two_step_cancel')`, [viewer.id]);
+      await q.query('delete from recovery_requests where user_id = $1', [viewer.id]);
       await notifyInside(q, viewer.id, 'security', 'Your recovery email was changed', [email ? `Your recovery email is now ${email}. Confirm it from that inbox to use it.` : 'Your recovery email was removed.']);
       // The old address hears about it too: whoever took over a mailbox would change this first, and could delete the notice inside it.
       if (viewer.recovery_email && viewer.recovery_email_verified_at) await sendSystemMail(q, viewer.id, viewer.recovery_email, 'recovery_changed');
@@ -288,25 +284,15 @@ export async function updateRecovery(ctx: Ctx, viewer: Viewer, email: string | n
   });
 }
 
-/** An owner's way back in must not depend on Tomex itself, nor on the inbox another owner depends on. */
-export async function checkOwnerRecovery(q: Queryable, id: string | null, email: string, field: string) {
-  if (localKey(email) !== null) throw new AppError(400, 'invalid', 'An owner needs a recovery email outside Tomex, so they can get back in when Tomex mail is down.', field);
-  const [shared] = await q.query(`select 1 from users where role = 'owner' and status <> 'archived' and lower(recovery_email) = lower($1) and ($2::uuid is null or id <> $2::uuid)`, [email, id]);
-  if (shared) throw new AppError(409, 'shared', 'Another owner already uses this recovery email. Each owner needs their own, so losing one inbox can’t lock out both.', field);
-}
-
 export async function rotateRecoveryKey(ctx: Ctx, viewer: Viewer, client: Client) {
   const key = newReadableKey(5);
-  const [done] = await ctx.db.query(`update users set recovery_key_hash = $2 where id = $1 and ${STILL_THEIRS} returning id`, [viewer.id, hashToken(normalizeKey(key))]);
+  const [done] = await ctx.db.query(`update users set recovery_key_hash = $2 where id = $1 and ${OPEN} returning id`, [viewer.id, hashToken(normalizeKey(key))]);
   if (!done) throw changedUnderneath();
   await logEvent(ctx.db, viewer.id, 'recovery_key_replaced', client);
   return key;
 }
 
 // --- Two-step sign-in ---
-
-/** How long after signing in someone may set up two-step sign-in without typing their password again. */
-export const FRESH_MS = 10 * 60_000;
 
 export async function beginTotp(ctx: Ctx, viewer: Viewer) {
   if (viewer.totp_enabled_at) throw new AppError(409, 'already_on', 'Two-step sign-in is already on.');
@@ -322,40 +308,113 @@ export async function enableTotp(ctx: Ctx, viewer: Viewer, code: string, client:
   await limit(ctx.db, `code:${viewer.id}`, 8, 900, 'Too many codes tried.');
   const step = matchTotp(decryptField(viewer.totp_secret_enc), code.replace(/\s/g, ''), 0);
   if (step === null) throw new AppError(400, 'bad_code', "That code didn't match. Check your phone's clock is set automatically, then try the next code.", 'code');
-  const codes = Array.from({ length: 10 }, () => newReadableKey(2));
-  await ctx.db.tx(async (q) => {
+  return ctx.db.tx(async (q) => {
     const [done] = await q.query('update users set totp_enabled_at = now(), totp_last_step = $2 where id = $1 and totp_secret_enc = $3 returning id', [viewer.id, step, viewer.totp_secret_enc]);
     if (!done) throw changedUnderneath();
-    await q.query('delete from backup_codes where user_id = $1', [viewer.id]);
-    for (const c of codes) await q.query('insert into backup_codes values ($1,$2)', [viewer.id, hashToken(normalizeKey(c))]);
+    const codes = await writeCodes(q, viewer.id);
     // Anything signed in with a password alone has to come back with a code.
     await q.query('delete from sessions where user_id = $1 and id <> $2', [viewer.id, viewer.session_id]);
     await logEvent(q, viewer.id, 'two_step_on', client);
     await notifyInside(q, viewer.id, 'security', 'Two-step sign-in is on', ["Signing in now needs your password and a code from your authenticator app. Keep your backup codes somewhere you can reach without your phone."]);
+    return codes;
   });
+}
+
+async function writeCodes(q: Queryable, userId: string) {
+  const codes = Array.from({ length: 10 }, () => newReadableKey(2));
+  await q.query('delete from backup_codes where user_id = $1', [userId]);
+  for (const c of codes) await q.query('insert into backup_codes values ($1,$2)', [userId, hashToken(normalizeKey(c))]);
   return codes;
 }
 
-/** Where everyone must use it, this is how someone moves to a new phone, and it takes a code as well as the password. */
-export async function disableTotp(ctx: Ctx, viewer: Viewer, client: Client, code?: string) {
-  if (config.requireTwoStep) {
-    await limit(ctx.db, `code:${viewer.id}`, 8, 900, 'Too many codes tried.');
-    await spendCode(ctx.db, viewer, code ?? '');
-    await clearLimit(ctx.db, `code:${viewer.id}`);
-  }
-  await ctx.db.tx(async (q) => {
-    const [done] = await q.query('update users set totp_enabled_at = null, totp_secret_enc = null, totp_last_step = 0 where id = $1 and totp_secret_enc = $2 returning id', [viewer.id, viewer.totp_secret_enc]);
-    if (!done) throw changedUnderneath();
-    await q.query('delete from backup_codes where user_id = $1', [viewer.id]);
-    await logEvent(q, viewer.id, 'two_step_off', client);
-    await notifyInside(q, viewer.id, 'security', 'Two-step sign-in is off', [config.requireTwoStep ? "The old authenticator no longer works, and mail is locked until a new one is set up. If you didn't do this, change your password now." : "Your account now needs only a password. If you didn't do this, change your password now."]);
+/** A password alone isn't enough to touch two-step sign-in, or stealing the password would undo the second step. */
+async function requireCode(ctx: Ctx, viewer: Viewer, code: string) {
+  if (!viewer.totp_enabled_at) throw new AppError(409, 'not_on', 'Two-step sign-in is off.');
+  await limit(ctx.db, `code:${viewer.id}`, 8, 900, 'Too many codes tried.');
+  await spendCode(ctx.db, viewer, code);
+  await clearLimit(ctx.db, `code:${viewer.id}`);
+}
+
+export async function replaceBackupCodes(ctx: Ctx, viewer: Viewer, code: string, client: Client) {
+  await requireCode(ctx, viewer, code);
+  return ctx.db.tx(async (q) => {
+    const codes = await writeCodes(q, viewer.id);
+    await logEvent(q, viewer.id, 'backup_codes_replaced', client);
+    await notifyInside(q, viewer.id, 'security', 'Your backup codes were replaced', ["The old ones no longer work. If you didn't do this, change your password now."]);
+    return codes;
   });
+}
+
+export async function disableTotp(ctx: Ctx, viewer: Viewer, client: Client, code: string) {
+  await requireCode(ctx, viewer, code);
+  await dropTwoStep(ctx, viewer.id, client);
+}
+
+/** "asked": the delayed request that allows this. It is spent here, so a request called off a moment ago changes nothing. */
+async function dropTwoStep(ctx: Ctx, userId: string, client: Client, asked?: string) {
+  await ctx.db.tx(async (q) => {
+    const spent = await q.query('delete from recovery_requests where user_id = $1 and ($2::uuid is null or ready_at <= now()) returning user_id', [userId, asked ?? null]);
+    const [done] = !asked || spent.length ? await q.query(`update users set totp_enabled_at = null, totp_secret_enc = null, totp_last_step = 0 where id = $1 and totp_enabled_at is not null and ${OPEN} returning id`, [userId]) : [];
+    if (!done) throw changedUnderneath();
+    await q.query('delete from backup_codes where user_id = $1', [userId]);
+    await logEvent(q, userId, asked ? 'two_step_recovered' : 'two_step_off', client);
+    await notifyInside(q, userId, 'security', 'Two-step sign-in is off', ["Your account now needs only a password. If you didn't do this, change your password now."]);
+  });
+}
+
+// --- Lost phone and lost codes ---
+
+/**
+ * The slow way back for someone who has lost their phone and every backup code. It takes the password, the recovery key and
+ * the recovery inbox together, then waits, while the account and that inbox are warned and can call it off.
+ * Nobody at Tomex can do it for them, or make it quicker.
+ */
+export const WAIT_DAYS = 3, WINDOW_DAYS = 7;
+
+export async function askTwoStepOff(ctx: Ctx, ticket: string, recoveryKey: string, client: Client) {
+  const [user] = await ctx.db.query(`select u.* from tokens t join users u on u.id = t.user_id where t.token_hash = $1 and t.kind = 'login_2fa' and t.expires_at > now()`, [hashToken(ticket)]);
+  if (!user) throw new AppError(401, 'ticket_expired', 'This sign-in took too long. Enter your password again.');
+  await limit(ctx.db, `recover-key:${user.username_key}`, 5, 3600, 'Too many recovery attempts.');
+  if (hashToken(normalizeKey(recoveryKey)) !== user.recovery_key_hash) throw new AppError(400, 'bad_key', "That isn't the recovery key for this account.", 'recoveryKey');
+  if (!user.recovery_email_verified_at) throw new AppError(409, 'no_recovery_email', 'This account has no confirmed recovery email, so two-step sign-in can only be passed with the app or a backup code. Tomex can’t turn it off for you, because it has no way to tell you from someone who stole your password.');
+  await ctx.db.tx((q) => sendSystemMail(q, user.id, user.recovery_email, 'two_step_start'));
+  await logEvent(ctx.db, user.id, 'two_step_recovery_asked', client);
+}
+
+export async function startTwoStepOff(ctx: Ctx, token: string, client: Client) {
+  return ctx.db.tx(async (q) => {
+    const [row] = await q.query(`delete from tokens where token_hash = $1 and kind = 'two_step_start' and expires_at > now() returning user_id`, [hashToken(token)]);
+    const [user] = row ? await q.query(`select id, recovery_email from users where id = $1 and totp_enabled_at is not null and recovery_email_verified_at is not null and ${OPEN}`, [row.user_id]) : [];
+    if (!user) throw usedLink();
+    // Asking again doesn't start the wait afresh, and doesn't shorten it.
+    await q.query('delete from recovery_requests where user_id = $1 and expires_at <= now()', [user.id]);
+    await q.query(`insert into recovery_requests (user_id, ready_at, expires_at) values ($1, now() + make_interval(days => $2), now() + make_interval(days => $3)) on conflict do nothing`, [user.id, WAIT_DAYS, WAIT_DAYS + WINDOW_DAYS]);
+    const [asked] = await q.query('select ready_at from recovery_requests where user_id = $1', [user.id]);
+    await logEvent(q, user.id, 'two_step_recovery_started', client);
+    await notifyInside(q, user.id, 'security', 'Two-step sign-in will be turned off in 3 days', [
+      `Someone with your password, your recovery key and access to your recovery inbox asked to turn it off, from ${describeDevice(client.userAgent)}.`,
+      "If this wasn't you, open Account, then Security, and choose Keep two-step sign-in on. Then change your password and replace your recovery key.",
+    ]);
+    await sendSystemMail(q, user.id, user.recovery_email, 'two_step_cancel');
+    return { readyAt: asked!.ready_at as Date };
+  });
+}
+
+async function callOff(q: Queryable, userId: string, client: Client) {
+  const gone = await q.query('delete from recovery_requests where user_id = $1 returning user_id', [userId]);
+  await q.query(`delete from tokens where user_id = $1 and kind in ('two_step_start','two_step_cancel')`, [userId]);
+  if (gone.length) await logEvent(q, userId, 'two_step_recovery_cancelled', client);
+  return gone.length > 0;
+}
+export const keepTwoStep = (ctx: Ctx, viewer: Viewer, client: Client) => ctx.db.tx((q) => callOff(q, viewer.id, client));
+export async function cancelTwoStepOff(ctx: Ctx, token: string, client: Client) {
+  const [row] = await ctx.db.query(`select user_id from tokens where token_hash = $1 and kind = 'two_step_cancel' and expires_at > now()`, [hashToken(token)]);
+  if (!row || !(await ctx.db.tx((q) => callOff(q, row.user_id, client)))) throw new AppError(400, 'link_expired', 'There is nothing left to cancel. The request was already called off or has ended.');
 }
 
 // --- Closing an account ---
 
 export async function closeAccount(ctx: Ctx, viewer: Viewer, client: Client) {
-  if (viewer.role !== 'member') throw new AppError(409, 'staff', 'Staff accounts must have their role removed before they can be closed.');
   await ctx.db.tx(async (q) => {
     await q.query(`update users set status = 'closing', close_after = now() + make_interval(days => $2) where id = $1`, [viewer.id, CLOSE_DAYS]);
     await q.query('delete from sessions where user_id = $1', [viewer.id]);
