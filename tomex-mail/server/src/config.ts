@@ -38,6 +38,12 @@ function need(name: string): string {
   return env[name];
 }
 
+function megabytes(name: string, fallback: number): number {
+  const n = Number(env[name] || fallback);
+  if (!(n >= 64)) throw new Error(`${name} must be a number of megabytes, 64 or more.`);
+  return n * 1024 * 1024;
+}
+
 export const config = {
   root,
   production,
@@ -49,8 +55,8 @@ export const config = {
   origin: env.APP_ORIGIN ?? (env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : `http://localhost:${env.PORT ?? 4000}`),
   /** Set only when running behind a reverse proxy that overwrites X-Forwarded-For. */
   trustProxy: vercel || env.TRUST_PROXY === 'true',
-  mailDomain: (env.MAIL_DOMAIN ?? 'tomex.com').toLowerCase(),
-  mailHost: env.MAIL_HOST ?? `mx1.${env.MAIL_DOMAIN ?? 'tomex.com'}`,
+  mailDomain: (env.MAIL_DOMAIN || 'tomex.com').toLowerCase(),
+  mailHost: env.MAIL_HOST || `mx1.${env.MAIL_DOMAIN || 'tomex.com'}`,
   secret: secret('APP_SECRET'),
   internalSecret: secret('INTERNAL_SECRET'),
   databaseUrl: env.DATABASE_URL,
@@ -67,14 +73,24 @@ export const config = {
   } : undefined,
   outbound: {
     smtpUrl: env.OUTBOUND_SMTP_URL,
+    /** Production refuses to hand mail to a relay over an unencrypted connection, except one on this same machine. "off" turns that rule off. */
+    requireTls: production && env.OUTBOUND_TLS !== 'off',
     dkimSelector: env.DKIM_SELECTOR ?? 'tomex1',
     dkimKey: env.DKIM_PRIVATE_KEY_FILE ? readFileSync(env.DKIM_PRIVATE_KEY_FILE, 'utf8') : undefined,
   },
   inbound: {
     port: env.INBOUND_SMTP_PORT ? Number(env.INBOUND_SMTP_PORT) : undefined,
-    tlsCert: env.INBOUND_TLS_CERT_FILE ? readFileSync(env.INBOUND_TLS_CERT_FILE) : undefined,
-    tlsKey: env.INBOUND_TLS_KEY_FILE ? readFileSync(env.INBOUND_TLS_KEY_FILE) : undefined,
+    /** Read again while running, so a renewed certificate is picked up without a restart. */
+    tlsCertFile: env.INBOUND_TLS_CERT_FILE, tlsKeyFile: env.INBOUND_TLS_KEY_FILE,
+    /** Messages still arriving wait here, up to this much in total. It should be a disk, not memory. */
+    spoolDir: resolve(env.SPOOL_DIR || join(dataDir, 'spool')), spoolBytes: megabytes('SPOOL_MB', 1024),
   },
+  /** How much of this machine's memory large messages may use at once, in each process. */
+  workMemory: megabytes('WORK_MEMORY_MB', 400),
+  /** An outside spam filter (Rspamd). Without it, or while it is down, Tomex's own rules decide. */
+  spamFilter: env.SPAM_FILTER_URL ? { url: env.SPAM_FILTER_URL.replace(/\/+$/, ''), password: env.SPAM_FILTER_PASSWORD } : undefined,
+  /** Alerts are also posted here, so that they arrive when Tomex's own mail doesn't. */
+  alertWebhook: env.ALERT_WEBHOOK_URL,
   clamd: env.CLAMD_HOST ? { host: env.CLAMD_HOST, port: Number(env.CLAMD_PORT ?? 3310) } : undefined,
   maxAttachmentBytes: 20 * 1024 * 1024,
   maxMessageBytes: 25 * 1024 * 1024,
@@ -85,8 +101,15 @@ export const config = {
 };
 export type Config = typeof config;
 
+/** Addresses are permanent, so production never guesses the domain they live on. */
+export function assertDomain() {
+  if (config.production && !env.MAIL_DOMAIN) throw new Error('MAIL_DOMAIN is required in production. Set it to the domain that addresses end in.');
+  if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/.test(config.mailDomain)) throw new Error('MAIL_DOMAIN must be a domain such as example.com.');
+}
+
 /** Called before serving anything. One-off tasks such as migrations run without the secrets. */
 export function assertReady() {
+  assertDomain();
   if (!config.internalSecret) throw new Error('INTERNAL_SECRET is required in production.');
   if (!config.secret && config.processes.includes('api')) throw new Error('APP_SECRET is required in production.');
   if (config.secret && config.secret === config.internalSecret) throw new Error('APP_SECRET and INTERNAL_SECRET must be different.');

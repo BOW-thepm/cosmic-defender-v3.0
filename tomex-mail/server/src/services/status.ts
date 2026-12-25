@@ -6,22 +6,26 @@ import { createPublicKey } from 'node:crypto';
 import { hostname } from 'node:os';
 import { config } from '../config.ts';
 import type { Queryable } from '../db/index.ts';
+import { certificateExpires } from '../lib/certificate.ts';
+import { recentFaults } from '../lib/log.ts';
 import { scannerVersion } from '../lib/clamav.ts';
 import { signInternal, verifyInternal } from '../lib/crypto.ts';
 
 export const BEAT_SECONDS = 15, STALE_SECONDS = 90;
 export type Role = 'worker' | 'smtp';
 
+/** The database keeps an object's keys in an order of its own. */
+const sorted = (o: object) => Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1));
 const seal = (role: string, instance: string, info: { at: number; [k: string]: unknown }) =>
-  `${role}\n${instance}\n${JSON.stringify(Object.entries(info).filter(([k]) => k !== 'sig').sort(([a], [b]) => (a < b ? -1 : 1)))}`;
+  `${role}\n${instance}\n${JSON.stringify(sorted(info).filter(([k]) => k !== 'sig').map(([k, v]) => [k, v && typeof v === 'object' ? sorted(v) : v]))}`;
 
 async function describe(role: Role) {
   const { outbound, inbound } = config;
-  if (role === 'smtp') return { mailHost: config.mailHost, port: inbound.port!, tls: Boolean(inbound.tlsCert) };
+  if (role === 'smtp') return { mailHost: config.mailHost, port: inbound.port!, tls: Boolean(inbound.tlsCertFile && inbound.tlsKeyFile), tlsExpires: certificateExpires(), faults: recentFaults() };
   let scanner = 'none';
   if (config.clamd) scanner = await scannerVersion().catch(() => 'down');
   return {
-    outbound: Boolean(outbound.smtpUrl), dkimSelector: outbound.dkimSelector, scanner,
+    faults: recentFaults(), outbound: Boolean(outbound.smtpUrl), dkimSelector: outbound.dkimSelector, scanner,
     dkimPublic: outbound.dkimKey ? createPublicKey(outbound.dkimKey).export({ type: 'spki', format: 'der' }).toString('base64') : null,
   };
 }
@@ -41,6 +45,10 @@ export interface MailStatus {
   /** Unix seconds of the last valid note from either process. */
   lastSeen: number | null;
   outbound: boolean; inbound: boolean; inboundTls: boolean; mailHosts: string[];
+  /** When the incoming server's certificate ends, in unix seconds. */
+  tlsExpires: number | null;
+  /** How often each part failed in the last ten minutes, over all running processes. */
+  faults: Record<string, number>;
   scanner: string; dkimSelector: string; dkimPublic: string | null;
 }
 
@@ -52,11 +60,13 @@ export async function mailStatus(q: Queryable): Promise<MailStatus> {
   const of = (role: Role) => rows.filter((r) => r.role === role);
   const fresh = (r: any) => r.now - r.info.at < STALE_SECONDS;
   const state = (role: Role) => (!of(role).length ? 'never' : of(role).some(fresh) ? 'up' : 'down');
+  const faults: Record<string, number> = {};
+  for (const r of rows.filter(fresh)) for (const [part, n] of Object.entries(r.info.faults ?? {})) faults[part] = (faults[part] ?? 0) + Number(n);
   const worker = of('worker')[0]?.info, smtp = of('smtp')[0]?.info;
   return {
     worker: state('worker'), smtp: state('smtp'), lastSeen: rows[0]?.info.at ?? null,
     outbound: worker?.outbound ?? false, inbound: Boolean(smtp?.port), inboundTls: Boolean(smtp?.tls), mailHosts: [...new Set(of('smtp').map((r) => r.info.mailHost as string))],
-    scanner: worker?.scanner ?? 'none', dkimSelector: worker?.dkimSelector ?? config.outbound.dkimSelector, dkimPublic: worker?.dkimPublic ?? null,
+    tlsExpires: smtp?.tlsExpires ?? null, faults, scanner: worker?.scanner ?? 'none', dkimSelector: worker?.dkimSelector ?? config.outbound.dkimSelector, dkimPublic: worker?.dkimPublic ?? null,
   };
 }
 

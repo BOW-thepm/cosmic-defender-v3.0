@@ -1,6 +1,6 @@
 import letterFont from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url';
 import { useQuery } from '@tanstack/react-query';
-import { Archive, ArrowLeft, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Ellipsis, Flag, Forward, Inbox, MailOpen, Paperclip, Reply, ReplyAll, ShieldAlert, ShieldCheck, ShieldQuestion, Star, Tag, Trash2, Undo2, UserRound, Club, X } from 'lucide-react';
+import { Archive, ArrowLeft, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Download, Ellipsis, Flag, Forward, Inbox, MailOpen, Paperclip, Reply, ReplyAll, ShieldAlert, ShieldCheck, ShieldQuestion, Star, Tag, Trash2, Undo2, UserRound, Club, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { get, post, useCounts, useMe, type Message, type Person } from '../api.ts';
 import { bytes, fullDate, shortDate, who } from '../format.ts';
@@ -9,7 +9,7 @@ import { photoUrl } from '../account/switch.tsx';
 import { isDark } from '../theme.ts';
 import { Button, Dialog, IconButton, LoadError, Menu, Notice, Skeletons, useAction, useTitle, useToast } from '../ui.tsx';
 import { LabelMenuItems } from './list.tsx';
-import { FileCard, SCAN, useScans } from './files.tsx';
+import { download, FileCard, SCAN, useScans } from './files.tsx';
 import { labelColor, useAct, useStartDraft, type Action, type useBox } from './shared.ts';
 
 /**
@@ -151,6 +151,7 @@ export function Reader({ box, id, onMove, newer, older }: { box: ReturnType<type
           {movable && !mine && <button type="button" onClick={() => act([m.id], m.category === 'social' ? 'primary' : 'social')}>{m.category === 'social' ? <><UserRound size={17} />Move to Primary</> : <><Club size={17} />Move to Social</>}</button>}
           {!mine && !system && <button type="button" onClick={() => setReporting(true)}><ShieldAlert size={17} />Report abuse</button>}
           <button type="button" onClick={() => setDetails(!details)}><MailOpen size={17} />{details ? 'Hide details' : 'Show details'}</button>
+          {m.folder !== 'outbox' && <button type="button" onClick={() => download(`/mail/messages/${m.id}/original`, `${(m.subject || 'message').slice(0, 80)}.eml`, 'message/rfc822').catch((e: Error) => toast(e.message))}><Download size={17} />Download message</button>}
         </Menu>
       </div>
       <div className="reader-scroll" tabIndex={-1}>
@@ -169,7 +170,7 @@ export function Reader({ box, id, onMove, newer, older }: { box: ReturnType<type
           </header>
           {details && (
             <dl className="details small">
-              {([['From', [m.from]], ['To', m.to], ['Cc', m.cc], ['Bcc', m.bcc]] as [string, Person[]][]).filter(([, l]) => l.length).map(([l, list]) => <div key={l}><dt>{l}</dt><dd>{list.map((p) => (p.name ? `${p.name} <${p.address}>` : p.address)).join(', ')}</dd></div>)}
+              {([['From', [m.from]], ['Reply to', m.replyTo.filter((p) => p.address !== m.from.address)], ['To', m.to], ['Cc', m.cc], ['Bcc', m.bcc]] as [string, Person[]][]).filter(([, l]) => l.length).map(([l, list]) => <div key={l}><dt>{l}</dt><dd>{list.map((p) => (p.name ? `${p.name} <${p.address}>` : p.address)).join(', ')}</dd></div>)}
               <div><dt>Size</dt><dd>{bytes(m.sizeBytes)}</dd></div>
               {m.auth && <div><dt>Checks</dt><dd>SPF {m.auth.spf}, DKIM {m.auth.dkim}, DMARC {m.auth.dmarc}</dd></div>}
             </dl>

@@ -10,7 +10,10 @@
 | Queue, retries, bounce notices | Implemented and tested | |
 | Bounces and complaints that come back later | Implemented and tested, bounces with a real Postfix server | A relay that keeps Tomex's return address, and feedback loops with large providers |
 | Sign-up checks, sending limits, abuse reports | Implemented and tested | |
-| Spam scoring | Implemented, basic | Rspamd if the spam volume grows |
+| Spam rules, with an optional outside filter | Implemented and tested against a stand-in | A running Rspamd. The built-in rules know nothing about reputation |
+| Originals of received mail, message and mailbox download | Implemented and tested | |
+| Limits on incoming mail | Implemented and tested | |
+| Health checks and alerts | Implemented and tested | An uptime monitor and a place to post alerts, both outside Tomex |
 | Known senders, by proven domain | Implemented and tested with messages signed by the tests | A real message from each one |
 | Sending to other providers | Outside setup | A relay account |
 | DKIM signing | Outside setup | A key and a DNS record |
@@ -57,11 +60,11 @@ Publish MX last, once receiving is ready.
 
 ### 5. Turn on sending
 
-Use an established relay that permits **ordinary mail between people, sent by members of the public**. Many allow only transactional mail or a single business, so ask first. It must also **keep the return address** Tomex sets (`bounces+…@<domain>`), or later bounces won't come back. **Turn off click and open tracking:** it rewrites links, which would hand confirmation and reset links to the relay's own servers and logs. Set `OUTBOUND_SMTP_URL` (for example `smtps://user:password@host:465`). A new IP has no reputation, so sending directly would mostly land in spam.
+Use an established relay that permits **ordinary mail between people, sent by members of the public**. Many allow only transactional mail or a single business, so ask first. It must also **keep the return address** Tomex sets (`bounces+…@<domain>`), or later bounces won't come back. **Turn off click and open tracking:** it rewrites links, which would hand confirmation and reset links to the relay's own servers and logs. The relay must accept encrypted connections, or Tomex won't use it. Set `OUTBOUND_SMTP_URL` (for example `smtps://user:password@host:465`). A new IP has no reputation, so sending directly would mostly land in spam.
 
 ### 6. Turn on receiving
 
-The Compose file in `mailhost/` opens port 25 and runs `smtp` by itself. Add the two TLS files to `mail.env`. Without Docker, set `PROCESSES=smtp`, `INBOUND_SMTP_PORT=25` and `HOST=0.0.0.0`.
+The Compose file in `mailhost/` opens port 25 and runs `smtp` by itself. Add the two TLS files to `mail.env`. Renewed files are picked up within a minute, without a restart. Without Docker, set `PROCESSES=smtp`, `INBOUND_SMTP_PORT=25` and `HOST=0.0.0.0`.
 
 A message is accepted only once it is saved. What happens during an outage is in [Deployment](6-deployment.md#3-what-happens-when-something-is-down).
 
@@ -86,4 +89,4 @@ A new domain has no reputation, and strangers' mail decides it. Open to a small 
 
 ## Building IMAP
 
-Put Dovecot, or a Node IMAP server, in front of the same tables. It needs per-folder message numbers that never change, stored original messages (today only the parsed parts are kept), and separate app passwords so two-step sign-in isn't bypassed. Treat it as its own project.
+Put Dovecot, or a Node IMAP server, in front of the same tables. The originals and the per-folder message numbers it needs are in place (`originals`, `messages.uid`). It still needs a list of removed numbers, sent and draft messages as raw text, and separate app passwords so two-step sign-in isn't bypassed. Treat it as its own project.

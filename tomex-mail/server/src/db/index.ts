@@ -1,6 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { config } from '../config.ts';
+import { fault } from '../lib/log.ts';
 
 export type Row = Record<string, any>;
 export interface Queryable {
@@ -22,7 +23,7 @@ async function connectPostgres(url: string): Promise<Database> {
     connectionString: target.href, max: config.databasePool, idleTimeoutMillis: 5000, connectionTimeoutMillis: 10_000,
     ...(config.databaseTls ? { ssl: { rejectUnauthorized: true, ...(config.databaseCa ? { ca: config.databaseCa } : {}) } } : {}),
   });
-  pool.on('error', (err) => console.error('postgres pool error', err.message));
+  pool.on('error', (err) => fault('database', err));
   const wrap = (c: { query: (t: string, p?: any[]) => Promise<{ rows: any[] }> }): Queryable => ({
     query: async (text, params) => (await c.query(text, params as any[])).rows,
   });
@@ -66,13 +67,14 @@ async function connectEmbedded(dir?: string): Promise<Database> {
 const DIR = join(import.meta.dirname, 'migrations');
 const migrationFiles = () => readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort();
 
-export async function migrate(db: Database) {
+/** "upTo" stops after one step, to test upgrading from an older version. */
+export async function migrate(db: Database, upTo?: string) {
   // Several copies can start at once; the first one applies each step and the rest wait, then see it done.
   const lock = (q: Queryable) => q.query('select pg_advisory_xact_lock(7236401)');
   await db.tx(async (q) => { await lock(q); await q.query('create table if not exists migrations (name text primary key, applied_at timestamptz not null default now())'); });
   const applied = new Set((await db.query('select name from migrations')).map((r) => r.name));
   for (const name of migrationFiles()) {
-    if (applied.has(name)) continue;
+    if (applied.has(name) || (upTo && name > upTo)) continue;
     await db.tx(async (q) => {
       await lock(q);
       if ((await q.query('select 1 from migrations where name = $1', [name])).length) return;
@@ -120,13 +122,13 @@ function splitSql(sql: string): string[] {
   return out;
 }
 
-export async function openDatabase(opts: { memory?: boolean; url?: string; migrate?: boolean } = {}): Promise<Database> {
+export async function openDatabase(opts: { memory?: boolean; url?: string; migrate?: boolean; upTo?: string } = {}): Promise<Database> {
   const url = opts.url ?? (opts.memory ? undefined : config.databaseUrl);
   if (!url && !opts.memory && config.production) throw new Error('DATABASE_URL is required in production.');
   const db = url ? await connectPostgres(url) : await connectEmbedded(opts.memory ? undefined : join(config.dataDir, 'pg'));
   try {
     // Development creates its own tables. Production runs "npm run migrate" as a separate step, with a separate login.
-    if (opts.migrate ?? !config.production) await migrate(db); else await assertMigrated(db);
+    if (opts.migrate ?? !config.production) await migrate(db, opts.upTo); else await assertMigrated(db);
   } catch (err) {
     await db.close().catch(() => {});
     throw err;

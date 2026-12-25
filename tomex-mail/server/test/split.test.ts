@@ -205,10 +205,10 @@ test('incoming: accepted only once stored, retried until filed, filed once', asy
   ctx.blobs.put = async () => { throw new Error('storage is down'); };
   await assert.rejects(outside.sendMail(mail), (e: any) => e.responseCode === 451);
   ctx.blobs.put = blobs.put;
-  const query = db.query;
-  (db as any).query = async (sql: string, p?: unknown[]) => { if (/inbound_queue/.test(sql)) throw new Error('database is down'); return query(sql, p); };
+  const query = db.query, tx = db.tx, failing = (run: typeof query) => async (sql: string, p?: unknown[]) => { if (/inbound_queue/.test(sql)) throw new Error('database is down'); return run(sql, p); };
+  (db as any).query = failing(query); (db as any).tx = (work: any) => tx((q) => work({ query: failing(q.query as any) }));
   await assert.rejects(outside.sendMail(mail), (e: any) => e.responseCode === 451);
-  (db as any).query = query;
+  (db as any).query = query; (db as any).tx = tx;
   assert.equal((await db.query('select 1 from inbound_queue')).length, 0);
 
   await outside.sendMail(mail); // the sender's retry, once we are back
@@ -223,7 +223,10 @@ test('incoming: accepted only once stored, retried until filed, filed once', asy
   assert.equal((await ada.list()).filter((m) => m.subject === 'During an outage').length, 1);
   assert.equal((await db.query('select 1 from inbound_queue')).length, 0);
   await sweep(ctx);
-  assert.equal(await blobs.size(kept!.storage_key), null, 'the raw copy goes once it is filed');
+  assert.equal(await blobs.size(kept!.storage_key), null, 'the unchecked copy goes once it is filed');
+  const [original] = await db.query('select o.* from originals o join messages m on m.original_id = o.id where m.user_id = $1', [ada.id]);
+  assert.equal(original!.state, 'ready');
+  assert.equal(sha256(await blobs.get(original!.storage_key)), kept!.sha256, 'and the checked original stays with the message');
 });
 
 test('incoming files: locked while the scanner is down, removed when infected', async () => {

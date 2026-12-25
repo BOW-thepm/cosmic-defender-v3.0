@@ -68,8 +68,8 @@ writeFileSync(`${dir}/clamd.conf`, `Foreground yes\nDatabaseDirectory ${dir}/cla
 const startClamd = () => start('clamd', 'clamd', ['-c', `${dir}/clamd.conf`]);
 let clamd = startClamd();
 
-const relayed = []; // what left Tomex for other providers
-const relay = new SMTPServer({ authOptional: true, disabledCommands: ['AUTH', 'STARTTLS'], onData(s, session, done) { let raw = ''; s.on('data', (c) => (raw += c)); s.on('end', () => { relayed.push({ from: session.envelope.mailFrom.address, to: session.envelope.rcptTo.map((r) => r.address), raw: raw.replace(/=\r\n/g, '').replace(/=3D/g, '=') }); done(); }); } });
+let relayRefuses = false; const relayed = []; // what left Tomex for other providers
+const relay = new SMTPServer({ authOptional: true, disabledCommands: ['AUTH', 'STARTTLS'], onMailFrom: (_a, _s, done) => done(relayRefuses && Object.assign(new Error('5.7.1 Sender domain is not verified'), { responseCode: 550 })), onData(s, session, done) { let raw = ''; s.on('data', (c) => (raw += c)); s.on('end', () => { relayed.push({ from: session.envelope.mailFrom.address, to: session.envelope.rcptTo.map((r) => r.address), raw: raw.replace(/=\r\n/g, '').replace(/=3D/g, '=') }); done(); }); } });
 await new Promise((r) => relay.listen(P.relay, '127.0.0.1', r));
 
 const pf = `${dir}/postfix`; // an ordinary outside mail server, standing in for another provider
@@ -186,7 +186,7 @@ try {
     }
     const files = run('docker', ['run', '--rm', '--entrypoint', 'ls', image, '-A', '/app', '/app/server']); assert.doesNotMatch(files, /\.env|web|e2e|test|keys/, files);
     const same = (f) => sha(run('docker', ['run', '--rm', '--entrypoint', 'cat', image, `/app/${f}`])) === sha(readFileSync(join(root, f), 'utf8'));
-    for (const f of ['server/src/db/migrations/005_public.sql', 'server/src/services/operations.ts', 'server/src/services/scanning.ts', 'server/src/lib/storage.ts']) assert.ok(same(f), `${f} is the current version`);
+    for (const f of ['server/src/db/migrations/006_readiness.sql', 'server/src/services/operations.ts', 'server/src/services/scanning.ts', 'server/src/lib/storage.ts']) assert.ok(same(f), `${f} is the current version`);
   });
 
   const ada = new Person(), ben = new Person();
@@ -221,10 +221,11 @@ try {
     const w = await connect('tomex_web', secrets.web), m = await connect('tomex_mail', secrets.mail);
     const denied = async (c, sql) => assert.rejects(c.query(sql), (e) => e.code === '42501', sql);
     for (const column of ['password_hash', 'totp_secret_enc', 'recovery_key_hash', '*']) await denied(m, `select ${column} from users`);
-    for (const sql of ['select token_hash from sessions', 'select code_hash from backup_codes', 'select token_hash from tokens', 'select 1 from security_events', 'update recovery_requests set ready_at = now()', 'insert into recovery_requests default values', 'select 1 from audit_log', 'insert into trusted_senders (pattern) values (null)', "update users set password_hash = 'x'", 'insert into sessions default values', 'create table x (a int)', 'alter table users add x int']) await denied(m, sql);
-    for (const sql of ["update service_status set info = '{}'", 'delete from users', 'delete from quarantine', 'select 1 from audit_log', 'insert into trusted_senders (pattern) values (null)', 'update settings set value = null', 'update inbound_queue set status = null', 'create table x (a int)', 'drop table messages']) await denied(w, sql);
+    for (const sql of ['select token_hash from sessions', 'select code_hash from backup_codes', 'select token_hash from tokens', 'select 1 from security_events', 'update recovery_requests set ready_at = now()', 'insert into recovery_requests default values', 'select 1 from audit_log', 'insert into trusted_senders (pattern) values (null)', "update users set password_hash = 'x'", 'insert into sessions default values', 'update settings set value = null', 'create table x (a int)', 'alter table users add x int']) await denied(m, sql);
+    for (const sql of ["update service_status set info = '{}'", 'delete from users', 'delete from quarantine', 'select 1 from audit_log', 'insert into trusted_senders (pattern) values (null)', 'update settings set value = null', 'update inbound_queue set status = null', 'select message from outgoing_copies', "update originals set state = 'ready'", 'delete from originals', 'create table x (a int)', 'drop table messages']) await denied(w, sql);
     const o = await connect('tomex_ops', secrets.ops);
-    for (const sql of ['select password_hash from users', 'select recovery_email from users', 'select totp_secret_enc from users', 'select subject from messages', 'select body_text from messages', 'select token_hash from sessions', 'insert into sessions default values', 'select 1 from backup_codes', 'select 1 from security_events', 'select storage_key from attachments', 'update audit_log set detail = null', 'delete from audit_log', 'delete from users', 'delete from messages', 'create table x (a int)']) await denied(o, sql);
+    for (const sql of ['select password_hash from users', 'select recovery_email from users', 'select totp_secret_enc from users', 'select subject from messages', 'select body_text from messages', 'select token_hash from sessions', 'insert into sessions default values', 'select 1 from backup_codes', 'select 1 from security_events', 'select storage_key from attachments', 'update audit_log set detail = null', 'delete from audit_log', 'delete from users', 'delete from messages', 'select storage_key from originals', 'select 1 from outgoing_copies', 'create table x (a int)']) await denied(o, sql);
+    await m.query('select tidy_security_events()'); await denied(w, 'select tidy_security_events()'); await denied(m, 'delete from security_events');
     await w.end(); await m.end(); await o.end();
   });
   await check('storage is private, and the web app’s key can’t reach raw or quarantined mail', async () => {
@@ -376,6 +377,30 @@ try {
     assert.deepEqual((await refused()).map((r) => [r.recipient, r.times]), [['nobody.here@tomex.com', 1], ['zoe@friend.example', 1]]);
     assert.match((await ops('trace', 'nobody.here@tomex.com')).log, /rejected/);
   });
+  await check('originals: the web app hands out exactly what arrived, and never one that is locked', async () => {
+    const m = await ada.find('Sent while down'), [o] = (await owner.query('select o.* from originals o join messages m on m.original_id = o.id where m.id = $1', [m.id])).rows;
+    const get = async (path) => { const r = await fetch(`http://localhost:${P.web}/api/mail/${path}${path.includes('?') ? '&' : '?'}a=${ada.key}`, { headers: { cookie: ada.cookie } }); return { status: r.status, how: r.headers.get('x-tomex-original'), data: Buffer.from(await r.arrayBuffer()) }; };
+    const got = await get(`messages/${m.id}/original`), kept = got.data.subarray(got.data.length - Number(o.size_bytes));
+    assert.deepEqual([got.status, got.how, o.state], [200, 'as-received', 'ready']); assert.equal(sha(kept), o.sha256); assert.match(kept.toString(), /^Received: by mail\.friend\.example \(Postfix/m);
+    assert.equal((await get(`messages/${(await ada.find('Accepted, not filed', 'spam')).id}/original`)).status, 410, 'one with a virus stays shut');
+    const parts = (await ada.get('/mail/export')).body, file = await get(`export/part?from=${parts[0].from}&to=${parts[0].to}`);
+    assert.equal(file.status, 200); assert.ok(file.data.includes(kept.subarray(-200))); assert.ok(!file.data.includes(EICAR));
+    await page.goto(`http://localhost:${P.web}/mail/inbox`); await page.getByText('Sent while down').first().click(); await page.locator('.letter h1').waitFor(); await page.getByRole('button', { name: 'More', exact: true }).last().click();
+    const [saved] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download message' }).click()]);
+    assert.equal(sha(readFileSync(await saved.path())), sha(got.data)); assert.match(saved.suggestedFilename(), /^Sent while down\.eml$/);
+  });
+  await check('the relay refuses Tomex: nobody is blamed, a deleted message still leaves, and operators can see why', async () => {
+    relayRefuses = true; const n = relayed.length, id = await ada.send('zoe@friend.example', 'Through the outage');
+    const row = async () => (await owner.query(`select d.status, d.failure, d.fault, d.message_id from deliveries d where recipient = 'zoe@friend.example' and system_mail is null order by created_at desc limit 1`)).rows[0];
+    await until('the refusal', async () => (await row())?.failure === 'service'); assert.equal((await row()).status, 'deferred'); assert.match((await row()).fault, /not verified/);
+    assert.doesNotMatch(JSON.stringify((await ada.get(`/mail/messages/${id}`)).body.deliveries), /not verified/);
+    for (const action of ['trash', 'delete']) assert.equal((await ada.post('/mail/act', { ids: [id], action })).status, 200);
+    assert.equal((await row()).message_id, null);
+    assert.equal((await owner.query(`select 1 from users where sending_paused_until is not null`)).rowCount, 0);
+    for (const look of [['alerts'], ['limits']]) { const r = await ops(...look); assert.equal(r.code, 0, r.log); }
+    relayRefuses = false; await owner.query(`update deliveries set next_attempt_at = now() where status = 'deferred'`);
+    assert.match((await until('it leaving', () => relayed.slice(n).find((m) => m.to.includes('zoe@friend.example')), 40)).raw, /Through the outage/);
+  });
   await check('a real mail server’s own bounce comes back to the signed return address and reaches the person who wrote', async () => {
     const n = relayed.length; await ada.send('lost@gone.example', 'Are you there?');
     const left = await until('it leaving', () => relayed.slice(n).find((m) => m.to.includes('lost@gone.example'))); assert.match(left.from, /^bounces\+[0-9a-f]{32}-[0-9a-f]{16}@tomex\.com$/);
@@ -406,11 +431,12 @@ try {
     await owner.query('create database restored');
     run(`${bin}/pg_restore`, ['--exit-on-error', '-d', dbUrl('owner', '', 'restored'), `${dir}/backup.dump`], { env });
     const copy = await connect('owner', '', 'restored');
-    for (const table of ['users', 'messages', 'attachments', 'deliveries', 'labels', 'category_choices', 'recovery_requests', 'security_events', 'audit_log', 'trusted_senders', 'inbound_log', 'settings']) assert.deepEqual((await copy.query(`select count(*), md5(string_agg(t::text, '' order by t::text)) from (select * from ${table}) t`)).rows, (await owner.query(`select count(*), md5(string_agg(t::text, '' order by t::text)) from (select * from ${table}) t`)).rows, table);
+    for (const table of ['users', 'messages', 'attachments', 'deliveries', 'labels', 'category_choices', 'recovery_requests', 'security_events', 'audit_log', 'trusted_senders', 'inbound_log', 'settings', 'originals', 'outgoing_copies']) assert.deepEqual((await copy.query(`select count(*), md5(string_agg(t::text, '' order by t::text)) from (select * from ${table}) t`)).rows, (await owner.query(`select count(*), md5(string_agg(t::text, '' order by t::text)) from (select * from ${table}) t`)).rows, table);
     const [file] = (await copy.query(`select storage_key from attachments where filename = 'survey.pdf' limit 1`)).rows;
     assert.equal(sha(readFileSync(join(dir, 'files-backup', file.storage_key))), sha(big));
     const orphans = (await copy.query('select storage_key from attachments where storage_key is not null')).rows.filter((r) => !existsSync(join(dir, 'files-backup', r.storage_key)) && !r.storage_key.startsWith('up/'));
     assert.deepEqual(orphans, []);
+    assert.ok((await copy.query(`select storage_key from originals where state = 'ready'`)).rows.every((r) => existsSync(join(dir, 'files-backup', r.storage_key))), 'originals too');
     const w = await connect('tomex_web', secrets.web, 'restored'); await w.query('select count(*) from users'); await w.end(); await copy.end();
   });
   if (image) await check('container: health turns bad when a service stops reporting, and good again', async () => {

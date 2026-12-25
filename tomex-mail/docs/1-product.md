@@ -49,6 +49,9 @@ A password reset never skips two-step sign-in. During the 3-day wait the account
 
 - Addresses are never given to anyone else, even after closing. `ruth.a` and `rutha` count as the same name.
 - Every message waits 10 seconds in the outbox, so Undo truly prevents sending.
+- Deleting a sent message doesn't stop it. If it is still waiting to leave, it is delivered, then forgotten.
+- A reply goes to the address the sender asked for, when that differs from the one they wrote from. The message's details show it.
+- Anyone can download one message (More, Download message), or their whole mailbox (Account, Storage) as standard files.
 - Trash and Junk empty after 30 days.
 - Remote images are blocked until asked for.
 - A closed account can be reopened by signing in within 30 days. After that its mail is erased.
@@ -62,9 +65,10 @@ Everyone gets the same. Nothing is for sale.
 | --- | --- |
 | Storage | 5 GB |
 | Recipients a day, in all | 500 |
-| Of those, outside Tomex | 50 on the first day, 150 in the first week, then 300. Twice that with a confirmed recovery email, up to 500 |
+| Of those, outside Tomex | 50 on the first day, 150 in the first week, then 300. Twice that with a confirmed recovery email at another provider, up to 500 |
 | Labels and rules | 100 and 50 |
 | One file, one message | 20 MB, 25 MB |
+| Received in an hour | 500 messages or 500 MB. Beyond that, senders are asked to try again later |
 
 ## Using a Tomex address with other services
 

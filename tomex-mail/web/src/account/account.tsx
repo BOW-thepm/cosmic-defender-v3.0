@@ -3,6 +3,7 @@ import { ArrowLeft, Bell, Check, ChevronRight, HardDrive, Palette, ShieldCheck, 
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink, useParams } from 'react-router';
 import { api, get, post, useConfig, useCounts, useMe, type Label, type Me } from '../api.ts';
+import { accountUrl } from '../session.ts';
 import { bytes, fullDate, isEmail, longDate, shortDate } from '../format.ts';
 import { EditorContent, Toolbar, useRichText } from '../mail/editor.tsx';
 import { BOXES, LABEL_COLORS, labelColor } from '../mail/shared.ts';
@@ -185,7 +186,7 @@ function Activity() {
   return (
     <Section title="Recent activity" about="Tomex also writes to your inbox about anything unusual.">
       {q.isPending ? <Skeletons rows={4} /> : q.error ? <LoadError error={q.error} retry={q.refetch} /> : <>
-        <ul className="rows">{q.data.slice(0, all ? 50 : 6).map((e) => <li key={e.id}><div className="grow"><b style={e.kind === 'sign_in_failed' ? { color: 'var(--danger)' } : undefined}>{EVENTS[e.kind] ?? e.kind}</b><p className="small muted">{e.device}, from {e.ip}</p></div><time className="small muted nowrap">{shortDate(e.at)}</time></li>)}</ul>
+        <ul className="rows">{q.data.slice(0, all ? 50 : 6).map((e) => <li key={e.id}><div className="grow"><b style={e.kind === 'sign_in_failed' ? { color: 'var(--danger)' } : undefined}>{EVENTS[e.kind] ?? e.kind}</b><p className="small muted">{e.device}{e.ip && `, from ${e.ip}`}</p></div><time className="small muted nowrap">{shortDate(e.at)}</time></li>)}</ul>
         {q.data.length > 6 && !all && <Button kind="small" style={{ justifySelf: 'start' }} onClick={() => setAll(true)}>Show more</Button>}
       </>}
     </Section>
@@ -270,6 +271,17 @@ function Notifications() {
   );
 }
 
+/** The whole mailbox as mbox files, which other mail programs can open. Large mailboxes come in parts. */
+function DownloadMail() {
+  const q = useQuery({ queryKey: ['export'], queryFn: () => get<{ from: number; to: number; messages: number; bytes: number }[]>('/mail/export'), staleTime: 0 });
+  if (!q.data?.length) return null;
+  return (
+    <Section title="Download your mail" about="A copy of every message, in the mbox format other mail programs can open.">
+      <ul className="rows">{q.data.map((p, i) => <li key={p.from}><span className="grow">{q.data.length > 1 ? `Part ${i + 1}` : 'All your mail'}<span className="small muted" style={{ display: 'block' }}>{p.messages.toLocaleString()} {p.messages === 1 ? 'message' : 'messages'}, about {bytes(p.bytes)}</span></span><a className="btn small" download href={accountUrl(`/mail/export/part?from=${p.from}&to=${p.to}`)} aria-label={q.data.length > 1 ? `Download part ${i + 1}` : undefined}>Download</a></li>)}</ul>
+    </Section>
+  );
+}
+
 function Storage() {
   const q = useQuery({ queryKey: ['storage'], queryFn: () => get<{ used: number; limit: number; attachments: number; folders: { folder: string; count: number; bytes: number }[]; largest: { id: string; folder: string; subject: string; from: string; date: string; size: number }[] }>('/account/storage') });
   if (q.isPending) return <Skeletons rows={4} />;
@@ -281,6 +293,7 @@ function Storage() {
       <Section title="Space used" about="Messages and their attachments count towards your storage."><p className="big-number">{bytes(d.used)} <span>of {bytes(d.limit)}</span></p><Meter value={d.used} max={d.limit} label="Storage used" /><p className="small muted">{bytes(d.attachments)} of that is attachments.</p></Section>
       <Section title="By folder" about="Trash and Junk empty themselves after 30 days."><ul className="rows">{d.folders.map((f) => <li key={f.folder}><Link className="grow" to={`/mail/${f.folder}`}>{name(f.folder)}</Link><span className="muted num">{f.count.toLocaleString()} {f.count === 1 ? 'message' : 'messages'}</span><b style={{ minWidth: 72, textAlign: 'right' }}>{bytes(f.bytes)}</b></li>)}</ul></Section>
       <Section title="Largest messages" about="The quickest way to free up space."><ul className="rows">{d.largest.map((m) => <li key={m.id}><Link className="grow cut" to={m.folder === 'drafts' ? `/mail/drafts?compose=${m.id}` : `/mail/${m.folder}/${m.id}`}>{m.subject || '(no subject)'}<span className="small muted cut" style={{ display: 'block' }}>{m.from}, {shortDate(m.date)}</span></Link><b>{bytes(m.size)}</b></li>)}</ul></Section>
+      <DownloadMail />
     </>
   );
 }

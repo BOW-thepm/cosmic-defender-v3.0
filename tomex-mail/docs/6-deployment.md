@@ -38,12 +38,14 @@ The two halves never connect to each other. They share the database and storage,
 | `worker` | Outgoing mail, accepted incoming mail and recovery mail wait in PostgreSQL | Sent or filed after the restart |
 | Database or storage | Incoming mail gets a "try later" answer (451). It is accepted only once stored | The sender retries |
 | ClamAV | Files stay locked. Outgoing mail with files waits. Incoming text arrives with its files locked | Checked and released automatically |
-| Sending relay | Retries for about two days, then the sender is told | |
+| Sending relay, or it refuses Tomex | Mail waits for up to five days. Nobody's account is affected, and operators are alerted. After that the sender is told it was Tomex's fault and can try again | Everything waiting leaves as soon as one message gets through |
+| Another provider, or one mailbox there | Retries for about two days, then the sender is told | |
+| Spam filter | Tomex uses its own rules and raises an alert | By itself |
 | Vercel | The website is unavailable. Mail still arrives and leaves | |
 
 For outages longer than a few days, run a second `smtp` on another machine and publish it as a second MX record. It needs only the same settings and its own `MAIL_HOST`.
 
-If accepted mail fails 100 times, it is set aside, never deleted, and shown by `npm run ops -- status`. After fixing the cause, `npm run ops -- retry` tries it again.
+If accepted mail fails 100 times, or brings the worker down 5 times, it is set aside, never deleted, and shown by `npm run ops -- status`. After fixing the cause, `npm run ops -- retry` tries it again.
 
 ## 4. Virus checks
 
@@ -84,6 +86,9 @@ Links hold 32 random bytes, and only a hash is stored. They work once and expire
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Files bucket only | Separate key, both buckets | S |
 | `S3_MAIL_BUCKET` | **No** | Yes | |
 | `OUTBOUND_SMTP_URL`, `DKIM_*`, `INBOUND_TLS_*` | **No** | Yes | S |
+| `ALERT_WEBHOOK_URL` | No | Yes, recommended | S |
+| `SPAM_FILTER_URL`, `SPAM_FILTER_PASSWORD` | No | When Rspamd is running | S |
+| `SPOOL_DIR`, `SPOOL_MB`, `WORK_MEMORY_MB` | No | Compose sets the first. The others have defaults | |
 
 The `tomex_ops` database password belongs on the operator's own machine, in neither half. The mail host's list is in `mailhost/mail.env.example`. Previews must never use the production database.
 
@@ -115,7 +120,7 @@ Put the value from `internal-secret.txt` into the mail host's `mail.env`, then d
 | Domain | Bought by you, with DNS control. `tomex.com` has not been bought |
 | PostgreSQL 16 or newer | Encrypted connections, pooling, point-in-time recovery, near the Vercel region |
 | Object storage | S3-compatible, two private buckets, versioning, keys limited per bucket |
-| Mail host | Always-on Linux with Docker, about 4 GB memory, fixed IP, reverse DNS, **port 25 open inbound**. Confirm before paying |
+| Mail host | Always-on Linux with Docker, 8 GB memory (ClamAV may use 3 GB, and Rspamd is extra), fixed IP, reverse DNS, **port 25 open inbound**. Confirm before paying |
 | Sending relay | Permits ordinary mail between members of the public, and keeps Tomex's return address |
 | Lawyer | Reviews the draft terms and privacy pages before strangers sign up |
 | Uptime monitor | Alerts by a route that doesn't depend on Tomex mail |
@@ -220,7 +225,8 @@ npm run ops -- suspend someone --by "Your Name" --reason "Sending spam, report 4
 
 | Situation | Command |
 | --- | --- |
-| Is everything working? | `status`, `dns` |
+| Is everything working? | `alerts`, `status`, `dns` |
+| Too much or too little mail gets through | `limits`, then `limit <name> <number>` |
 | A wave of fake accounts | `registration close`. Existing accounts carry on. `registration open` afterwards |
 | Someone may be sending spam | `suspects`, `reports`, `account <address>` |
 | Stop their outside mail for a while | `pause-sending <address> --hours 48`, `resume-sending <address>` |
@@ -231,6 +237,19 @@ npm run ops -- suspend someone --by "Your Name" --reason "Sending spam, report 4
 | Who receives `abuse@`? | `operations-mailbox <address>` |
 | What have operators done? | `log` |
 
-**Every day at first:** `status`, `suspects` and `reports`, and read the operations mailbox.
+**Every day at first:** `alerts`, `suspects` and `reports`, and read the operations mailbox.
+
+### Alerts
+
+Both mail processes look at the whole service once a minute. A new problem, a daily reminder while it lasts, and its end are written to the operations mailbox and posted to `ALERT_WEBHOOK_URL`. Each says what is wrong and what to do. They cover stopped processes, the relay, scanner, storage, database, website errors, late or set-aside mail, floods, hourly limits, damaged files, the certificate and waiting abuse reports.
+
+They can't report their own silence. **Point an outside uptime monitor at these two addresses:**
+
+| Address | Answers 503 when |
+| --- | --- |
+| `/api/health` | The website can't use its database |
+| `/api/health/mail` | A mail process has stopped, or an urgent alert is open. It names no details, because anyone can read it |
+
+Logs are one JSON object per line, with `level`, `event` and `service`. They leave out message contents, database row details and links.
 
 The name given with `--by` is a statement, not proof. Whoever holds the `tomex_ops` login can type any name, so give it to few people.

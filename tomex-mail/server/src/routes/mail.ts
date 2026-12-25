@@ -1,9 +1,12 @@
 import { Readable } from 'node:stream';
+import type { FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { config } from '../config.ts';
 import { AppError } from '../lib/errors.ts';
 import { limit } from '../lib/ratelimit.ts';
 import * as mail from '../services/mail.ts';
+import { downloadMessage, exportPart, exportParts, pieces } from '../services/originals.ts';
+import { sha256 } from '../lib/storage.ts';
 import { id, parse, viewer, type Routes } from './http.ts';
 
 const people = z.array(z.object({ name: z.string().max(200).transform((s) => s.replace(/[\r\n<>"]/g, '')), address: z.string().trim().max(254) })).max(100, 'Send to 100 people or fewer at a time.');
@@ -12,8 +15,11 @@ const labelBody = z.object({ name: z.string().trim().min(1, 'Name the label.').m
 /** Types a browser may show inline. Anything else is always a download. */
 const INLINE = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 
-/** Sent in pieces: Vercel limits a whole response to 4.5 MB, but not a streamed one. */
-function* pieces(data: Buffer, size = 256 * 1024) { for (let i = 0; i < data.length; i += size) yield data.subarray(i, i + size); }
+/** A file for the person to keep. Never shown inside the page, and never kept by the browser. */
+const asDownload = (reply: FastifyReply, filename: string, type: string) => reply.type(type)
+  .header('content-disposition', `attachment; filename*=UTF-8''${encoded(filename)}`).header('content-security-policy', "default-src 'none'; sandbox").header('cache-control', 'private, no-store');
+/** Brackets, quotes and stars are legal in a name but not in this header's encoding. */
+const encoded = (name: string) => encodeURIComponent(name.replace(/\p{Cs}/gu, '')).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 
 const cleanName = (name: string) => name.replace(/[\r\n\0/\\]/g, '_').slice(0, 200);
 
@@ -52,7 +58,11 @@ export const mailRoutes: Routes = (app, ctx) => {
     return mail.sendDraft(ctx, v, parse(id, req.params).id, sendAt ? new Date(sendAt) : undefined);
   });
   app.post('/api/mail/messages/:id/unsend', async (req) => { await mail.unsend(ctx, await viewer(ctx, req), parse(id, req.params).id); return {}; });
-  app.post('/api/mail/messages/:id/retry', async (req) => mail.retryDelivery(ctx, await viewer(ctx, req), parse(id, req.params).id));
+  app.post('/api/mail/messages/:id/retry', async (req) => {
+    const v = await viewer(ctx, req);
+    await limit(ctx.db, `retry:${v.id}`, 20, 3600, 'You have tried again many times in the last hour.');
+    return mail.retryDelivery(ctx, v, parse(id, req.params).id);
+  });
   app.post('/api/mail/messages/:id/report', async (req) => {
     const v = await viewer(ctx, req);
     const b = parse(z.object({ reason: z.enum(['spam', 'phishing', 'harassment', 'malware', 'other']), note: z.string().max(1000).default(''), shareExcerpt: z.boolean() }), req.body);
@@ -96,9 +106,7 @@ export const mailRoutes: Routes = (app, ctx) => {
     const file = await mail.getAttachment(ctx, v, parse(id, req.params).id);
     const inline = INLINE.has(file.contentType) && parse(z.object({ inline: flag }), req.query).inline;
     const type = inline ? file.contentType : 'application/octet-stream';
-    // Brackets, quotes and stars are legal in a name but not in this header's encoding.
-    const name = encodeURIComponent(file.filename).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
-    const disposition = `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${name}`;
+    const disposition = `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encoded(file.filename)}`;
     return reply
       .type(type)
       .header('content-disposition', disposition)
@@ -108,6 +116,21 @@ export const mailRoutes: Routes = (app, ctx) => {
       .header('content-length', file.data.length) // a transfer that is cut short fails instead of looking complete
       .header('repr-digest', `sha-256=:${Buffer.from(file.sha256, 'hex').toString('base64')}:`)
       .send(Readable.from(pieces(file.data), { objectMode: false }));
+  });
+
+  app.get('/api/mail/messages/:id/original', async (req, reply) => {
+    const v = await viewer(ctx, req);
+    await limit(ctx.db, `original:${v.id}`, 300, 3600, 'You have downloaded a lot of messages in the last hour.');
+    const file = await downloadMessage(ctx, v, parse(id, req.params).id);
+    return asDownload(reply, file.filename, 'message/rfc822').header('content-length', file.data.length).header('x-tomex-original', file.exact ? 'as-received' : 'rebuilt')
+      .header('repr-digest', `sha-256=:${Buffer.from(sha256(file.data), 'hex').toString('base64')}:`).send(Readable.from(pieces(file.data), { objectMode: false }));
+  });
+  app.get('/api/mail/export', async (req) => exportParts(ctx, await viewer(ctx, req)));
+  app.get('/api/mail/export/part', async (req, reply) => {
+    const v = await viewer(ctx, req);
+    await limit(ctx.db, `export:${v.id}`, 100, 3600, 'You have downloaded a lot in the last hour.');
+    const { from, to } = parse(z.object({ from: z.coerce.number().int().min(1), to: z.coerce.number().int().min(1) }), req.query);
+    return asDownload(reply, `tomex-${v.username}-${from}-${to}.mbox`, 'application/mbox').send(Readable.from(exportPart(ctx, v, from, to), { objectMode: false }));
   });
 
   app.get('/api/mail/contacts', async (req) => mail.contacts(ctx, await viewer(ctx, req), parse(z.object({ q: z.string().min(1).max(100) }), req.query).q));

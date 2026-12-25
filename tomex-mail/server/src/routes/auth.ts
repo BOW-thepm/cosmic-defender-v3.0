@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { config } from '../config.ts';
 import { setting } from '../context.ts';
 import { AppError } from '../lib/errors.ts';
+import { networkOf } from '../lib/network.ts';
 import { limit } from '../lib/ratelimit.ts';
 import * as accounts from '../services/accounts.ts';
 import { accountsHere, clientOf, closeAllSessions, closeSession, openSession, optionalEmail, parse, roomForOne, type Routes } from './http.ts';
@@ -26,13 +27,13 @@ export const authRoutes: Routes = (app, ctx) => {
   app.get('/api/auth/accounts', async (req) => (await accountsHere(ctx, req)).map((v) => ({ key: accounts.accountKey(v.id), address: addressOf(v.username), firstName: v.first_name, lastName: v.last_name })));
 
   app.get('/api/auth/username', async (req) => {
-    await limit(ctx.db, `username:${req.ip}`, 120, 60);
+    await limit(ctx.db, `username:${networkOf(req.ip)}`, 120, 60);
     return accounts.checkUsername(ctx.db, parse(z.object({ u: z.string().max(100) }), req.query).u);
   });
 
   app.get('/api/auth/challenge', async (req) => {
-    await limit(ctx.db, `challenge:${req.ip}`, 300, 3600);
-    return newChallenge(ctx.db, req.ip);
+    await limit(ctx.db, `challenge:${networkOf(req.ip)}`, 300, 3600);
+    return newChallenge(ctx.db, networkOf(req.ip));
   });
   app.post('/api/auth/register', async (req, reply) => {
     if (!(await setting<boolean>(ctx.db, 'registration_open'))) throw new AppError(403, 'registration_closed', 'Tomex has paused new accounts for now. Existing accounts work as usual. Please try again later.');
@@ -45,8 +46,8 @@ export const authRoutes: Routes = (app, ctx) => {
     await roomForOne(ctx, req);
     await checkWork(ctx.db, body.work);
     // Homes, schools and phone networks share one connection, so these are far above what any of them needs in a day.
-    await limit(ctx.db, `register:${req.ip}`, 20, 3600, 'Many accounts were just created from this connection.');
-    await limit(ctx.db, `register-day:${req.ip}`, 60, 86_400, 'Many accounts were created from this connection today.');
+    await limit(ctx.db, `register:${networkOf(req.ip)}`, 20, 3600, 'Many accounts were just created from this connection.');
+    await limit(ctx.db, `register-day:${networkOf(req.ip)}`, 60, 86_400, 'Many accounts were created from this connection today.');
     const { id, token, ...rest } = await accounts.register(ctx, body, clientOf(req));
     await limit(ctx.db, 'register-all', 1e9, 3600); // only counted, for the sign-up check and "npm run ops -- status"
     return { ...rest, key: await openSession(ctx, req, reply, { id, token }) };
@@ -69,8 +70,8 @@ export const authRoutes: Routes = (app, ctx) => {
     await accounts.askTwoStepOff(ctx, b.ticket, b.recoveryKey, clientOf(req));
     return { sending: sending(await mailStatus(ctx.db)) };
   });
-  app.post('/api/auth/two-step/start', async (req) => { await limit(ctx.db, `verify:${req.ip}`, 30, 3600); return accounts.startTwoStepOff(ctx, parse(token, req.body).token, clientOf(req)); });
-  app.post('/api/auth/two-step/cancel', async (req) => { await limit(ctx.db, `verify:${req.ip}`, 30, 3600); await accounts.cancelTwoStepOff(ctx, parse(token, req.body).token, clientOf(req)); return {}; });
+  app.post('/api/auth/two-step/start', async (req) => { await limit(ctx.db, `verify:${networkOf(req.ip)}`, 30, 3600); return accounts.startTwoStepOff(ctx, parse(token, req.body).token, clientOf(req)); });
+  app.post('/api/auth/two-step/cancel', async (req) => { await limit(ctx.db, `verify:${networkOf(req.ip)}`, 30, 3600); await accounts.cancelTwoStepOff(ctx, parse(token, req.body).token, clientOf(req)); return {}; });
 
   /** Signs out the account this page belongs to. The others on this browser stay as they are. */
   app.post('/api/auth/logout', async (req, reply) => { await closeSession(ctx, req, reply); return {}; });
@@ -83,7 +84,7 @@ export const authRoutes: Routes = (app, ctx) => {
   });
   app.post('/api/auth/recover/token', async (req) => {
     const body = parse(z.object({ token: z.string().max(100), password }), req.body);
-    await limit(ctx.db, `recover-ip:${req.ip}`, 20, 3600);
+    await limit(ctx.db, `recover-ip:${networkOf(req.ip)}`, 20, 3600);
     return accounts.resetWithToken(ctx, body.token, body.password, clientOf(req));
   });
   app.post('/api/auth/recover/key', async (req) => {
@@ -91,7 +92,7 @@ export const authRoutes: Routes = (app, ctx) => {
     return accounts.resetWithKey(ctx, body.address, body.recoveryKey, body.password, clientOf(req));
   });
   app.post('/api/auth/verify-recovery', async (req) => {
-    await limit(ctx.db, `verify:${req.ip}`, 30, 3600);
+    await limit(ctx.db, `verify:${networkOf(req.ip)}`, 30, 3600);
     await accounts.confirmRecoveryEmail(ctx, parse(z.object({ token: z.string().max(100) }), req.body).token);
     return {};
   });

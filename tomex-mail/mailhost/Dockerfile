@@ -5,6 +5,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY server/src server/src
+RUN mkdir /spool && chown node:node /spool
 ENV NODE_ENV=production PROCESSES=worker
 USER node
 CMD ["node", "server/src/main.ts"]

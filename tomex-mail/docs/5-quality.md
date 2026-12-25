@@ -7,9 +7,9 @@
 | Check | Result |
 | --- | --- |
 | Types, server and web | Pass |
-| 68 server tests on the embedded database | Pass |
-| The same 68 on PostgreSQL 16 | Pass |
-| 22 checks with the two halves running apart (`e2e/split.mjs`) | Pass |
+| 122 server tests on the embedded database | Pass |
+| The same 122 on PostgreSQL 16 | Pass |
+| 24 checks with the two halves running apart (`e2e/split.mjs`) | Pass |
 | The same with the mail host running from its built image, read-only and without privileges, plus 2 on its health checks | Pass |
 | 25 browser journeys | Pass |
 | Layout, colours and sizes against the original screenshot | Matched, with the differences listed in `2-design-system.md` |
@@ -25,6 +25,10 @@
 | Mailboxes | Isolation, Social in the Inbox and on its own, moving senders, Junk, search, labels, rules, undo, Bcc privacy |
 | Files | Locked until checked, quarantine, a scanner outage, a file replaced in storage before and during a download |
 | Outside mail, simulated | SPF, DKIM and DMARC with test keys, forgeries, refusing to relay, queues, retries, late bounces, complaints, automatic pauses |
+| Originals | Exact bytes kept, held back until checked, refused when changed, shared and erased, mailbox export, message numbers |
+| Failures | Relay down or refusing Tomex, storage and database lost mid-way, crashes, several workers at once, messages deleted while waiting |
+| Floods and memory | Unfinished large messages, many connections, address guessing, limits reached by many senders together |
+| Alerts | Each kind raised, told once, reminded and ended, a failing webhook, a renewed certificate |
 | Operator tools | Every command from the shell with its limited login, and what that login can't read |
 
 The two-halves run uses the packed Vercel function, PostgreSQL over TLS with the limited logins, MinIO for storage, the real ClamAV engine, and Postfix as an outside mail server. It stops each part in turn and checks that nothing is lost, has Postfix return a real bounce, then restores a backup and compares it.
@@ -39,13 +43,17 @@ The two-halves run uses the packed Vercel function, PostgreSQL over TLS with the
 - Screen readers. Names, focus and keyboard use were built in, but nobody has listened to it
 - Desktop notifications appearing on a real desktop
 - That Vercel streams files above 4.5 MB in practice. Its documentation says streamed answers are exempt from that limit, and the local run enforces it on each piece, but only a real deployment proves it
+- A real Rspamd, uptime monitor or alert service. Stand-ins were used
 - Load, and an independent security review. Do both before opening to the public
 
 ## Known limits
 
 - The sign-up sum raises the cost of bulk accounts. It doesn't stop someone patient, and a determined attacker with many internet addresses gets past the rate limits. Sending limits, automatic pauses and the emergency stop are the second line. An outside CAPTCHA service could be added if needed.
 - Social is recognised from a list of about 30 services. Others need moving once by hand.
-- Tomex decides that outside mail is unwanted from its own basic scoring. Expect mistakes both ways until real mail tunes it.
+- Until Rspamd is connected, Tomex judges outside mail by its own rules. Expect mistakes both ways until real mail tunes them.
+- If the mail host crashes in the instant after the relay takes a message, that message can be sent twice. The other choice is losing it.
+- Leaked passwords are recognised only from a short list in the code, not from an online service.
+- Mail received before originals were kept is rebuilt from its parts when downloaded. The result is complete but not identical.
 - New mail appears within 15 seconds, by polling. Notifications need an open Tomex tab.
 - A profile photo is visible only to its owner. Others see an initial.
 - English only. Terms and privacy pages are drafts.

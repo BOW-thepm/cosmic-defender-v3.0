@@ -6,6 +6,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { buildApp } from './app.ts';
 import { assertReady } from './config.ts';
 import { openDatabase } from './db/index.ts';
+import { log } from './lib/log.ts';
 import { openStore } from './lib/storage.ts';
 
 async function start() {
@@ -22,7 +23,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     (await (app ??= start())).server.emit('request', req, res);
   } catch (err) {
     app = undefined; // try again on the next request
-    console.error('Tomex could not start:', (err as Error).message);
+    log('error', 'start_failed', { error: (err as Error).message });
     res.writeHead(503, { 'content-type': 'application/json', 'cache-control': 'no-store' })
       .end(JSON.stringify({ error: { code: 'starting', message: 'Tomex can’t reach its database right now. Try again in a moment.' } }));
   }

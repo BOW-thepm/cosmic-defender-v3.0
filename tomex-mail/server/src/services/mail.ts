@@ -3,7 +3,8 @@ import { setting, type Ctx, type Viewer } from '../context.ts';
 import type { Queryable, Row } from '../db/index.ts';
 import { addressOf, isEmail, localKey, type Address } from '../lib/address.ts';
 import { isBlockedFile } from '../lib/clamav.ts';
-import { AppError, brief, notFound } from '../lib/errors.ts';
+import { AppError, notFound } from '../lib/errors.ts';
+import { fault } from '../lib/log.ts';
 import { cleanHtml, escapeHtml, htmlToText, previewOf } from '../lib/html.ts';
 import { IntegrityError, newKey, readChecked, sha256 } from '../lib/storage.ts';
 import { accountKey } from './accounts.ts';
@@ -137,7 +138,7 @@ export async function getMessage(ctx: Ctx, viewer: Viewer, id: string) {
   const html = (m.body_html as string).replace(/src="cid:([^"]+)"/g, (_, cid) => (byCid.has(cid) ? `src="/api/mail/attachments/${byCid.get(cid)}?inline=1&amp;a=${accountKey(viewer.id)}"` : 'src=""'));
   return {
     ...summary({ ...m, attachment_count: files.length }),
-    cc: m.recipients_cc, bcc: m.recipients_bcc, html, quotedHtml: m.quoted_html,
+    cc: m.recipients_cc, bcc: m.recipients_bcc, replyTo: m.reply_to, html, quotedHtml: m.quoted_html,
     hasRemoteImages: /<img[^>]+src="https?:/i.test(html), sizeBytes: m.size_bytes, auth: m.auth_results,
     attachments: files.map((f) => ({ id: f.id, filename: f.filename, contentType: f.content_type, size: f.size_bytes, inline: byCid.has(f.content_id) && html.includes(f.id), scan: f.scan_status })),
     deliveries: deliveries.map((d) => ({ recipient: d.recipient, status: d.status, detail: d.detail, at: d.updated_at })),
@@ -156,6 +157,8 @@ export async function act(ctx: Ctx, viewer: Viewer, ids: string[], action: Actio
   const move = (to: string, from: string) =>
     `update messages set previous_folder = folder, folder = '${to}', trashed_at = ${to === 'trash' || to === 'spam' ? 'now()' : 'null'} where ${mine} and folder in (${from}) returning id`;
   return ctx.db.tx(async (q) => {
+    // Moving a message gives it a new number from its owner's row. Taking that row first keeps this and arriving mail from waiting on each other.
+    if (!flag && action !== 'label' && action !== 'unlabel') await q.query('select 1 from users where id = $1 for update', [viewer.id]);
     let changed: Row[] = [];
     if (flag) changed = await q.query(`update messages set ${flag} where ${mine} returning id`, args);
     else if (action === 'archive') changed = await q.query(move('archive', `'inbox'`), args);
@@ -226,7 +229,8 @@ export async function createDraft(ctx: Ctx, viewer: Viewer, mode: DraftMode, sou
       } else {
         const isMine = (a: Address) => a.address.toLowerCase() === self.address;
         const wasMine = isMine(from);
-        draft.to = wasMine ? source.recipients_to : [from];
+        // Where the sender asked for replies, or else the sender.
+        draft.to = wasMine ? source.recipients_to : source.reply_to.length ? source.reply_to : [from];
         if (mode === 'reply_all') {
           const seen = new Set(draft.to.map((a) => a.address.toLowerCase()));
           draft.cc = [...(wasMine ? [] : source.recipients_to), ...source.recipients_cc].filter((a: Address) => !isMine(a) && !seen.has(a.address.toLowerCase()) && seen.add(a.address.toLowerCase()));
@@ -347,7 +351,7 @@ export async function getAttachment(ctx: Ctx, viewer: Viewer, id: string) {
   // These exact bytes go to the reader. Storage isn't asked again, so nothing can change between the check and the download.
   const data = await readChecked(ctx.blobs, file.storage_key, file.sha256).catch(async (err) => {
     if (err instanceof IntegrityError) { await markDamaged(ctx, file.storage_key, file.sha256); throw damaged; }
-    console.error('download', brief(err));
+    fault('storage', err);
     throw new AppError(503, 'storage', `${file.filename} can't be fetched right now. Try again in a minute.`);
   });
   return { filename: file.filename as string, contentType: file.content_type as string, sha256: file.sha256 as string, data };
@@ -356,9 +360,11 @@ export async function getAttachment(ctx: Ctx, viewer: Viewer, id: string) {
 /** Outside recipients a day. New accounts start lower, because that is where spam comes from. */
 async function outsideLimit(q: Queryable, viewer: Viewer) {
   const [first, week, later] = await setting<[number, number, number]>(q, 'outside_daily_limits');
-  const days = (Date.now() - viewer.created_at.getTime()) / 86_400_000, confirmed = Boolean(viewer.recovery_email_verified_at);
+  const days = (Date.now() - viewer.created_at.getTime()) / 86_400_000, 
+    // An address at Tomex proves nothing: anyone can open one, and confirm the next from it.
+    confirmed = Boolean(viewer.recovery_email_verified_at) && localKey(viewer.recovery_email) === null;
   const cap = (n: number) => Math.min(viewer.daily_send_limit, confirmed ? 2 * n : n);
-  return { now: cap(days < 1 ? first : days < 7 ? week : later), hint: `${days < 7 ? ` It rises to ${cap(days < 1 ? week : later)} ${days < 1 ? 'tomorrow' : 'after your first week'}.` : ''}${confirmed ? '' : ' Confirming a recovery email doubles it.'}` };
+  return { now: cap(days < 1 ? first : days < 7 ? week : later), hint: `${days < 7 ? ` It rises to ${cap(days < 1 ? week : later)} ${days < 1 ? 'tomorrow' : 'after your first week'}.` : ''}${confirmed ? '' : ` Confirming a recovery email${viewer.recovery_email_verified_at ? ' at another provider' : ''} doubles it.`}` };
 }
 
 /** Validates a draft and places it in the outbox. The worker dispatches it once the undo window closes. */
@@ -391,8 +397,9 @@ export async function sendDraft(ctx: Ctx, viewer: Viewer, id: string, sendAt?: D
       }
     }
     const waiting = (await q.query(`select recipients_to || recipients_cc || recipients_bcc as people from messages where user_id = $1 and folder = 'outbox'`, [viewer.id])).flatMap((r) => r.people as Address[]);
+    // Counted from what was sent, not from the messages, so deleting one gives nothing back.
     const [used] = await q.query(
-      `select count(*)::int as n, (count(*) filter (where route = 'external'))::int as outside from deliveries where user_id = $1 and message_id is not null and created_at > now() - interval '1 day'`, [viewer.id]);
+      `select count(*)::int as n, (count(*) filter (where route = 'external'))::int as outside from deliveries where user_id = $1 and system_mail is null and created_at > now() - interval '1 day'`, [viewer.id]);
     const limitReached = (message: string) => new AppError(429, 'daily_limit', `${message} Your draft is saved.`);
     if (used!.n + waiting.length + all.length > viewer.daily_send_limit) throw limitReached(`This would pass the limit of ${viewer.daily_send_limit} recipients a day.`);
     const cap = await outsideLimit(q, viewer);
@@ -413,7 +420,7 @@ export async function retryDelivery(ctx: Ctx, viewer: Viewer, id: string) {
   await own(ctx.db, viewer, id);
   if (!(await mailStatus(ctx.db)).outbound) throw new AppError(409, 'outbound_off', HELD);
   const rows = await ctx.db.query(
-    `update deliveries set status = 'queued', attempts = 0, next_attempt_at = now(), detail = '', updated_at = now()
+    `update deliveries set status = 'queued', attempts = 0, service_failures = 0, queued_at = now(), failure = null, fault = '', next_attempt_at = now(), detail = '', updated_at = now()
      where message_id = $1 and user_id = $2 and route = 'external' and status in ('held','bounced') returning id`, [id, viewer.id]);
   return { queued: rows.length };
 }

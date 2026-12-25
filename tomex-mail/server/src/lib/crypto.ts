@@ -1,7 +1,8 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
 import { config } from '../config.ts';
 
-const N = 2 ** 15, R = 8, P = 1, LEN = 32;
+/** One of the settings OWASP lists for scrypt. Each hash carries its own, so older ones still work and are renewed at the next sign-in. */
+const N = 2 ** 15, R = 8, P = 3, LEN = 32;
 
 function derive(password: string, salt: Buffer, n: number, r: number, p: number): Promise<Buffer> {
   return new Promise((ok, fail) =>
@@ -20,6 +21,8 @@ export async function verifyPassword(password: string, stored: string): Promise<
   const actual = await derive(password, Buffer.from(salt!, 'base64'), Number(n), Number(r), Number(p));
   return timingSafeEqual(actual, Buffer.from(key!, 'base64'));
 }
+
+export const outdatedHash = (stored: string) => !stored.startsWith(`scrypt$${N}$${R}$${P}$`);
 
 /** Verified against when an account doesn't exist, so timing doesn't reveal which addresses are real. */
 export const decoyHash = hashPassword(randomBytes(16).toString('hex'));

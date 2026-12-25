@@ -4,9 +4,9 @@ import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { config } from '../config.ts';
 
-/** up: sent by a browser or stranger and not yet checked. blob: usable. in: raw incoming mail. q: quarantine. */
-export type Area = 'up' | 'blob' | 'in' | 'q';
-const KEY = /^(?:(up|blob|in|q)\/)?[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+/** up: sent by a browser or stranger and not yet checked. blob: usable. raw: a received message as it arrived, checked. in: raw incoming mail not yet checked. q: quarantine. */
+export type Area = 'up' | 'blob' | 'raw' | 'in' | 'q';
+const KEY = /^(?:(up|blob|raw|in|q)\/)?[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const areaOf = (key: string): Area => {
   const m = KEY.exec(key);
   if (!m) throw new Error('Invalid storage key');

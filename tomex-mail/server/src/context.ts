@@ -10,3 +10,7 @@ export async function setting<T>(q: Queryable, key: string): Promise<T> {
   const [row] = await q.query('select value from settings where key = $1', [key]);
   return row!.value as T;
 }
+
+export interface FlowLimits { outside: number; connections: number; messages: number; mailbox_network: number; mailbox: number; mailbox_mb: number }
+const FLOW: FlowLimits = { outside: 1000, connections: 300, messages: 1000, mailbox_network: 100, mailbox: 500, mailbox_mb: 500 };
+export const flowLimits = async (q: Queryable): Promise<FlowLimits> => ({ ...FLOW, ...await setting<Partial<FlowLimits>>(q, 'flow_limits') });

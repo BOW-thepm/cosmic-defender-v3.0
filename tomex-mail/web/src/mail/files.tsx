@@ -46,9 +46,9 @@ export async function upload(draftId: string, file: File, config: Config | undef
   }
 }
 
-/** Fetches a file, proves it is the one Tomex checked, and only then hands it to the browser to save. */
-async function download(file: FileInfo) {
-  const res = await fetch(accountUrl(`/mail/attachments/${file.id}`), { cache: 'no-store' }).catch(() => null);
+/** Fetches a file, proves it is the one Tomex sent, and only then hands it to the browser to save. */
+export async function download(path: string, filename: string, type = 'application/octet-stream') {
+  const res = await fetch(accountUrl(path), { cache: 'no-store' }).catch(() => null);
   if (!res) throw new Error('Tomex can’t be reached. Check your connection and try again.');
   if (!res.ok) throw new Error((await res.json().catch(() => null))?.error?.message ?? 'This file couldn’t be downloaded. Try again in a moment.');
   const data = await res.arrayBuffer().catch(() => { throw new Error('The download was cut short. Try again.'); });
@@ -57,8 +57,8 @@ async function download(file: FileInfo) {
     const hash = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', data))));
     if (hash !== told) throw new Error('This file changed on its way to you, so it wasn’t saved. Try again.');
   }
-  const url = URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' }));
-  Object.assign(document.createElement('a'), { href: url, download: file.filename }).click();
+  const url = URL.createObjectURL(new Blob([data], { type }));
+  Object.assign(document.createElement('a'), { href: url, download: filename }).click();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
@@ -71,7 +71,7 @@ export function FileCard({ file, incoming }: { file: FileInfo; incoming: boolean
   const save = async () => {
     if (state.busy) return;
     setState({ busy: true });
-    try { await download(file); setState({ busy: false }); } catch (e) {
+    try { await download(`/mail/attachments/${file.id}`, file.filename); setState({ busy: false }); } catch (e) {
       setState({ busy: false, error: (e as Error).message });
       client.invalidateQueries({ queryKey: ['message'] }); // it may have just been locked
     }

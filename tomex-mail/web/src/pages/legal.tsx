@@ -24,6 +24,6 @@ export const Privacy = () => (
     <h2>Automated checks</h2><p>Incoming mail is scored for spam, sorted into Primary or Social, and your own rules are applied to it. Files are checked for viruses. Messages you send outside Tomex are checked for signs of spam. This happens on Tomex’s servers.</p>
     <h2>Several accounts</h2><p>Your browser keeps a separate sign-in for each account. Tomex doesn’t record that the accounts belong to one person, though each account’s security log holds the network address it was used from.</p>
     <h2>Images and tracking</h2><p>Remote images in messages are blocked until you load them, because loading one can tell the sender you opened their message.</p>
-    <h2>How long it’s kept</h2><p>Messages in Trash and Junk are erased after 30 days. Closed accounts are erased 30 days after closing.</p>
+    <h2>How long it’s kept</h2><p>Messages in Trash and Junk are erased after 30 days. Each received message is also kept as it arrived, so you can download it, and that copy is erased with the message. A copy that contained a virus is erased after 30 days. The record of who you sent mail to and whether it was delivered is kept for 90 days, even if you delete the message, because it is how Tomex limits spam. In your sign-in history, network addresses are removed after 90 days and entries after a year. Closed accounts are erased 30 days after closing.</p>
   </Page>
 );

@@ -2,10 +2,13 @@
 import { parseArgs } from 'node:util';
 import { openDatabase, type Queryable } from './db/index.ts';
 import { checkDns, expectedRecords } from './services/infrastructure.ts';
+import { flowLimits } from './context.ts';
 import * as ops from './services/operations.ts';
 
 const USAGE = `Looking
   npm run ops -- status                          the whole service at a glance
+  npm run ops -- alerts                          what needs attention now, and what to do about it
+  npm run ops -- limits                          how much may be sent and received in an hour
   npm run ops -- dns                             compares the domain's public records with what Tomex needs
   npm run ops -- suspects                        accounts with bounces, complaints or reports this week
   npm run ops -- reports                         open abuse reports
@@ -22,6 +25,7 @@ Changing. Each needs --by "Your Name" --reason "Why", and is written to the log
   npm run ops -- resume-sending <address>
   npm run ops -- report <id> <actioned|dismissed>
   npm run ops -- retry                           tries waiting and set-aside mail again now
+  npm run ops -- limit <name> <number>           changes one of the limits
   npm run ops -- trust <domain|address>          a sender whose proven mail skips spam scoring
   npm run ops -- distrust <domain|address>
   npm run ops -- operations-mailbox <address>    receives postmaster@, abuse@, hostmaster@ and dmarc@`;
@@ -36,6 +40,10 @@ const when = (d: Date | null) => (d ? `${d.toISOString().slice(0, 16).replace('T
 const clean = (s: unknown) => String(s ?? '').replace(/[\p{Cc}\p{Cf}]/gu, ' ');
 const table = (rows: Record<string, unknown>[], none: string) => { if (!rows.length) return console.log(none); for (const r of rows) console.log(Object.values(r).filter((v) => v !== null && v !== '').map((v) => clean(v instanceof Date ? when(v) : v)).join(' | ')); };
 
+const LIMITS: Record<string, string> = {
+  outside: 'messages to other providers, from everyone together', connections: 'connections from one network', messages: 'messages from one network',
+  mailbox_network: 'messages from one network to one mailbox', mailbox: 'messages to one mailbox from everywhere', mailbox_mb: 'megabytes to one mailbox',
+};
 const look: Record<string, (q: Queryable) => Promise<unknown>> = {
   async status(q) {
     const s = await ops.status(q);
@@ -50,6 +58,12 @@ Files            ${s.files.stuck} waiting over 10 minutes for the virus check, $
 Abuse reports    ${s.reports} open
 Postmaster       ${s.operationsMailbox ? `mail goes to ${s.operationsMailbox}` : 'NOT SET. Mail to postmaster@ and abuse@ is refused until you run "operations-mailbox"'}`);
   },
+  async alerts(q) {
+    const list = await ops.alerts(q);
+    if (!list.some((a) => !a.resolved_at)) console.log('Nothing needs attention.');
+    for (const a of list) console.log(a.resolved_at ? `over      ${a.title} (${when(a.first_at)} to ${when(a.resolved_at)})` : `${String(a.level).toUpperCase().padEnd(10)}${a.title}, since ${when(a.first_at)}\n          ${clean(a.detail)}\n          What to do: ${a.advice}`);
+  },
+  async limits(q) { for (const [k, v] of Object.entries(await flowLimits(q))) console.log(`${k.padEnd(18)}${String(v).padEnd(9)}${LIMITS[k] ?? ''}`); },
   async dns(q) {
     const mail = (await ops.status(q)).mail, found = await checkDns(mail);
     for (const r of expectedRecords(mail)) console.log(`${found[r.id]!.status.toUpperCase().padEnd(10)}${r.type} ${r.host}\n          needs ${r.value}\n          has   ${clean(found[r.id]!.found.join(', ')) || 'nothing'}`);
@@ -72,6 +86,7 @@ const change: Record<string, (q: Queryable) => Promise<unknown>> = {
   'pause-sending': (q) => { const hours = Number(values.hours ?? 24); return hours >= 1 && hours <= 720 ? ops.pauseSending(q, by(), on(), Math.round(hours), reason()) : fail('Choose between 1 and 720 hours.'); },
   'resume-sending': (q) => ops.resumeSending(q, by(), on(), reason()),
   report: (q) => ops.resolveReport(q, by(), a, b === 'actioned' || b === 'dismissed' ? b : fail('Say actioned or dismissed.'), reason()),
+  limit: (q) => ops.setLimit(q, by(), a, Number(b), reason()),
   retry: async (q) => { const n = await ops.retryQueues(q, by()); console.log(`${n.incoming} incoming and ${n.outgoing} outgoing will be tried again now.`); },
   trust: (q) => ops.trust(q, by(), on(), reason()),
   distrust: (q) => ops.distrust(q, by(), on(), reason()),

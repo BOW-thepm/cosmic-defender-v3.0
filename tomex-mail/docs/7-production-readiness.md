@@ -1,6 +1,6 @@
 # Production-readiness audit
 
-25 December 2026, at commit `1f44073`. Report only: no code was changed, and nothing was deployed, bought or configured.
+25 December 2026, at commit `1f44073`. Sections 1 to 10 are the audit as written then. **What has been fixed since is in the next table.** Nothing has been deployed, bought or configured.
 
 **Verdict: the application is sound and nearly all of it can be kept. It isn't ready to handle real mail yet.** Nine faults must be fixed first (section 2). After that, the main work is outside the code: a domain, a sending relay, a mail server, a database and storage.
 
@@ -10,6 +10,30 @@ How to read the evidence:
 - **Read**: found by reading the code, not reproduced.
 - Tomex has never exchanged a message with a real outside provider. Every "outside server" so far was a test program.
 - This is an engineering audit by the project's own tooling. It is **not an independent security review**, which is still needed.
+
+## Phase A: what has been fixed
+
+Every item below has a test that covers the fault. All of it was tested on this machine with invented senders and stand-in services.
+
+| Section 2 | Now |
+| --- | --- |
+| 1. Originals | Kept byte for byte, checked by fingerprint, held back until virus-checked. People can download a message or their whole mailbox. Permanent message numbers are in place for IMAP |
+| 2. Sending limit | Counted from records that outlive the message |
+| 3. Deleted while waiting | Still delivered, from a copy kept until it has left |
+| 4. Outages | Tomex's own failures wait up to five days, count against nobody, and alert operators |
+| 5. Memory | Arriving messages wait on disk. 80 unfinished 30 MB messages took the server from 156 to 264 MB |
+| 6. Floods | Hourly limits by network and by mailbox. Guessing addresses ends the connection |
+| 7. Reply-To | Used for replies, and shown |
+| 8. Alerts | Checks every minute, to a mailbox and a webhook. **Still needs an outside uptime monitor** |
+| 9. Spam filter | Named rules with reasons and ceilings, and an Rspamd adapter. **Still needs a running Rspamd** |
+
+| Section 3 | State |
+| --- | --- |
+| Locking someone out, IPv6 limits, Tomex recovery addresses, total ceiling, password hashing, missing `MAIL_DOMAIN`, impostor names, crashing messages, kept network addresses, mailbox download, relay encryption | **Fixed** |
+| Passwords from known leaks | **Partly.** A wider built-in check. Asking an online service is a Phase B decision |
+| Terms and privacy | **Open.** The privacy page now states the new retention periods. A lawyer must still review both |
+
+**Still open from other sections:** row-level security in the database, an index for `from:`, `to:` and `subject:` searches, reusing relay connections, checking reverse DNS in `ops -- dns`, MTA-STS, load testing, automated tests on each push, and the independent review.
 
 ## 1. Regression tests
 

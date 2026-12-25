@@ -54,7 +54,7 @@ TEST_DATABASE_URL=postgres://localhost/tomex_test node --test --test-concurrency
 
 ## Settings
 
-All in [`.env.example`](.env.example), with the mail host's in [`mailhost/mail.env.example`](mailhost/mail.env.example). Production requires `APP_SECRET`, `INTERNAL_SECRET` and `DATABASE_URL`, and `npm run migrate` before starting.
+All in [`.env.example`](.env.example), with the mail host's in [`mailhost/mail.env.example`](mailhost/mail.env.example). Production requires `APP_SECRET`, `INTERNAL_SECRET`, `DATABASE_URL` and `MAIL_DOMAIN`, and `npm run migrate` before starting.
 
 ## Documentation
 

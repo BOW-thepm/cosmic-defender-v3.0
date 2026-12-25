@@ -9,11 +9,14 @@ x-mail: &mail
   restart: unless-stopped
   stop_grace_period: 30s
   read_only: true
+  # Small and in memory. Large incoming messages wait in the spool volume, on disk.
   tmpfs: [/tmp]
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
   volumes: ["./keys:/run/keys:ro"]
   networks: [scan, out]
+  # Twice what the work budgets allow, so a leak restarts one service instead of starving the others.
+  mem_limit: 1500m
   logging: { driver: json-file, options: { max-size: 10m, max-file: "5" } }
 
 services:
@@ -29,8 +32,9 @@ services:
 
   smtp:
     <<: *mail
-    environment: { PROCESSES: smtp, HOST: 0.0.0.0, INBOUND_SMTP_PORT: "2525", DATA_DIR: /tmp/tomex }
+    environment: { PROCESSES: smtp, HOST: 0.0.0.0, INBOUND_SMTP_PORT: "2525", DATA_DIR: /tmp/tomex, SPOOL_DIR: /spool }
     ports: ["25:2525"]
+    volumes: ["./keys:/run/keys:ro", "spool:/spool"]
     healthcheck: *health
 
   clamav:
@@ -46,3 +50,4 @@ networks:
   out: {}
 volumes:
   clamav: {}
+  spool: {}

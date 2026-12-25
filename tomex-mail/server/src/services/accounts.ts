@@ -2,10 +2,12 @@ import { type Client, type Ctx, type Viewer } from '../context.ts';
 import type { Queryable, Row } from '../db/index.ts';
 import { addressOf, isReserved, localKey, USERNAME, usernameKey } from '../lib/address.ts';
 import {
-  decoyHash, decryptField, encryptField, hashPassword, hashToken, matchTotp, newReadableKey, newToken, newTotpSecret, normalizeKey, verifyPassword,
+  decoyHash, outdatedHash, decryptField, encryptField, hashPassword, hashToken, matchTotp, newReadableKey, newToken, newTotpSecret, normalizeKey, verifyPassword,
 } from '../lib/crypto.ts';
 import { AppError } from '../lib/errors.ts';
-import { clearLimit, limit } from '../lib/ratelimit.ts';
+import { networkOf } from '../lib/network.ts';
+import { easyToGuess } from '../lib/passwords.ts';
+import { clearLimit, limit, within } from '../lib/ratelimit.ts';
 import { notifyInside, sendSystemMail } from './delivery.ts';
 import { issueToken } from './links.ts';
 
@@ -46,11 +48,10 @@ async function suggest(q: Queryable, username: string) {
   return out;
 }
 
-const COMMON = /^(?:password|passw0rd|qwerty|letmein|welcome|iloveyou|abc123|admin|tomex)[\W\d_]*$|^(.)\1+$|^\d+$|^(?:0?123456789|qwertyuiop)/i;
 export function checkPassword(password: string, username: string) {
   if (password.length < 10) throw new AppError(400, 'weak_password', 'Use at least 10 characters.', 'password');
   if (password.toLowerCase().includes(username.toLowerCase())) throw new AppError(400, 'weak_password', 'Leave your username out of your password.', 'password');
-  if (COMMON.test(password)) throw new AppError(400, 'weak_password', 'This password is easy to guess. Try a few unrelated words.', 'password');
+  if (easyToGuess(password)) throw new AppError(400, 'weak_password', 'This password is easy to guess. Try a few unrelated words.', 'password');
 }
 
 export interface Registration {
@@ -116,6 +117,11 @@ const findAccount = async (q: Queryable, identifier: string) => {
   return { user, key: key ?? text };
 };
 
+async function signedInFrom(q: Queryable, userId: string, net: string) {
+  const seen = await q.query(`select distinct ip from security_events where user_id = $1 and kind in ('sign_in','account_created') and ip_kept`, [userId]);
+  return seen.some((e) => networkOf(e.ip) === net);
+}
+
 const canSignIn = (user: Row) => ['active', 'closing'].includes(user.status);
 /** Said only to someone who already gave the right password. */
 const closedTo = (user: Row) => new AppError(403, user.status, `This account is suspended. Its mail is kept. If you think that’s a mistake, write to ${addressOf('abuse')} from another address.`);
@@ -124,15 +130,23 @@ export type LoginResult = { step: 'done'; id: string; token: string; reopened: b
 
 export async function login(ctx: Ctx, identifier: string, password: string, client: Client): Promise<LoginResult> {
   const { user, key } = await findAccount(ctx.db, identifier);
-  await limit(ctx.db, `login-ip:${client.ip}`, 100, 900, 'Too many sign-in attempts.');
-  await limit(ctx.db, `login:${key}`, 10, 900, 'Too many sign-in attempts for this address.');
+  const net = networkOf(client.ip), wait = 'Too many sign-in attempts for this address.';
+  await limit(ctx.db, `login-ip:${net}`, 100, 900, 'Too many sign-in attempts.');
+  await limit(ctx.db, `login:${key}:${net}`, 10, 900, wait);
+  // Guesses from many places at once share a second limit. It never applies where the holder has signed in before, so strangers can't lock them out.
+  if (!await within(ctx.db, `login:${key}`, 50, 900) && !(user && await signedInFrom(ctx.db, user.id, net))) await limit(ctx.db, `login:${key}`, 50, 900, wait);
   const correct = await verifyPassword(password, user?.password_hash ?? (await decoyHash));
   if (!user || !correct) {
     if (user) await logEvent(ctx.db, user.id, 'sign_in_failed', client);
     throw new AppError(401, 'bad_credentials', "That address and password don't match. Check both and try again.");
   }
   if (!canSignIn(user)) throw closedTo(user);
-  await clearLimit(ctx.db, `login:${key}`);
+  await clearLimit(ctx.db, `login:${key}:${net}`);
+  if (outdatedHash(user.password_hash)) {
+    // Only if it is still the password that was just checked.
+    const [renewed] = await ctx.db.query('update users set password_hash = $2 where id = $1 and password_hash = $3 returning password_hash', [user.id, await hashPassword(password), user.password_hash]);
+    if (renewed) user.password_hash = renewed.password_hash;
+  }
   if (user.totp_enabled_at) {
     const [asked] = await ctx.db.query('select ready_at, ready_at <= now() as ready from recovery_requests where user_id = $1 and expires_at > now()', [user.id]);
     if (!asked?.ready) return { step: 'code', ticket: await issueToken(ctx.db, user.id, 'login_2fa', 15), twoStepOffAt: asked?.ready_at ?? null };
@@ -206,9 +220,12 @@ export async function confirmRecoveryEmail(ctx: Ctx, token: string) {
 /** Always succeeds from the caller's view, so it can't be used to discover addresses. */
 export async function requestReset(ctx: Ctx, identifier: string, client: Client) {
   const { user, key } = await findAccount(ctx.db, identifier);
-  await limit(ctx.db, `reset:${key}`, 5, 3600, 'Too many reset requests.');
-  await limit(ctx.db, `reset-ip:${client.ip}`, 20, 3600, 'Too many reset requests.');
+  const net = networkOf(client.ip);
+  await limit(ctx.db, `reset:${key}:${net}`, 5, 3600, 'Too many reset requests.');
+  await limit(ctx.db, `reset-ip:${net}`, 20, 3600, 'Too many reset requests.');
   if (!user || !canSignIn(user) || !user.recovery_email_verified_at) return;
+  // From many places at once: the inbox already holds this many working links, so another would only be a nuisance. Saying so would reveal the account.
+  if (!await within(ctx.db, `reset:${key}`, 10, 3600)) return;
   await ctx.db.tx((q) => sendSystemMail(q, user.id, user.recovery_email, 'password_reset'));
   await logEvent(ctx.db, user.id, 'reset_requested', client);
 }
@@ -228,8 +245,9 @@ export async function resetWithToken(ctx: Ctx, token: string, password: string, 
 
 export async function resetWithKey(ctx: Ctx, identifier: string, recoveryKey: string, password: string, client: Client) {
   const { user, key } = await findAccount(ctx.db, identifier);
-  await limit(ctx.db, `recover-key:${key}`, 5, 3600, 'Too many recovery attempts.');
-  await limit(ctx.db, `recover-ip:${client.ip}`, 20, 3600, 'Too many recovery attempts.');
+  // The key is far too long to guess, so there is no limit that strangers could use up for the holder.
+  await limit(ctx.db, `recover-key:${key}:${networkOf(client.ip)}`, 5, 3600, 'Too many recovery attempts.');
+  await limit(ctx.db, `recover-ip:${networkOf(client.ip)}`, 20, 3600, 'Too many recovery attempts.');
   if (!user?.recovery_key_hash || !canSignIn(user) || hashToken(normalizeKey(recoveryKey)) !== user.recovery_key_hash) {
     throw new AppError(400, 'bad_key', "That address and recovery key don't match. Check both and try again.", 'recoveryKey');
   }
@@ -374,7 +392,7 @@ export const WAIT_DAYS = 3, WINDOW_DAYS = 7;
 export async function askTwoStepOff(ctx: Ctx, ticket: string, recoveryKey: string, client: Client) {
   const [user] = await ctx.db.query(`select u.* from tokens t join users u on u.id = t.user_id where t.token_hash = $1 and t.kind = 'login_2fa' and t.expires_at > now()`, [hashToken(ticket)]);
   if (!user) throw new AppError(401, 'ticket_expired', 'This sign-in took too long. Enter your password again.');
-  await limit(ctx.db, `recover-key:${user.username_key}`, 5, 3600, 'Too many recovery attempts.');
+  await limit(ctx.db, `recover-key:${user.username_key}:${networkOf(client.ip)}`, 5, 3600, 'Too many recovery attempts.');
   if (hashToken(normalizeKey(recoveryKey)) !== user.recovery_key_hash) throw new AppError(400, 'bad_key', "That isn't the recovery key for this account.", 'recoveryKey');
   if (!user.recovery_email_verified_at) throw new AppError(409, 'no_recovery_email', 'This account has no confirmed recovery email, so two-step sign-in can only be passed with the app or a backup code. Tomex can’t turn it off for you, because it has no way to tell you from someone who stole your password.');
   await ctx.db.tx((q) => sendSystemMail(q, user.id, user.recovery_email, 'two_step_start'));

@@ -7,7 +7,9 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { config } from './config.ts';
 import type { Ctx } from './context.ts';
-import { AppError, brief } from './lib/errors.ts';
+import { AppError } from './lib/errors.ts';
+import { fault } from './lib/log.ts';
+import { within } from './lib/ratelimit.ts';
 import { accountRoutes } from './routes/account.ts';
 import { authRoutes } from './routes/auth.ts';
 import { mailRoutes } from './routes/mail.ts';
@@ -48,7 +50,8 @@ export async function buildApp(ctx: Ctx, opts: { logger?: boolean } = {}) {
     if (err instanceof AppError) return reply.status(err.status).send({ error: { code: err.code, message: err.message, field: err.field } });
     if (err.statusCode === 413) return reply.status(413).send({ error: { code: 'too_large', message: 'That is too large to upload.' } });
     if (err.statusCode && err.statusCode < 500) return reply.status(err.statusCode).send({ error: { code: 'invalid', message: 'Tomex could not read that request. Reload and try again.' } });
-    console.error(req.method, req.url.split('?')[0], brief(err));
+    fault('api', err, { method: req.method, route: req.routeOptions.url ?? 'unknown' });
+    within(ctx.db, 'faults:api', 1e9, 600).catch(() => {}); // counted where the health check on the mail host can see it
     return reply.status(500).send({ error: { code: 'server', message: 'Something broke on our side. Nothing was lost. Try again in a moment.' } });
   });
 
@@ -56,10 +59,14 @@ export async function buildApp(ctx: Ctx, opts: { logger?: boolean } = {}) {
   // For an outside uptime monitor: fails when the mail host has gone quiet, which nobody would otherwise notice from the website.
   app.get('/api/health/mail', async (req, reply) => {
     const s = await mailStatus(ctx.db);
-    const ok = s.worker === 'up' && s.smtp !== 'down';
-    return reply.status(ok ? 200 : 503).send({ ok });
+    const [urgent] = await ctx.db.query(`select 1 from alerts where level = 'urgent' and resolved_at is null limit 1`);
+    // Anyone can read this, so it says which half to look at and nothing about why.
+    const problems = [s.worker !== 'up' && 'worker', s.smtp === 'down' && 'incoming', urgent && 'alert'].filter(Boolean);
+    return reply.status(problems.length ? 503 : 200).send(problems.length ? { ok: false, problems } : { ok: true });
   });
-  app.get('/api/health', async () => { await ctx.db.query('select 1'); return { ok: true }; });
+  app.get('/api/health', async (req, reply) => {
+    try { await ctx.db.query('select 1'); return { ok: true }; } catch (err) { fault('database', err); return reply.status(503).send({ ok: false, problems: ['database'] }); }
+  });
 
   const dist = join(config.root, 'web/dist');
   if (existsSync(dist)) {

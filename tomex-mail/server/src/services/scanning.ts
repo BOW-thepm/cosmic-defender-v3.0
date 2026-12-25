@@ -4,6 +4,7 @@ import type { Ctx } from '../context.ts';
 import type { Queryable } from '../db/index.ts';
 import { addressOf } from '../lib/address.ts';
 import { scan } from '../lib/clamav.ts';
+import { fault, log } from '../lib/log.ts';
 import { IntegrityError, readChecked, sha256 } from '../lib/storage.ts';
 import { findMailbox, notifyInside, resize } from './delivery.ts';
 
@@ -51,7 +52,7 @@ export async function markDamaged(ctx: Ctx, key: string, hash: string) {
       `A file in ${boxes} no longer matches the copy Tomex checked for viruses. It is locked, and nobody received the changed version.`,
       'Storage may be faulty, or someone may have access to it who shouldn’t. Check who holds the storage keys, then restore the file from a backup. Tomex unlocks it once it matches again.',
     ]);
-    console.error('storage', 'A stored file no longer matches its hash. It is locked.');
+    log('error', 'file_damaged', { note: 'A stored file no longer matches its hash. It is locked.' });
   });
 }
 
@@ -88,8 +89,8 @@ export async function scanDue(ctx: Ctx, batch = 4): Promise<number> {
         await q.query(`update messages set folder = 'spam', previous_folder = folder, trashed_at = now() where id = any($1::uuid[]) and folder in ('inbox','archive')`, [ids]);
       });
     } catch (err) {
-      if (err instanceof IntegrityError) return markDamaged(ctx, key, a.sha256).catch((e) => console.error('scan', e.message));
-      console.error('scan', (err as Error).message);
+      if (err instanceof IntegrityError) return markDamaged(ctx, key, a.sha256).catch((e) => fault('storage', e));
+      fault('scanner', err);
       await ctx.db.query(`update attachments set scan_status = 'failed', next_scan_at = now() + make_interval(mins => $2) where storage_key = $1 and scan_status not in ('infected','damaged')`,
         [key, RETRY_MINUTES[a.scan_attempts - 1] ?? 15]);
     }
