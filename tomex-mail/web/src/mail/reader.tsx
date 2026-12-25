@@ -1,6 +1,5 @@
-import letterFont from '@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-wght-normal.woff2?url';
 import { useQuery } from '@tanstack/react-query';
-import { Archive, ArrowLeft, Check, Clock, Ellipsis, Flag, Forward, Inbox, MailOpen, Paperclip, Reply, ReplyAll, ShieldAlert, ShieldCheck, ShieldQuestion, Star, Tag, Trash2, Undo2, UserRound, UsersRound, X } from 'lucide-react';
+import { Archive, ArrowLeft, Bookmark, Check, Clock, Ellipsis, Flag, Forward, Inbox, MailOpen, Paperclip, Reply, ReplyAll, ShieldAlert, ShieldCheck, ShieldQuestion, Star, Tag, Trash2, Undo2, UserRound, Club, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { get, post, useMe, type Message, type Person } from '../api.ts';
 import { bytes, fullDate, shortDate, who } from '../format.ts';
@@ -23,8 +22,8 @@ export function MessageBody({ html, images, title }: { html: string; images: boo
   const designed = /<table|bgcolor|background/i.test(html);
   const dark = isDark() && !designed;
   const origin = location.origin;
-  const doc = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src ${origin}; img-src ${origin}${images ? ' https: http:' : ''}; style-src 'unsafe-inline'"><base target="_blank">
-<style>@font-face{font-family:'Schibsted Grotesk Variable';src:url(${new URL(letterFont, origin)}) format('woff2');font-weight:400 900}:root{color-scheme:${dark ? 'dark' : 'light'}}html{overflow-x:auto;overflow-y:hidden}body{margin:0;padding:${designed ? '12px' : '0 0 2px'};font:16px/1.6 'Schibsted Grotesk Variable',system-ui,sans-serif;color:${dark ? '#e5ecf6' : '#14213d'};background:${designed ? '#fff' : 'transparent'};overflow-wrap:anywhere}p{margin:0 0 1em}a{color:${dark ? '#9cbcf5' : '#1a56c4'}}img{max-width:100%;height:auto}blockquote{margin:0 0 1em;padding-left:14px;border-left:2px solid #9db0c6}pre{white-space:pre-wrap}table{max-width:100%}</style><body>${html}</body>`;
+  const doc = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${origin}${images ? ' https: http:' : ''}; style-src 'unsafe-inline'"><base target="_blank">
+<style>:root{color-scheme:${dark ? 'dark' : 'light'}}html{overflow-x:auto;overflow-y:hidden}body{margin:0;padding:${designed ? '12px' : '0 0 2px'};font:16px/1.6 Arial,Helvetica,sans-serif;color:${dark ? '#e5ecf6' : '#202327'};background:${designed ? '#fff' : 'transparent'};overflow-wrap:anywhere}p{margin:0 0 1em}a{color:${dark ? '#9cbcf5' : '#1546e6'}}img{max-width:100%;height:auto}blockquote{margin:0 0 1em;padding-left:14px;border-left:2px solid #9db0c6}pre{white-space:pre-wrap}table{max-width:100%}</style><body>${html}</body>`;
   useEffect(() => {
     const frame = ref.current!;
     let watch: ResizeObserver | undefined;
@@ -127,13 +126,13 @@ export function Reader({ box, id, onMove }: { box: ReturnType<typeof useBox>; id
         {m.folder !== 'outbox' && <IconButton icon={Trash2} label={['trash', 'spam'].includes(m.folder) ? 'Delete for good' : 'Move to Trash'} shortcut="#" onClick={() => onMove(['trash', 'spam'].includes(m.folder) ? 'delete' : 'trash')} />}
         <Menu trigger={(p) => <IconButton icon={Tag} label="Label" {...p} />}><LabelMenuItems current={(l) => m.labels.includes(l)} onToggle={(l, on) => act([m.id], on ? 'label' : 'unlabel', l)} /></Menu>
         <span className="grow" />
-        <IconButton icon={Flag} label={m.isImportant ? 'Not important' : 'Mark as important'} aria-pressed={m.isImportant} onClick={() => act([m.id], m.isImportant ? 'unimportant' : 'important')} />
+        <IconButton icon={Bookmark} label={m.isImportant ? 'Not important' : 'Mark as important'} aria-pressed={m.isImportant} onClick={() => act([m.id], m.isImportant ? 'unimportant' : 'important')} />
         <IconButton icon={Star} label={m.isStarred ? 'Remove star' : 'Add star'} shortcut="S" aria-pressed={m.isStarred} edge="right" onClick={() => act([m.id], m.isStarred ? 'unstar' : 'star')} />
         <Menu align="right" trigger={(p) => <IconButton icon={Ellipsis} label="More" edge="right" {...p} />}>
           <button type="button" onClick={() => { act([m.id], 'unread'); box.close(); }}><MailOpen size={17} />Mark as unread</button>
-          {movable && !mine && <button type="button" onClick={() => onMove('spam')}><ShieldAlert size={17} />Move to Junk</button>}
-          {movable && !mine && <button type="button" onClick={() => act([m.id], m.category === 'social' ? 'primary' : 'social')}>{m.category === 'social' ? <><UserRound size={17} />Move to Primary</> : <><UsersRound size={17} />Move to Social</>}</button>}
-          {!mine && !system && <button type="button" onClick={() => setReporting(true)}><Flag size={17} />Report abuse</button>}
+          {movable && !mine && <button type="button" onClick={() => onMove('spam')}><Flag size={17} />Move to Junk</button>}
+          {movable && !mine && <button type="button" onClick={() => act([m.id], m.category === 'social' ? 'primary' : 'social')}>{m.category === 'social' ? <><UserRound size={17} />Move to Primary</> : <><Club size={17} />Move to Social</>}</button>}
+          {!mine && !system && <button type="button" onClick={() => setReporting(true)}><ShieldAlert size={17} />Report abuse</button>}
           <button type="button" onClick={() => setDetails(!details)}><MailOpen size={17} />{details ? 'Hide details' : 'Show details'}</button>
         </Menu>
       </div>

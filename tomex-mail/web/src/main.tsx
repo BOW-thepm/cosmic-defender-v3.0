@@ -1,4 +1,3 @@
-import '@fontsource-variable/schibsted-grotesk';
 import './styles/base.css';
 import './styles/pages.css';
 import './styles/mail.css';

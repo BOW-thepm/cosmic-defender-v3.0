@@ -11,7 +11,8 @@
 | The same 68 on PostgreSQL 16 | Pass |
 | 22 checks with the two halves running apart (`e2e/split.mjs`) | Pass |
 | The same with the mail host running from its built image, read-only and without privileges, plus 2 on its health checks | Pass |
-| 19 browser journeys | Pass |
+| 22 browser journeys | Pass |
+| Layout, colours and sizes against the original screenshot | Matched, with the differences listed in `2-design-system.md` |
 | 30 screens at five sizes, plus dark on desktop and phone | No sideways scrolling, unnamed controls or console errors |
 | Upgrading a database from the previous release | Pass. Every account, message, file and log entry kept |
 | `npm audit` | No known vulnerabilities |
@@ -34,7 +35,6 @@ The two-halves run uses the packed Vercel function, PostgreSQL over TLS with the
 - ClamAV with its full virus definitions, and the official ClamAV container. The test used one signature, for the EICAR test file
 - The Compose file running as a whole (its syntax was checked)
 - Mail to or from any real provider, or real DNS
-- The design against the reference screenshot, which wasn't available
 - Safari, Firefox and physical phones (Chromium only)
 - Screen readers. Names, focus and keyboard use were built in, but nobody has listened to it
 - Desktop notifications appearing on a real desktop

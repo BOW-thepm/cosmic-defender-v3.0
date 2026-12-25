@@ -1,14 +1,15 @@
-import { ChevronsUpDown, Menu as MenuIcon, PenLine, Plus, Search, Settings, ShieldCheck, Inbox } from 'lucide-react';
+import { ChevronsUpDown, Mail, Menu as MenuIcon, Plus, RotateCw, Search, Settings, ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink } from 'react-router';
 import { photoUrl, SwitchAccount } from '../account/switch.tsx';
-import { useCounts, useMe } from '../api.ts';
-import { bytes, plural } from '../format.ts';
+import { signOut, useCounts, useMe } from '../api.ts';
+import { bytes } from '../format.ts';
 import { useNewMail } from '../notify.ts';
 import { Logo, Avatar } from '../brand.tsx';
+import { keep, recall } from '../session.ts';
 import { Dialog, Menu, Meter, useTitle } from '../ui.tsx';
 import { Compose } from './compose.tsx';
-import { List } from './list.tsx';
+import { List, SearchBar, useSearch } from './list.tsx';
 import { Reader } from './reader.tsx';
 import { BOXES, labelColor, useAct, useBox, useList, useStartDraft, type Action } from './shared.ts';
 
@@ -19,7 +20,7 @@ function Folders({ onGo }: { onGo?: () => void }) {
       <ul className="nav-list">
         {BOXES.filter((b) => b.id !== 'outbox' || counts?.folders.outbox?.total).map(({ id, name, icon: Icon }) => {
           const n = id === 'social' ? counts?.socialUnread : id === 'inbox' || id === 'spam' ? counts?.folders[id]?.unread : id === 'drafts' || id === 'outbox' ? counts?.folders[id]?.total : 0;
-          return <li key={id}><NavLink to={`/mail/${id}`} onClick={onGo} title={name}><Icon size={19} strokeWidth={1.9} aria-hidden /><span className="grow">{name}</span>{n ? <span className={`count num ${id === 'inbox' ? 'new' : ''}`}>{n}<span className="sr">{id === 'inbox' || id === 'spam' || id === 'social' ? ' unread' : ''}</span></span> : null}</NavLink></li>;
+          return <li key={id}><NavLink to={`/mail/${id}`} onClick={onGo} title={name}><Icon size={20} strokeWidth={1.8} aria-hidden /><span className="grow">{name}</span>{n ? <span className={`count num ${id === 'inbox' ? 'new' : ''}`}>{n}<span className="sr">{id === 'inbox' || id === 'spam' || id === 'social' ? ' unread' : ''}</span></span> : null}</NavLink></li>;
         })}
       </ul>
       <div className="nav-labels">
@@ -39,12 +40,23 @@ function AccountMenuItems() {
 
 const SHORTCUTS: [string, string][] = [['C', 'Compose a message'], ['/', 'Search'], ['J', 'Next message'], ['K', 'Previous message'], ['R', 'Reply'], ['A', 'Reply all'], ['F', 'Forward'], ['E', 'Archive'], ['S', 'Star'], ['#', 'Move to Trash'], ['Esc', 'Back to the list'], ['?', 'Show shortcuts']];
 
+/** Wide screens show folder names unless they're folded away. Smaller ones start with icons only. */
+const compact = matchMedia('(max-width: 1100px)');
+function useFolded() {
+  const [folded, setFolded] = useState(() => compact.matches || recall('folders') === 'folded');
+  useEffect(() => { const h = () => setFolded(compact.matches || recall('folders') === 'folded'); compact.addEventListener('change', h); return () => compact.removeEventListener('change', h); }, []);
+  return { folded, fold: () => { if (!compact.matches) keep('folders', folded ? 'open' : 'folded'); setFolded(!folded); } };
+}
+
 export function MailApp() {
   const me = useMe();
   const box = useBox();
   const counts = useCounts();
   const start = useStartDraft();
-  const { act } = useAct();
+  const { act, refresh } = useAct();
+  const search = useSearch(box);
+  const { folded, fold } = useFolded();
+  const [turns, setTurns] = useState(0);
   const list = useList(box.query, box.box !== 'search' || Boolean(box.q));
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
   const [folders, setFolders] = useState(false);
@@ -53,9 +65,10 @@ export function MailApp() {
   useNewMail((id) => box.open(id));
   useTitle(box.box === 'inbox' && unread ? `(${unread}) Inbox` : box.name);
 
-  const step = (by: number) => {
+  const step = async (by: number) => {
     const i = items.findIndex((m) => m.id === box.id);
-    const next = i < 0 ? items[0] : items[i + by];
+    let next: (typeof items)[number] | undefined = i < 0 ? items[0] : items[i + by];
+    if (!next && by > 0 && list.hasNextPage) next = (await list.fetchNextPage()).data?.pages.flatMap((p) => p.items)[i + by];
     if (next && next.folder !== 'drafts') box.open(next.id);
     if (next) document.querySelector(`[data-id="${next.id}"]`)?.scrollIntoView({ block: 'nearest' });
   };
@@ -84,34 +97,37 @@ export function MailApp() {
   };
   useEffect(() => { const h = (e: KeyboardEvent) => keys.current(e); document.addEventListener('keydown', h); return () => document.removeEventListener('keydown', h); }, []);
 
-  const showing = box.compose ? 'pane' : box.id ? 'pane' : 'list';
+  const showing = box.compose || box.id ? 'pane' : 'list';
   return (
-    <div className={`mail show-${showing}`}>
+    <div className={`mail show-${showing} ${folded ? 'folded' : ''}`}>
       <a className="skip" href="#mail-list">Skip to messages</a>
+      <header className="top">
+        <div className="top-brand">
+          <button type="button" className="icon-btn" aria-label="Main menu" title="Main menu" aria-expanded={!folded} onClick={() => (matchMedia('(max-width: 799px)').matches ? setFolders(true) : fold())}><MenuIcon size={21} aria-hidden /></button>
+          <Link to="/mail/inbox" aria-label="Tomex inbox"><Logo size={40} /></Link>
+        </div>
+        <SearchBar box={box} search={search} />
+        <button type="button" className="icon-btn refresh" aria-label="Refresh" title="Refresh" onClick={() => { refresh(); setTurns(turns + 1); }}><RotateCw key={turns} size={20} className={turns ? 'turn' : ''} aria-hidden /></button>
+        <button type="button" className="btn primary logout" title={`Sign out of ${me.address}`} onClick={() => signOut()}>Logout</button>
+      </header>
       <nav className="side" aria-label="Mailboxes">
-        <Link to="/mail/inbox" className="side-logo" aria-label="Tomex inbox"><Logo size={30} /></Link>
-        <button type="button" className="btn primary write" aria-label="Compose a message" title="Compose a message" onClick={() => start()}><PenLine size={18} aria-hidden /><span>Compose</span></button>
+        <button type="button" className="write" aria-label="Compose a message" title="Compose a message" onClick={() => start()}><Plus size={22} strokeWidth={2.8} aria-hidden /><span>Compose</span></button>
         <div className="side-scroll"><Folders /></div>
         <Link className="side-storage" to="/account/storage"><Meter value={me.storage.used} max={me.storage.limit} label="Storage used" /><span className="small muted">{bytes(me.storage.used)} of {bytes(me.storage.limit)} used</span></Link>
-        <Menu up wide trigger={(p) => <button type="button" className="who-am-i" {...p}><Avatar address={me.address} name={me.firstName} size={38} photo={photoUrl(me)} /><span className="grow"><b className="cut">{me.firstName} {me.lastName}</b><span className="small muted cut">{me.address}</span></span><ChevronsUpDown size={16} aria-hidden /></button>}><AccountMenuItems /></Menu>
+        <Menu up wide trigger={(p) => <button type="button" className="who-am-i" {...p}><Avatar address={me.address} name={me.firstName} size={32} photo={photoUrl(me)} /><span className="grow"><b className="cut">{me.firstName} {me.lastName}</b><span className="small muted cut">{me.address}</span></span><ChevronsUpDown size={16} aria-hidden /></button>}><AccountMenuItems /></Menu>
       </nav>
       <main className="work">
-        <List box={box} />
-        <div className="pane">
-          {box.compose ? <Compose id={box.compose} box={box} /> : box.id ? <Reader key={box.id} box={box} id={box.id} onMove={move} /> : (
-            <div className="rest">
-              <h2>{unread ? `${plural(unread, 'unread message')}` : 'You’re all caught up'}</h2>
-              <p className="muted">Choose a message to read it here, or press <kbd>C</kbd> to write one.</p>
-              <button type="button" className="link-btn small" onClick={() => setHelp(true)}>Keyboard shortcuts</button>
-              {!me.twoStep && <Link to="/account/security" className="protect"><ShieldCheck size={20} aria-hidden /><span><b>Turn on two-step sign-in</b><span className="small muted">Then a stolen password isn’t enough to open {me.address}.</span></span></Link>}
-            </div>
-          )}
-        </div>
+        <List box={box} search={search} />
+        {showing === 'pane' && <div className="pane">{box.compose ? <Compose id={box.compose} box={box} /> : <Reader key={box.id} box={box} id={box.id!} onMove={move} />}</div>}
       </main>
+      {showing === 'list' && <div className="under">
+        {!me.twoStep && <Link to="/account/security" className="protect"><ShieldCheck size={18} aria-hidden /><span><b>Turn on two-step sign-in</b><span className="muted"> so a stolen password isn’t enough to open your mail</span></span></Link>}
+        <button type="button" className="link-btn small" onClick={() => setHelp(true)}>Keyboard shortcuts</button>
+      </div>}
+      {showing === 'list' && <button type="button" className="fab" aria-label="Compose a message" onClick={() => start()}><Plus size={22} strokeWidth={2.8} aria-hidden /><span>Compose</span></button>}
       <nav className="tabs" aria-label="Main">
-        <NavLink to="/mail/inbox"><span className="tab-ic"><Inbox size={22} aria-hidden />{unread > 0 && <i className="tab-dot" />}</span>Inbox{unread > 0 && <span className="sr">, {unread} unread</span>}</NavLink>
+        <NavLink to="/mail/inbox"><span className="tab-ic"><Mail size={22} aria-hidden />{unread > 0 && <i className="tab-dot" />}</span>Inbox{unread > 0 && <span className="sr">, {unread} unread</span>}</NavLink>
         <NavLink to="/mail/search"><span className="tab-ic"><Search size={22} aria-hidden /></span>Search</NavLink>
-        <button type="button" className="tab-write" onClick={() => start()} aria-label="Compose a message"><PenLine size={24} aria-hidden /></button>
         <button type="button" onClick={() => setFolders(true)}><span className="tab-ic"><MenuIcon size={22} aria-hidden /></span>Folders</button>
         <Link to="/account"><span className="tab-ic"><Avatar address={me.address} name={me.firstName} size={24} photo={photoUrl(me)} /></span>Account</Link>
       </nav>

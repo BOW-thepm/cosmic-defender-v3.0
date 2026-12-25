@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Check, LoaderCircle, UsersRound, X } from 'lucide-react';
+import { Check, LoaderCircle, Club, X } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { get, useConfig } from '../api.ts';
@@ -51,7 +51,7 @@ function Preview({ address }: { address: string }) {
       {rows.map(([from, subject, text, at, unread, social]) => (
         <div key={from} className={`preview-row ${unread ? 'unread' : ''}`}>
           <Avatar address={from} name={from} size={36} />
-          <div><p><b className="grow cut">{from}</b><time>{at}</time></p><p className="cut subject">{subject}</p><p className="cut small muted">{text}</p>{social && <span className="tag"><UsersRound size={13} />Social</span>}</div>
+          <div><p><b className="grow cut">{from}</b><time>{at}</time></p><p className="cut subject">{subject}</p><p className="cut small muted">{text}</p>{social && <span className="tag"><Club size={13} />Social</span>}</div>
         </div>
       ))}
     </div>

@@ -1,4 +1,4 @@
-import { Archive, Flag, ListFilter, Mail, MailOpen, Paperclip, Search, ShieldAlert, ShieldCheck, Star, Tag, Trash2, Undo2, UserRound, UsersRound, X, type LucideIcon } from 'lucide-react';
+import { Archive, ArrowLeft, ArrowRight, Bookmark, ChevronLeft, ChevronRight, Club, Flag, ListFilter, Mail, MailOpen, Paperclip, Search, ShieldCheck, Star, Tag, Trash2, Undo2, UserRound, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api, useCounts, useMe, type Summary } from '../api.ts';
@@ -9,26 +9,33 @@ import { labelColor, useAct, useList, type Action, type useBox } from './shared.
 
 type Box = ReturnType<typeof useBox>;
 
-export function SearchBar({ box, autoFocus }: { box: Box; autoFocus?: boolean }) {
+/** What's typed in the search box. The box is in the header and its shortcuts are above the results, so they share this. */
+export function useSearch(box: Box) {
   const navigate = useNavigate();
   const [text, setText] = useState(box.q);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => setText(box.q), [box.q]);
+  useEffect(() => { if (box.box === 'search' && !box.q) input.current?.focus(); }, [box.box, box.q]);
   const go = (q: string) => navigate(q.trim() ? `/mail/search?q=${encodeURIComponent(q.trim())}` : '/mail/inbox');
-  const add = (op: string) => { setText((t) => `${t.trim()} ${op}`.trim()); input.current?.focus(); };
+  return { text, setText, input, go, add: (op: string) => { setText((t) => `${t.trim()} ${op}`.trim()); input.current?.focus(); } };
+}
+export type SearchState = ReturnType<typeof useSearch>;
+
+export function SearchBar({ box, search: { text, setText, input, go } }: { box: Box; search: SearchState }) {
   return (
-    <div className="search">
-      <form role="search" onSubmit={(e) => { e.preventDefault(); go(text); }}>
-        <Search size={18} aria-hidden />
-        <input ref={input} id="mail-search" type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search mail" aria-label="Search mail" autoFocus={autoFocus} autoComplete="off" enterKeyHint="search" />
-        {(text || box.box === 'search') && <IconButton icon={X} label="Clear search" edge="right" size={17} onClick={() => { setText(''); go(''); }} />}
-        <button type="submit" className="sr">Search</button>
-      </form>
-      {box.box === 'search' && (
-        <div className="search-ops" aria-label="Narrow the search">
-          {[['Sender', 'from:'], ['Recipient', 'to:'], ['Subject', 'subject:'], ['Has files', 'has:attachment'], ['Unread', 'is:unread'], ['Starred', 'is:starred']].map(([l, op]) => <button key={op} type="button" onClick={() => (op!.endsWith(':') ? add(op!) : go(`${text} ${op}`))}>{l}</button>)}
-        </div>
-      )}
+    <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); go(text); }}>
+      <Search size={19} aria-hidden />
+      <input ref={input} id="mail-search" type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search mail" aria-label="Search mail" autoComplete="off" enterKeyHint="search" />
+      {(text || box.box === 'search') && <IconButton icon={X} label="Clear search" edge="right" size={18} onClick={() => { setText(''); go(''); }} />}
+      <button type="submit" className="sr">Search</button>
+    </form>
+  );
+}
+
+function SearchOps({ search: { text, go, add } }: { search: SearchState }) {
+  return (
+    <div className="search-ops" role="group" aria-label="Narrow the search">
+      {[['Sender', 'from:'], ['Recipient', 'to:'], ['Subject', 'subject:'], ['Has files', 'has:attachment'], ['Unread', 'is:unread'], ['Starred', 'is:starred']].map(([l, op]) => <button key={op} type="button" onClick={() => (op!.endsWith(':') ? add(op!) : go(`${text} ${op}`))}>{l}</button>)}
     </div>
   );
 }
@@ -77,6 +84,11 @@ function Row({ m, active, picked, picking, onPick, onOpen, box }: { m: Summary; 
   const name = outgoing ? (m.to.length ? `To ${m.to.map(who).join(', ')}` : 'No recipient yet') : m.from.address === me.address ? 'Me' : who(m.from);
   const unread = !m.isRead && !outgoing;
   const canTrash = !['trash', 'outbox'].includes(m.folder);
+  const received = !outgoing && m.from.address !== me.address;
+  const quick: [LucideIcon, string, Action, string][] = m.folder === 'trash' ? [[Undo2, 'Restore', 'restore', '']] : m.folder === 'spam' ? [[ShieldCheck, 'Not junk', 'not_spam', '']] : !received ? [] : [
+    ...(m.folder === 'inbox' ? [m.category === 'social' ? [UserRound, 'Move to Primary', 'primary', 'to-social'] : [Club, 'Move to Social', 'social', 'to-social']] as [LucideIcon, string, Action, string][] : []),
+    [Flag, 'Move to Junk', 'spam', 'to-junk'],
+  ];
   const swipe = useSwipe(m, canTrash && !picking, () => act([m.id], 'archive'), () => act([m.id], 'trash'));
   return (
     <li className={`mail-row ${unread ? 'unread' : ''} ${active ? 'active' : ''} ${picked ? 'picked' : ''}`} data-id={m.id}>
@@ -87,12 +99,12 @@ function Row({ m, active, picked, picking, onPick, onOpen, box }: { m: Summary; 
           <Avatar address={person?.address ?? me.address} name={person ? who(person) : '?'} size={40} />
         </label>
         <button type="button" className="mail-row-body" onClick={() => { if (!swipe.swiped.current) onOpen(); }} aria-current={active || undefined}>
-          <span className="mail-row-top"><span className="who cut">{unread && <span className="sr">Unread. </span>}{name}</span>{m.isImportant && <Flag size={14} aria-label="Important" className="imp" />}<time dateTime={m.sendAt ?? m.date}>{m.sendAt ? `Sends ${shortDate(m.sendAt)}` : shortDate(m.date)}</time></span>
+          <span className="mail-row-top"><span className="who cut">{unread && <span className="sr">Unread. </span>}{name}</span>{m.isImportant && <Bookmark size={15} fill="currentColor" aria-label="Important" className="imp" />}<time dateTime={m.sendAt ?? m.date}>{m.sendAt ? `Sends ${shortDate(m.sendAt)}` : shortDate(m.date)}</time></span>
           <span className="subject cut">{m.subject || '(no subject)'}</span>
           <span className="preview">{m.preview || 'No text'}</span>
           {(m.category === 'social' && box.box === 'inbox' && !box.tab || m.labels.length > 0 || m.attachmentCount > 0 || m.undelivered || (box.box === 'search' && m.folder !== 'inbox')) && (
             <span className="mail-row-tags">
-              {m.category === 'social' && box.box === 'inbox' && !box.tab && <span className="tag"><UsersRound size={13} aria-hidden />Social</span>}
+              {m.category === 'social' && box.box === 'inbox' && !box.tab && <span className="tag"><Club size={13} aria-hidden />Social</span>}
               {m.undelivered && <span className="tag bad">Not delivered</span>}
               {box.box === 'search' && m.folder !== 'inbox' && <span className="tag">In {m.folder === 'spam' ? 'junk' : m.folder}</span>}
               {m.labels.map((id) => labels.find((l) => l.id === id)).filter((l) => l !== undefined).map((l) => <span className="tag" key={l.id}><i className="dot" style={{ background: labelColor(l.color) }} />{l.name}</span>)}
@@ -101,6 +113,7 @@ function Row({ m, active, picked, picking, onPick, onOpen, box }: { m: Summary; 
           )}
         </button>
         <button type="button" className={`star ${m.isStarred ? 'on' : ''}`} aria-pressed={m.isStarred} aria-label={m.isStarred ? 'Remove star' : 'Add star'} onClick={() => act([m.id], m.isStarred ? 'unstar' : 'star')}><Star size={18} fill={m.isStarred ? 'currentColor' : 'none'} /></button>
+        <span className="quick">{quick.map(([Icon, label, action, tone]) => <button key={action} type="button" className={tone} aria-label={label} title={label} onClick={() => act([m.id], action)}><Icon size={action === 'spam' ? 15 : 17} fill={action === 'spam' ? 'currentColor' : 'none'} aria-hidden /></button>)}</span>
       </div>
     </li>
   );
@@ -115,25 +128,37 @@ export function LabelMenuItems({ current, onToggle }: { current: (id: string) =>
   </>;
 }
 
-export function List({ box }: { box: Box }) {
+export function List({ box, search }: { box: Box; search: SearchState }) {
   const list = useList(box.query, box.box !== 'search' || Boolean(box.q));
   const { act, refresh } = useAct();
-  const socialUnread = useCounts()?.socialUnread;
+  const counts = useCounts();
+  const socialUnread = counts?.socialUnread;
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const lastPick = useRef<number>(-1);
   const [emptying, setEmptying] = useState(false);
   const emptyAction = useAction();
-  const items = list.data?.pages.flatMap((p) => p.items) ?? [];
-  const sentinel = useRef<HTMLDivElement>(null);
-  const { fetchNextPage, hasNextPage, isFetchingNextPage } = list;
+  const pages = list.data?.pages ?? [];
+  const loaded = pages.reduce((n, p) => n + p.items.length, 0);
+  const [place, setPlace] = useState({ query: box.query, page: 0 });
+  let page = place.query === box.query ? Math.max(0, Math.min(place.page, pages.length - 1)) : 0;
+  while (page > 0 && !pages[page]!.items.length) page--;
+  const items = pages[page]?.items ?? [];
+  const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => setPicked(new Set()), [box.query]);
-  useEffect(() => {
-    const el = sentinel.current;
-    if (!el || !hasNextPage) return;
-    const seen = new IntersectionObserver(([e]) => { if (e!.isIntersecting && !isFetchingNextPage) fetchNextPage(); }, { rootMargin: '400px' });
-    seen.observe(el);
-    return () => seen.disconnect();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  const goTo = (n: number) => { setPlace({ query: box.query, page: n }); setPicked(new Set()); lastPick.current = -1; scroller.current?.scrollTo(0, 0); };
+  // J, K and "next after archiving" can walk onto another page.
+  const onPage = box.id ? pages.findIndex((p) => p.items.some((m) => m.id === box.id)) : -1;
+  useEffect(() => { if (onPage >= 0 && onPage !== page) goTo(onPage); }, [box.id, onPage]);
+  // The narrow and wide lists scroll differently, so bring the open message back into view.
+  useEffect(() => { if (box.id) scroller.current?.querySelector(`[data-id="${box.id}"]`)?.scrollIntoView({ block: 'nearest' }); }, [Boolean(box.id)]);
+
+  const first = pages.slice(0, page).reduce((n, p) => n + p.items.length, 0) + 1;
+  const known = box.filter || box.tab ? undefined : box.box === 'starred' || box.box === 'important' ? counts?.[box.box] : counts?.folders[box.box]?.total;
+  const total = list.hasNextPage ? known : loaded;
+  const range = `${first}–${first + items.length - 1}${total ? ` of ${Math.max(total, first + items.length - 1)}` : ''}`;
+  const canGo = page < pages.length - 1 || list.hasNextPage;
+  const newer = () => goTo(page - 1);
+  const older = async () => { if (page < pages.length - 1 || (await list.fetchNextPage()).isSuccess) goTo(page + 1); };
 
   const chosen = items.filter((m) => picked.has(m.id));
   const ids = chosen.map((m) => m.id);
@@ -152,9 +177,9 @@ export function List({ box }: { box: Box }) {
     [chosen.some((m) => !m.isRead) ? MailOpen : Mail, chosen.some((m) => !m.isRead) ? 'Mark as read' : 'Mark as unread', chosen.some((m) => !m.isRead) ? 'read' : 'unread', true],
     [Undo2, 'Restore', 'restore', inTrash], [ShieldCheck, 'Not junk', 'not_spam', inSpam],
     [Archive, 'Archive', 'archive', chosen.some((m) => m.folder === 'inbox')],
-    [Star, 'Star', 'star', !inTrash && !inSpam], [Flag, 'Mark as important', 'important', !inTrash && !inSpam],
-    [UsersRound, 'Move to Social', 'social', ['inbox', 'social'].includes(f) && chosen.some((m) => m.category === 'primary')], [UserRound, 'Move to Primary', 'primary', ['inbox', 'social'].includes(f) && chosen.length > 0 && chosen.every((m) => m.category === 'social')],
-    [ShieldAlert, 'Move to Junk', 'spam', !inSpam && chosen.some((m) => ['inbox', 'archive'].includes(m.folder))],
+    [Star, 'Star', 'star', !inTrash && !inSpam], [Bookmark, 'Mark as important', 'important', !inTrash && !inSpam],
+    [Club, 'Move to Social', 'social', ['inbox', 'social'].includes(f) && chosen.some((m) => m.category === 'primary')], [UserRound, 'Move to Primary', 'primary', ['inbox', 'social'].includes(f) && chosen.length > 0 && chosen.every((m) => m.category === 'social')],
+    [Flag, 'Move to Junk', 'spam', !inSpam && chosen.some((m) => ['inbox', 'archive'].includes(m.folder))],
     [Trash2, inTrash || inSpam ? 'Delete for good' : 'Move to Trash', inTrash || inSpam ? 'delete' : 'trash', f !== 'outbox'],
   ];
   const filterName = { unread: 'Unread', attachments: 'With files' }[box.filter];
@@ -163,7 +188,6 @@ export function List({ box }: { box: Box }) {
   return (
     <section className="list" aria-label={box.name}>
       <div className="list-head">
-        <SearchBar box={box} autoFocus={f === 'search' && !box.q} />
         {picked.size ? (
           <div className="bulk" role="toolbar" aria-label="Actions for selected messages">
             <IconButton icon={X} label="Clear selection" onClick={() => setPicked(new Set())} />
@@ -173,23 +197,25 @@ export function List({ box }: { box: Box }) {
           </div>
         ) : (
           <div className="list-title">
-            <h1 className="cut">{box.name}</h1><span className="grow" />
+            <div className="grow"><h1 className="cut">{box.name}</h1><p className="cut">{box.about}</p></div>
             {items.length > 0 && <Button kind="quiet small" className="select-all" onClick={() => setPicked(new Set(items.map((m) => m.id)))}>Select all</Button>}
             {(inTrash || inSpam) && items.length > 0 && <Button kind="quiet small" onClick={() => setEmptying(true)}>Empty {called}</Button>}
             {f !== 'search' && <Menu align="right" trigger={(p) => <IconButton icon={ListFilter} label="Filter" edge="right" aria-pressed={Boolean(box.filter)} {...p} />}>
               {[['', 'All messages'], ['unread', 'Unread'], ['attachments', 'With files']].map(([v, l]) => <button key={v} type="button" role="menuitemradio" aria-checked={box.filter === v} onClick={() => box.setFilter(v!)}>{l}</button>)}
             </Menu>}
+            {items.length > 0 && <div className="pager"><span className="num">{range}</span><IconButton icon={ChevronLeft} label="Newer messages" edge="right" disabled={page === 0} onClick={newer} /><IconButton icon={ChevronRight} label="Older messages" edge="right" disabled={!canGo || list.isFetchingNextPage} onClick={older} /></div>}
           </div>
         )}
         {f === 'inbox' && !picked.size && <div className="cats" role="tablist" aria-label="Inbox categories">
           {[['', 'All'], ['primary', 'Primary'], ['social', 'Social']].map(([v, l]) => <button key={v} type="button" role="tab" aria-selected={box.tab === v} onClick={() => box.setTab(v!)}>{l}{v === 'social' && socialUnread ? <span className="num">{socialUnread}<span className="sr"> unread</span></span> : null}</button>)}
         </div>}
+        {f === 'search' && <SearchOps search={search} />}
         {filterName && <div className="filter-on"><span>Showing: {filterName.toLowerCase()}</span><button type="button" className="link-btn" onClick={() => box.setFilter('')}>Show all</button></div>}
       </div>
-      <div className="list-scroll" id="mail-list">
+      <div className="list-scroll" id="mail-list" ref={scroller}>
         {f === 'search' && !box.q ? (
           <Empty title="Search your mail">Try a name, a word from the message, or combine them: from:sarah subject:“lake” has:attachment</Empty>
-        ) : list.isPending ? (
+        ) : list.isPending || (!items.length && list.hasNextPage) ? (
           <ul role="status" aria-label="Loading messages">{Array.from({ length: 7 }, (_, i) => <li key={i} className="mail-row"><div className="mail-row-in"><div className="skeleton" style={{ width: 40, height: 40, borderRadius: 99 }} /><div className="grow stack tight"><div className="skeleton" style={{ height: 14, width: '45%' }} /><div className="skeleton" style={{ height: 14, width: '80%' }} /><div className="skeleton" style={{ height: 14 }} /></div></div></li>)}</ul>
         ) : list.isError && !items.length ? <LoadError error={list.error} retry={() => list.refetch()} />
         : !items.length ? (
@@ -208,8 +234,13 @@ export function List({ box }: { box: Box }) {
             })}
           </ul>
         )}
-        <div ref={sentinel} />
-        {isFetchingNextPage && <p className="muted small" style={{ padding: 16, textAlign: 'center' }}>Loading older messages</p>}
+        {items.length > 0 && !(f === 'search' && !box.q) && (
+          <footer className="list-foot">
+            <span className="num">{range} {total === 1 ? 'message' : 'messages'}</span><span className="grow" />
+            <button type="button" disabled={page === 0} onClick={newer}><ArrowLeft size={15} aria-hidden />Back</button>
+            <button type="button" disabled={!canGo || list.isFetchingNextPage} onClick={older}>{list.isFetchingNextPage ? 'Loading' : 'Forward'}<ArrowRight size={15} aria-hidden /></button>
+          </footer>
+        )}
       </div>
       {emptying && (
         <Dialog title={`Empty ${called}?`} onClose={() => setEmptying(false)}>

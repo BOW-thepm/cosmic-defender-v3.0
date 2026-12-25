@@ -1,25 +1,43 @@
 # Brand and design system
 
-Clean white surfaces on a light blue-grey background, with Tomex blue for the brand, the main button and anything unread. Everything else stays quiet.
+White surfaces on a very light blue-grey page, with bright Tomex blue for the brand, main buttons and anything unread. Everything else stays quiet.
 
-This follows the written description of the reference screenshot. **The screenshot itself wasn't available while this was built**, so colours and proportions still need comparing with it. Colours are all in one block at the top of `web/src/styles/base.css`.
+This follows the original Tomex Mail screenshot. It is a 1176 × 712 window captured at 1.7 times, and colours and sizes below were measured from it. Colours are all in one block at the top of `web/src/styles/base.css`.
 
 | Token | Light | Dark | Used for |
 | --- | --- | --- | --- |
-| `--brand` | `#1a56c4` | `#3b78e7` | Logo |
-| `--paper` | `#eaf1f8` | `#0d1526` | Page and folder background |
-| `--sheet` | `#ffffff` | `#141e33` | Reading surface |
-| `--ink` | `#14213d` | `#e6edf8` | Text |
-| `--action`, `--mark` | `#1a56c4` | `#7aa9f7` | Main button; unread and selected |
-| `--link` | `#1a56c4` | `#93b9fa` | Links and focus rings |
+| `--brand`, `--brand-ink` | `#1546e6` | `#2f62f0`, `#9ab8ff` | TMX tile, TOMEX word |
+| `--paper` | `#f6f8fc` | `#0d1526` | Page, header and folders |
+| `--sheet` | `#ffffff` | `#141e33` | The mail card |
+| `--field` | `#e8f0fc` | `#1a2743` | Search |
+| `--picked`, `--on-picked` | `#d3e3fd`, `#0b3d91` | `#22355a`, `#cfe0ff` | Open folder, selected mail |
+| `--compose`, `--on-compose` | `#c2e7ff`, `#001d35` | `#164a6b`, `#d6efff` | Compose beside the folders |
+| `--fab` | `#1a73e8` | `#1a73e8` | Floating Compose |
+| `--ink` | `#202327` | `#e6edf8` | Text |
+| `--action`, `--mark`, `--link` | `#1546e6` | `#7aa9f7`, `#93b9fa` | Buttons, unread, links and focus |
 | `--danger`, `--ok`, `--warn` | | | Status, always with words |
 
-Accent colours (sea, brick, plum) replace only the action and mark colours. Dark mode is chosen separately, not inverted.
+## Layout
+
+| Part | Size |
+| --- | --- |
+| Header | 64px, one thin line under it. Menu, logo, search, refresh, Logout |
+| Search | 52px pill, starts 279px in, up to 670px wide |
+| Folders | 255px column, 52px pills with 4px between; 42px on short windows |
+| Compose | 156 × 64px, 16px corners. Floating: 55px pill, bottom right |
+| Mail card | 20px below the header, 11px from the right, 16px corners; 80px heading |
+| Message | One 69px line when the card is 680px or wider, stacked when narrower |
+
+The list fills the card. Opening or writing a message splits the card in two. Under 1100px the folders start as icons; the menu button folds and unfolds them. Under 800px there is one thing at a time, with a bottom bar and the floating Compose.
+
+Kept from the working app, though the screenshot doesn't show them: All, Primary and Social tabs, checkboxes, filter, labels, Starred, Archive, Outbox, storage, and the account menu on the profile card. Two things in the screenshot are faults and weren't copied: the white box inside search, and `<p>` tags showing in previews.
+
+Accent colours (sea, brick, plum) replace the action, mark, Compose and selected colours. Dark mode is chosen separately, not inverted.
 
 ## Type, shape and movement
 
-- Schibsted Grotesk, self-hosted, for everything. Body 15px, page titles 28px. Inputs are 16px on phones so iOS doesn't zoom.
-- Corners: 8px small, 12px controls, 18px surfaces. People are round initials, coloured from their address.
+- Arial, then Helvetica, for everything; nothing to download. Body 15px, page titles 28px. Inputs are 16px on phones so iOS doesn't zoom.
+- Corners: 8px small, 12px controls, 16px surfaces, full pills for buttons and folders. People are round initials, coloured from their address.
 - Movement only answers an action, and stops when the system asks for reduced motion.
 
 ## Components

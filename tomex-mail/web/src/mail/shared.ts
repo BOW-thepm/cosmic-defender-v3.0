@@ -1,14 +1,16 @@
 import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { Archive, Clock, FileText, Flag, Inbox, Send, ShieldAlert, Star, Trash2, UsersRound, type LucideIcon } from 'lucide-react';
+import { Archive, Bookmark, Clock, Club, FileText, Flag, Mail, Send, Star, Trash2, type LucideIcon } from 'lucide-react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { get, post, useCounts, type Message, type Person, type Summary } from '../api.ts';
 import { plural } from '../format.ts';
 import { useToast } from '../ui.tsx';
 
-export const BOXES: { id: string; name: string; icon: LucideIcon }[] = [
-  { id: 'inbox', name: 'Inbox', icon: Inbox }, { id: 'starred', name: 'Starred', icon: Star }, { id: 'important', name: 'Important', icon: Flag },
-  { id: 'social', name: 'Social', icon: UsersRound }, { id: 'sent', name: 'Sent', icon: Send }, { id: 'drafts', name: 'Drafts', icon: FileText }, { id: 'outbox', name: 'Outbox', icon: Clock },
-  { id: 'archive', name: 'Archive', icon: Archive }, { id: 'spam', name: 'Junk', icon: ShieldAlert }, { id: 'trash', name: 'Trash', icon: Trash2 },
+export const BOXES: { id: string; name: string; icon: LucideIcon; about: string }[] = [
+  { id: 'inbox', name: 'Inbox', icon: Mail, about: 'Your messages' }, { id: 'sent', name: 'Sent', icon: Send, about: 'Messages you’ve sent' },
+  { id: 'drafts', name: 'Drafts', icon: FileText, about: 'Messages you haven’t finished' }, { id: 'starred', name: 'Starred', icon: Star, about: 'Messages you’ve starred' },
+  { id: 'important', name: 'Important', icon: Bookmark, about: 'Messages marked important' }, { id: 'social', name: 'Social', icon: Club, about: 'Also in your Inbox' },
+  { id: 'outbox', name: 'Outbox', icon: Clock, about: 'Waiting to go' }, { id: 'archive', name: 'Archive', icon: Archive, about: 'Messages you’re done with' },
+  { id: 'spam', name: 'Junk / Spam', icon: Flag, about: 'Erased after 30 days' }, { id: 'trash', name: 'Trash', icon: Trash2, about: 'Erased after 30 days' },
 ];
 export const LABEL_COLORS = ['ink', 'sky', 'sea', 'leaf', 'marigold', 'brick', 'rose', 'plum'];
 export const labelColor = (c: string) => `var(--l-${c})`;
@@ -35,6 +37,7 @@ export function useBox() {
   return {
     box, id, q, filter, tab, compose, labelId, query: query.toString(),
     name: labelId ? counts?.labels.find((l) => l.id === labelId)?.name ?? 'Label' : box === 'search' ? 'Search' : BOXES.find((b) => b.id === box)?.name ?? 'Mail',
+    about: labelId ? 'Messages with this label' : box === 'search' ? (q ? `Results for “${q}”` : 'Every folder except Junk and Trash') : BOXES.find((b) => b.id === box)?.about ?? '',
     open: (messageId: string) => navigate(`/mail/${box}/${messageId}${keep(['compose'])}`, { replace: Boolean(id) }),
     close: () => navigate(`/mail/${box}${keep(['compose'])}`),
     write: (draftId: string) => { const p = new URLSearchParams(params); p.set('compose', draftId); navigate(`${location.pathname}?${p}`, { replace: Boolean(compose) }); },

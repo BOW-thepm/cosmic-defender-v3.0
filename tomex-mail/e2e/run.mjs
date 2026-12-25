@@ -97,7 +97,7 @@ try {
   });
   const other = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage(); watch(other, 'david');
   await check('compose: recipient chips, formatting, attachment, outside notice, undo, then real delivery', async () => {
-    await page.getByRole('button', { name: 'Compose a message' }).click();
+    await page.getByRole('button', { name: 'Compose a message' }).first().click();
     const to = page.getByLabel('To', { exact: true });
     await to.fill('david'); await to.press('Enter');
     await seen(page.locator('.chip', { hasText: 'david@tomex.com' }));
@@ -141,13 +141,13 @@ try {
     await arrives(page, 'Re: Hello from Ruth');
   });
   await check('reload mid-draft keeps the text; closing an empty draft leaves nothing behind', async () => {
-    await page.getByRole('button', { name: 'Compose a message' }).click();
+    await page.getByRole('button', { name: 'Compose a message' }).first().click();
     await page.getByLabel('Subject').fill('Half a thought');
     await page.waitForTimeout(1200); await page.getByText('Saved to drafts').waitFor();
     await page.reload(); await page.getByLabel('Subject').waitFor();
     assert.equal(await page.getByLabel('Subject').inputValue(), 'Half a thought');
     await page.getByRole('button', { name: 'Discard draft' }).click();
-    await page.getByRole('button', { name: 'Compose a message' }).click();
+    await page.getByRole('button', { name: 'Compose a message' }).first().click();
     await page.getByRole('button', { name: 'Save and close' }).click();
     await page.waitForTimeout(600);
     await at(page, '/mail/drafts');
@@ -199,7 +199,7 @@ try {
     await mail.keyboard.press('j'); await mail.waitForFunction((t) => document.querySelector('.reader h1')?.textContent !== t, title);
     await mail.keyboard.press('c'); await seen(mail.getByLabel('Subject'));
     await mail.getByRole('button', { name: 'Save and close' }).click(); await seen(mail.locator('.letter h1'));
-    await mail.keyboard.press('Escape'); await seen(mail.locator('.rest'));
+    await mail.keyboard.press('Escape'); await mail.locator('.pane').waitFor({ state: 'detached' });
   });
   await check('remote images stay blocked until asked for', async () => {
     const asked = [];
@@ -224,6 +224,31 @@ try {
     await mail.getByRole('navigation', { name: 'Mailboxes' }).getByRole('link', { name: 'Social' }).click(); await mail.waitForURL('**/mail/social'); await seen(rows('LinkedIn'));
     await mail.getByRole('navigation', { name: 'Mailboxes' }).getByRole('link', { name: 'Junk' }).click(); await seen(rows('CONGRATULATIONS')); assert.equal(await rows('LinkedIn').count(), 0);
   });
+  await check('each row: move to Social or Junk and back; Refresh; folding the folders away', async () => {
+    const rows = (t) => mail.locator('.mail-row', { hasText: t }), act = (t, name) => rows(t).getByRole('button', { name, exact: true }).click();
+    await at(mail, '/mail/inbox'); await act('City Library', 'Move to Social'); await seen(rows('City Library').getByText('Social', { exact: true })); await act('City Library', 'Move to Primary'); await seen(rows('City Library').getByRole('button', { name: 'Move to Social' }));
+    await act('City Library', 'Move to Junk'); await rows('City Library').waitFor({ state: 'detached' }); await at(mail, '/mail/spam'); await act('City Library', 'Not junk'); await rows('City Library').waitFor({ state: 'detached' }); await at(mail, '/mail/inbox'); await seen(rows('City Library'));
+    const asked = mail.waitForResponse((r) => r.url().includes('/mail/messages?')); await mail.getByRole('button', { name: 'Refresh' }).click(); await asked;
+    const wide = async () => (await mail.locator('.side').boundingBox()).width, before = await wide();
+    await mail.getByRole('button', { name: 'Main menu' }).click(); assert.ok(await wide() < 100); await mail.reload(); await seen(rows('City Library')); assert.ok(await wide() < 100, 'remembered');
+    await mail.getByRole('button', { name: 'Main menu' }).click(); assert.equal(await wide(), before);
+  });
+  await check('a long mailbox: pages back and forward, and K and J cross pages (invented messages)', async () => {
+    const made = (n) => Array.from({ length: n }, (_, i) => i);
+    await mail.route('**/api/mail/messages?*', async (r) => {
+      const ask = new URL(r.request().url()); ask.searchParams.delete('cursor'); const real = await r.fetch({ url: ask.href }), body = await real.json(), old = new URL(r.request().url()).searchParams.has('cursor'), base = body.items[0] ?? made.base; made.base ??= base;
+      const items = made(old ? 3 : 40).map((i) => ({ ...made.base, id: i || old ? `00000000-0000-4000-8000-${String(i + (old ? 40 : 0)).padStart(12, '0')}` : made.base.id, subject: `Letter ${i + (old ? 41 : 1)}` }));
+      return r.fulfill({ json: { items, nextCursor: old ? null : 'older' } });
+    });
+    await mail.route(/\/api\/mail\/messages\/00000000-/, async (r) => { const real = await r.fetch({ url: r.request().url().replace(/00000000-[\d-]+/, made.base.id) }); return r.fulfill({ json: { ...(await real.json()), id: r.request().url().match(/00000000-[\d-]+/)[0] } }); });
+    await at(mail, '/mail/archive'); const first = mail.locator('.mail-row .subject').first(), foot = mail.locator('.list-foot');
+    await seen(mail.getByText('Letter 40', { exact: true })); assert.equal(await mail.locator('.mail-row').count(), 40); assert.ok(await foot.getByRole('button', { name: 'Back' }).isDisabled());
+    await foot.getByRole('button', { name: 'Forward' }).click(); await seen(mail.getByText('Letter 41', { exact: true })); assert.equal(await mail.locator('.mail-row').count(), 3); assert.match(await foot.innerText(), /41–43 of 43 messages/); assert.ok(await foot.getByRole('button', { name: 'Forward' }).isDisabled());
+    await mail.getByRole('button', { name: 'Newer messages' }).click(); await seen(mail.getByText('Letter 40', { exact: true })); assert.equal(await first.innerText(), 'Letter 1');
+    await mail.locator('.mail-row-body').last().click(); await seen(mail.locator('.active .subject', { hasText: 'Letter 40' })); await mail.keyboard.press('j'); await seen(mail.locator('.active .subject', { hasText: 'Letter 41' }));
+    await mail.keyboard.press('k'); await seen(mail.locator('.active .subject', { hasText: 'Letter 40' })); await mail.unrouteAll({ behavior: 'wait' });
+  });
+  await check('Logout in the header signs out', async () => { await at(mail, '/mail/inbox'); await mail.getByRole('button', { name: 'Logout' }).click(); await mail.waitForURL('**/login'); await seen(mail.getByLabel('Password', { exact: true })); });
   })()]);
 
   // --- Security and several accounts in one browser ---
@@ -244,7 +269,7 @@ try {
     await at(two, '/account/appearance'); await two.getByText('Dark', { exact: true }).click(); await two.waitForTimeout(400);
     await one.reload(); await one.waitForTimeout(300); assert.equal(await one.evaluate(() => document.documentElement.dataset.theme), 'light'); assert.equal(await two.evaluate(() => document.documentElement.dataset.theme), 'dark');
     // Sent from the first tab after the second signed in more recently: it must still leave as the first account.
-    await one.getByRole('button', { name: 'Compose a message' }).click(); await one.getByLabel('To', { exact: true }).fill('ines.studio'); await one.keyboard.press('Enter'); await one.getByLabel('Subject').fill('From home'); await one.getByRole('button', { name: 'Send', exact: true }).click();
+    await one.getByRole('button', { name: 'Compose a message' }).first().click(); await one.getByLabel('To', { exact: true }).fill('ines.studio'); await one.keyboard.press('Enter'); await one.getByLabel('Subject').fill('From home'); await one.getByRole('button', { name: 'Send', exact: true }).click();
     await at(two, '/mail/inbox'); await arrives(two, 'From home'); await two.getByText('From home').first().click(); await seen(two.locator('.letter-head', { hasText: 'ines.home@tomex.com' }));
     await at(one, '/mail/inbox'); assert.equal(await one.getByText('From home').count(), 0);
     const other = two.url().split('/').at(-1); await one.goto(`${base}/u/${keyOne}/mail/inbox/${other}`); await seen(one.getByText('This didn\'t load')); // a message of the other account
