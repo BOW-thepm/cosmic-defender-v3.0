@@ -17,7 +17,7 @@ const shots = join(root, 'e2e/shots');
 const part = process.argv[2];
 if (!part) {
   rmSync(shots, { recursive: true, force: true });
-  const codes = await Promise.all(['journeys', 'accounts', 'screens'].map((p) => new Promise((ok) => spawn('node', [import.meta.filename, p], { stdio: 'inherit' }).on('exit', ok))));
+  const codes = await Promise.all([['run.mjs', 'journeys'], ['run.mjs', 'accounts'], ['run.mjs', 'screens'], ['personal.mjs']].map(([file, ...p]) => new Promise((ok) => spawn('node', [join(import.meta.dirname, file), ...p], { stdio: 'inherit' }).on('exit', ok))));
   process.exit(Math.max(...codes));
 }
 mkdirSync(shots, { recursive: true });

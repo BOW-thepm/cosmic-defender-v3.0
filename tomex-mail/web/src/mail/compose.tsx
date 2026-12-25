@@ -5,6 +5,7 @@ import { api, get, post, useConfig, useMe, type FileInfo, type Message, type Per
 import { bytes, fullDate, isEmail, who } from '../format.ts';
 import { Avatar } from '../brand.tsx';
 import { keep, recall } from '../session.ts';
+import { syncSoon } from '../sync.ts';
 import { Button, Dialog, Field, IconButton, LoadError, Menu, Notice, Skeletons, useToast } from '../ui.tsx';
 import { EditorContent, Toolbar, useRichText } from './editor.tsx';
 import { SCAN, upload, useScans } from './files.tsx';
@@ -110,7 +111,7 @@ function Writer({ draft, box, large, onSize }: { draft: Message; box: Box; large
   const dirty = useRef(false);
   const over = useRef(false); // sent or discarded: stop saving
   const saving = useRef<Promise<void>>(Promise.resolve());
-  const domain = config?.mailDomain ?? '';
+  const domain = config?.personal ? me.address.split('@')[1]! : config?.mailDomain ?? '';
 
   /** Saves run one after another, so an older version can never land on top of a newer one. */
   const save = useCallback((keepalive = false) => {
@@ -189,7 +190,7 @@ function Writer({ draft, box, large, onSize }: { draft: Message; box: Box; large
       toast(at ? `Scheduled for ${fullDate(at.toISOString())}` : `Sending in ${wait} seconds`, {
         label: 'Undo', run: async () => { try { await post(`/mail/messages/${draft.id}/unsend`); refresh(); box.write(draft.id); } catch (e) { toast((e as Error).message); } },
       }, wait * 1000);
-      if (!at) setTimeout(refresh, (wait + 2) * 1000);
+      if (!at) { setTimeout(refresh, (wait + 2) * 1000); syncSoon(false, (wait + 1) * 1000); }
     } catch (e: any) { setProblem({ message: e.message, field: e.field }); setSending(false); }
   };
   const discard = async () => { await saving.current.catch(() => {}); over.current = true; act([draft.id], 'trash'); box.stopWriting(); };
@@ -200,7 +201,8 @@ function Writer({ draft, box, large, onSize }: { draft: Message; box: Box; large
   const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1); tomorrow.setHours(8, 0, 0, 0);
   const monday = new Date(tomorrow); monday.setDate(monday.getDate() + ((8 - monday.getDay()) % 7 || (tomorrow.getDay() === 1 ? 7 : 0)));
   if (!editor) return null;
-  const sender = (
+  // A personal Tomex may have nothing running between visits, so it can't promise to send at a set time.
+  const sender = config?.personal ? <Button kind="primary" busy={sending} onClick={() => send()}><Send size={17} />Send</Button> : (
     <div className="send-split">
       <Button kind="primary" busy={sending} onClick={() => send()}><Send size={17} />Send</Button>
       <Menu up={!small} align={small ? 'right' : 'left'} trigger={(p) => <button type="button" className="btn primary" aria-label="Send later" {...p}><ChevronDown size={17} /></button>}>

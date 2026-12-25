@@ -8,7 +8,7 @@ export function log(level: 'info' | 'warn' | 'error', event: string, fields: Fie
   console[level](JSON.stringify({ time: new Date().toISOString(), level, event, service: config.processes.join('+'), host: hostname(), ...fields }));
 }
 
-export type Component = 'api' | 'storage' | 'database' | 'relay' | 'scanner' | 'spam_filter' | 'spool' | 'inbound' | 'worker' | 'alerts';
+export type Component = 'api' | 'storage' | 'database' | 'relay' | 'scanner' | 'spam_filter' | 'spool' | 'inbound' | 'worker' | 'alerts' | 'imap';
 const recent = new Map<Component, number[]>();
 const WINDOW = 10 * 60_000;
 

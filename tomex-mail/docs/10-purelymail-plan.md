@@ -1,6 +1,6 @@
 # Purelymail connection plan
 
-For approval. Nothing has been bought, configured, built or deployed. This turns the [personal plan](9-personal-plan.md) into steps for Purelymail.
+**Steps 1 and 2 are approved and built: see [what was built and tested](11-personal-build.md).** Nothing has been bought, configured or deployed. This turns the [personal plan](9-personal-plan.md) into steps for Purelymail.
 
 **How it was checked.** I read Purelymail's own pages on 25 December 2026, linked at the end. I have not signed in to its mail servers: the machine I work on can only open web connections, so the first real connection is step 3.
 
@@ -96,7 +96,7 @@ If it is refused, ask Purelymail support to allow it. If that fails, run Tomex o
 | **Sign-up at Steam**, and any website that blocks Purelymail | The website's choice | Another address there |
 | **Scheduled sending** | Free hosting can wake Tomex only once a day | Hidden. Undo send still works |
 | **Alerts when Tomex is closed**, and instant arrival | Nothing runs while you're away | New mail is checked about once a minute while Tomex is open, and when you refresh. A phone mail app can alert you. Apple's own Mail app can only check at intervals |
-| **Virus scanning** | It needs an always-on paid server, and Purelymail describes only spam filtering | Files marked "not checked for viruses". Dangerous types stay blocked. **This is weaker than Tomex today, so it needs your agreement** |
+| **Virus scanning on free hosting** | It needs an always-on computer, and Purelymail describes only spam filtering | Files marked "not checked for viruses", and dangerous types blocked. It works where ClamAV can run beside Tomex |
 | **Attaching a file over about 4 MB** | Free hosting limits uploads | Purelymail's website or a mail app. Free storage could be added later |
 | **Delivered or failed status for each recipient** | Purelymail reports failures as ordinary mail | Tomex shows "Sent". Failures arrive in the inbox |
 | **Creating or deleting mailboxes in Tomex** | It would need the key to your whole account | Purelymail's admin page |
@@ -111,9 +111,8 @@ If it is refused, ask Purelymail support to allow it. If that fails, run Tomex o
 
 ## 9. Decisions for you
 
-1. **Start steps 1 and 2?** They cost nothing and touch no outside service.
-2. **Is it acceptable that attachments aren't scanned for viruses**, with a clear warning on each?
-3. **Virginia instead of Frankfurt?** Needed only before step 4.
+1. **Start the trial, step 3?** It costs nothing.
+2. **Virginia instead of Frankfurt?** Needed only before step 4.
 
 ## Sources
 

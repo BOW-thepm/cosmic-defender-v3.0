@@ -44,9 +44,33 @@ function megabytes(name: string, fallback: number): number {
   return n * 1024 * 1024;
 }
 
+export interface MailServer { host: string; port: number; /** TLS from the first byte. Otherwise STARTTLS, which is then required. */ secure: boolean; /** Only ever true for a server on this same machine. */ plain: boolean }
+const LOOPBACK = ['127.0.0.1', '::1', 'localhost'];
+/** Passwords and mail never travel unencrypted, except to a test server on this machine. */
+function mailServer(kind: 'IMAP' | 'SMTP', host: string, port: number): MailServer {
+  const s = { host: (env[`${kind}_HOST`] || host).toLowerCase(), port: Number(env[`${kind}_PORT`] || port) };
+  if (!Number.isInteger(s.port) || s.port < 1 || s.port > 65535) throw new Error(`${kind}_PORT must be a port number.`);
+  const plain = env[`${kind}_TLS`] === 'off';
+  if (plain && !LOOPBACK.includes(s.host)) throw new Error(`${kind}_TLS=off is only for a server on this same machine.`);
+  return { ...s, secure: !plain && ![143, 587].includes(s.port), plain };
+}
+
+const mode = env.TOMEX_MODE || 'public';
+if (!['public', 'personal'].includes(mode)) throw new Error('TOMEX_MODE must be public or personal.');
+/** One owner, and mailboxes that live at an outside provider. The provider is chosen here, never by the browser. */
+const personal = mode === 'personal' ? {
+  provider: env.MAIL_PROVIDER || 'Purelymail',
+  imap: mailServer('IMAP', 'imap.purelymail.com', 993), smtp: mailServer('SMTP', 'smtp.purelymail.com', 465),
+  /** The name the provider signs its sender checks with. Lines under any other name may have been written by the sender. */
+  authServer: (env.AUTH_RESULTS_SERVER || 'purelymail.com').toLowerCase(),
+  /** Production asks for this while the owner's account is made, so that whoever finds the address first can't claim it. */
+  setupCode: env.SETUP_CODE || '',
+} : undefined;
+
 export const config = {
   root,
   production,
+  personal,
   /** True when some of the work happens on another machine, so nothing may rely on this machine's disk. */
   split: !['api', 'worker', 'smtp'].every((p) => processes.includes(p)),
   dataDir,
@@ -92,7 +116,8 @@ export const config = {
   /** Alerts are also posted here, so that they arrive when Tomex's own mail doesn't. */
   alertWebhook: env.ALERT_WEBHOOK_URL,
   clamd: env.CLAMD_HOST ? { host: env.CLAMD_HOST, port: Number(env.CLAMD_PORT ?? 3310) } : undefined,
-  maxAttachmentBytes: 20 * 1024 * 1024,
+  /** Without storage that browsers can send to directly, a file has to fit in one request to Vercel. */
+  maxAttachmentBytes: (personal && vercel ? 4 : 20) * 1024 * 1024,
   maxMessageBytes: 25 * 1024 * 1024,
   /** How long a sent message waits in the outbox so it can be called back. */
   undoSeconds: 10,
@@ -111,6 +136,7 @@ export function assertDomain() {
 export function assertReady() {
   assertDomain();
   if (!config.internalSecret) throw new Error('INTERNAL_SECRET is required in production.');
+  if (config.personal && config.production && config.personal.setupCode.length < 12) throw new Error('SETUP_CODE is required for a personal Tomex in production: at least 12 characters, asked for once, when you make your account.');
   if (!config.secret && config.processes.includes('api')) throw new Error('APP_SECRET is required in production.');
   if (config.secret && config.secret === config.internalSecret) throw new Error('APP_SECRET and INTERNAL_SECRET must be different.');
 }

@@ -6,6 +6,8 @@ import type { Address } from '../lib/address.ts';
 import { AppError, notFound } from '../lib/errors.ts';
 import { fault } from '../lib/log.ts';
 import { IntegrityError, readChecked } from '../lib/storage.ts';
+import { config } from '../config.ts';
+import { fromProvider } from './files.ts';
 import { markDamaged, usable } from './scanning.ts';
 
 /** Sent in pieces: Vercel limits a whole response to 4.5 MB, but not a streamed one. */
@@ -33,7 +35,7 @@ async function arrived(ctx: Ctx, originalId: string | null): Promise<Buffer | nu
 async function rebuilt(ctx: Ctx, m: Row, extra: Record<string, string> = {}) {
   const attachments = [], missing: string[] = [];
   for (const f of await ctx.db.query('select filename, content_type, content_id, storage_key, scan_status, sha256 from attachments where message_id = $1 order by filename', [m.id])) {
-    if (!usable(f.scan_status)) { missing.push(f.filename); continue; }
+    if (!usable(f.scan_status) || !f.storage_key) { missing.push(f.filename); continue; }
     try {
       attachments.push({ filename: f.filename, contentType: f.content_type, cid: f.content_id ?? undefined, content: await readChecked(ctx.blobs, f.storage_key, f.sha256) });
     } catch (err) {
@@ -60,8 +62,13 @@ export async function downloadMessage(ctx: Ctx, viewer: Viewer, id: string) {
   if (!m) throw notFound('That message');
   const exact = await arrived(ctx, m.original_id);
   if (exact) return { filename: nameFor(m), data: exact, exact: true };
+  if (config.personal && m.imap_uid) {
+    // The message as the provider holds it includes its files, so it is only given out when a scanner has passed them all.
+    const [held] = await ctx.db.query(`select 1 from attachments where message_id = $1 and scan_status <> 'clean' limit 1`, [id]);
+    if (!held) return { filename: nameFor(m), data: await fromProvider(ctx, viewer.id, id), exact: true };
+  }
   const { data, missing } = await rebuilt(ctx, m);
-  if (missing.length) throw new AppError(423, 'files_missing', `${missing.join(', ')} can’t be opened, so the whole message can’t be downloaded.`);
+  if (missing.length && !config.personal) throw new AppError(423, 'files_missing', `${missing.join(', ')} can’t be opened, so the whole message can’t be downloaded.`);
   return { filename: nameFor(m), data, exact: false };
 }
 

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Bell, Check, ChevronRight, HardDrive, Palette, ShieldCheck, Tags, Trash2, UserRound } from 'lucide-react';
+import { ArrowLeft, Bell, Check, ChevronRight, HardDrive, Mailbox, Palette, ShieldCheck, Tags, Trash2, UserRound } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink, useParams } from 'react-router';
 import { api, get, post, useConfig, useCounts, useMe, type Label, type Me } from '../api.ts';
@@ -9,12 +9,14 @@ import { EditorContent, Toolbar, useRichText } from '../mail/editor.tsx';
 import { BOXES, LABEL_COLORS, labelColor } from '../mail/shared.ts';
 import { useNotifySetting, type Notify } from '../notify.ts';
 import { photoUrl as photo, SwitchAccount } from './switch.tsx';
+import { Mailboxes } from './mailboxes.tsx';
 import { TwoStep } from './two-step.tsx';
 import { Logo, Avatar } from '../brand.tsx';
 import { applyLook, type Theme } from '../theme.ts';
 import { Button, Dialog, Field, IconButton, LoadError, Meter, Notice, SecretKey, Skeletons, useAction, useTitle, useToast } from '../ui.tsx';
 
 const SECTIONS = [
+  { id: 'mailboxes', name: 'Mailboxes', icon: Mailbox, view: Mailboxes },
   { id: 'profile', name: 'Profile', icon: UserRound, view: Profile }, { id: 'security', name: 'Security', icon: ShieldCheck, view: Security },
   { id: 'organise', name: 'Labels and rules', icon: Tags, view: Organise }, { id: 'appearance', name: 'Appearance', icon: Palette, view: Appearance },
   { id: 'notifications', name: 'Notifications', icon: Bell, view: Notifications }, { id: 'storage', name: 'Storage', icon: HardDrive, view: Storage },
@@ -23,7 +25,9 @@ const SECTIONS = [
 export function Account() {
   const { section } = useParams();
   const me = useMe();
-  const current = SECTIONS.find((s) => s.id === section);
+  const personal = Boolean(useConfig()?.personal);
+  const sections = SECTIONS.filter((s) => personal || s.id !== 'mailboxes');
+  const current = sections.find((s) => s.id === section);
   useTitle(current?.name ?? 'Account');
   const View = current?.view ?? Profile;
   return (
@@ -33,9 +37,9 @@ export function Account() {
         <Link to="/mail/inbox" className="row back-mail"><ArrowLeft size={18} aria-hidden />Back to mail</Link>
         <div className="row me-card"><Avatar address={me.address} name={me.firstName} size={52} photo={photo(me)} /><div className="grow"><b className="cut" style={{ display: 'block' }}>{me.firstName} {me.lastName}</b><span className="small muted cut" style={{ display: 'block' }}>{me.address}</span></div></div>
         <nav aria-label="Account"><ul className="nav-list">
-          {SECTIONS.map(({ id, name, icon: Icon }) => <li key={id}><NavLink to={`/account/${id}`} className={({ isActive }) => (isActive || (!section && id === 'profile') ? 'active' : '')}><Icon size={19} strokeWidth={1.9} aria-hidden /><span className="grow">{name}</span><ChevronRight size={17} className="chev" aria-hidden /></NavLink></li>)}
+          {sections.map(({ id, name, icon: Icon }) => <li key={id}><NavLink to={`/account/${id}`} className={({ isActive }) => (isActive || (!section && id === 'profile') ? 'active' : '')}><Icon size={19} strokeWidth={1.9} aria-hidden /><span className="grow">{name}</span><ChevronRight size={17} className="chev" aria-hidden /></NavLink></li>)}
         </ul></nav>
-        <nav className="switcher" aria-label="Your accounts"><h2>Accounts on this browser</h2><SwitchAccount /></nav>
+        <nav className="switcher" aria-label={personal ? 'Your other mailboxes' : 'Your accounts'}><h2>{personal ? 'Switch mailbox' : 'Accounts on this browser'}</h2><SwitchAccount /></nav>
       </aside>
       <main>
         <Link to="/account" className="row back-index"><ArrowLeft size={18} aria-hidden />Account</Link>
@@ -53,6 +57,7 @@ export function Section({ title, about, children, danger }: { title: string; abo
 
 function Profile() {
   const me = useMe();
+  const personal = useConfig()?.personal;
   const refresh = useRefreshMe();
   const toast = useToast();
   const [f, setF] = useState({ firstName: me.firstName, lastName: me.lastName, signatureHtml: me.signatureHtml });
@@ -62,8 +67,8 @@ function Profile() {
   const upload = (file: File) => pic.run(async () => { const form = new FormData(); form.append('file', file); await api('PUT', '/account/photo', form); await refresh(); toast('Photo updated'); });
   return (
     <>
-      <Section title="Your address" about="It belongs to you for as long as you keep the account, and is never given to anyone else.">
-        <div className="address-card"><Avatar address={me.address} name={me.firstName} size={88} photo={photo(me)} /><div className="grow"><b className="cut">{me.address}</b><p className="small muted">Yours since {longDate(me.createdAt)}</p></div></div>
+      <Section title="Your address" about={personal ? `This mailbox is held by ${personal.provider}. Connect and remove mailboxes under Mailboxes.` : 'It belongs to you for as long as you keep the account, and is never given to anyone else.'}>
+        <div className="address-card"><Avatar address={me.address} name={me.firstName} size={88} photo={photo(me)} /><div className="grow"><b className="cut">{me.address}</b><p className="small muted">{personal ? 'Connected since' : 'Yours since'} {longDate(me.createdAt)}</p></div></div>
         <div className="row wrap">
           <label className="btn small">{pic.busy ? 'Uploading' : me.hasPhoto ? 'Change photo' : 'Add a photo'}<input type="file" className="sr" accept="image/png,image/jpeg,image/webp" onChange={(e) => { const x = e.target.files?.[0]; if (x) upload(x); e.target.value = ''; }} /></label>
           {me.hasPhoto && <Button kind="small quiet" onClick={() => pic.run(async () => { await api('DELETE', '/account/photo'); await refresh(); })}>Remove photo</Button>}
@@ -79,7 +84,7 @@ function Profile() {
           <Button type="submit" kind="primary" busy={save.busy} style={{ justifySelf: 'start' }}>Save profile</Button>
         </form>
       </Section>
-      <CloseAccount />
+      {!personal && <CloseAccount />}
     </>
   );
 }
@@ -145,15 +150,16 @@ function Recovery() {
   const [gate, setGate] = useState<'save' | 'key' | null>(null);
   const [key, setKey] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
+  const personal = Boolean(config?.personal);
   const wrong = touched && email && !isEmail(email) ? 'Enter a complete email address, like name@example.com.' : null;
   return (
-    <Section title="Getting back in" about="How you’ll recover the account if you forget your password. A recovery email is optional.">
-      <Field label="Recovery email" type="email" value={email} onChange={(e) => { setEmail(e.target.value); setTouched(false); }} onBlur={() => setTouched(true)} error={wrong}
-        hint={me.recoveryEmail && email === me.recoveryEmail ? (me.recoveryEmailVerified ? <span style={{ color: 'var(--ok)' }}>Confirmed</span> : config?.outbound ? 'Not confirmed yet. Open the link we sent, or save again for a new one.' : 'Not confirmed. Tomex can’t email outside addresses yet.') : 'We’ll send a link to confirm it.'} />
-      {!me.recoveryEmail && !email && <Notice><b>Without a recovery email</b><ul className="plain-list"><li>Your recovery key is the only way back if you forget your password.</li><li>If you lose your phone with two-step sign-in on, only a backup code works.</li><li>Tomex can’t let you in without them, even if you can prove who you are.</li></ul></Notice>}
+    <Section title="Getting back in" about={personal ? 'Your recovery key is the only way back if you forget your password.' : 'How you’ll recover the account if you forget your password. A recovery email is optional.'}>
+      {!personal && <Field label="Recovery email" type="email" value={email} onChange={(e) => { setEmail(e.target.value); setTouched(false); }} onBlur={() => setTouched(true)} error={wrong}
+        hint={me.recoveryEmail && email === me.recoveryEmail ? (me.recoveryEmailVerified ? <span style={{ color: 'var(--ok)' }}>Confirmed</span> : config?.outbound ? 'Not confirmed yet. Open the link we sent, or save again for a new one.' : 'Not confirmed. Tomex can’t email outside addresses yet.') : 'We’ll send a link to confirm it.'} />}
+      {!personal && !me.recoveryEmail && !email && <Notice><b>Without a recovery email</b><ul className="plain-list"><li>Your recovery key is the only way back if you forget your password.</li><li>If you lose your phone with two-step sign-in on, only a backup code works.</li><li>Tomex can’t let you in without them, even if you can prove who you are.</li></ul></Notice>}
       {me.recoveryEmail && !email && <Notice>Saving this removes your recovery email. Password reset links will no longer be possible, so make sure you have your recovery key.</Notice>}
       {email && email !== me.recoveryEmail && <p className="small muted">Use an inbox only you can open. Whoever opens it can reset your password.</p>}
-      <div className="row wrap"><Button onClick={() => { setTouched(true); if (!email || isEmail(email)) setGate('save'); }}>Save recovery details</Button><Button kind="quiet" onClick={() => setGate('key')}>Replace recovery key</Button></div>
+      <div className="row wrap">{!personal && <Button onClick={() => { setTouched(true); if (!email || isEmail(email)) setGate('save'); }}>Save recovery details</Button>}<Button kind={personal ? '' : 'quiet'} onClick={() => setGate('key')}>Replace recovery key</Button></div>
       {gate === 'save' && <PasswordGate title="Save recovery details" about="Confirm it’s you before changing how the account is recovered." verb="Save" onClose={() => setGate(null)} run={async (currentPassword) => { await api('PUT', '/account/recovery', { currentPassword, recoveryEmail: email }); await refresh(); setGate(null); toast('Recovery details saved'); }} />}
       {gate === 'key' && <PasswordGate title="Replace your recovery key" about="Your old key stops working straight away." verb="Replace key" onClose={() => setGate(null)} run={async (currentPassword) => { setKey((await post('/account/recovery-key', { currentPassword })).recoveryKey); setGate(null); }} />}
       {key && <Dialog title="Your new recovery key" onClose={() => setKey(null)}><p>Keep it somewhere safe. It won’t be shown again.</p><SecretKey label="Recovery key" value={key} /><div className="actions"><Button kind="primary" onClick={() => setKey(null)}>I’ve saved it</Button></div></Dialog>}
@@ -176,6 +182,7 @@ function Devices() {
 }
 
 export const EVENTS: Record<string, string> = {
+  mailbox_connected: 'Mailbox added', mailbox_reconnected: 'Mailbox reconnected with a new app password', mailbox_removed: 'Mailbox removed',
   account_created: 'Account created', sign_in: 'Signed in', sign_in_failed: 'Wrong password entered', password_changed: 'Password changed', password_reset: 'Password reset', reset_requested: 'Password reset requested',
   recovery_updated: 'Recovery details changed', recovery_key_replaced: 'Recovery key replaced', two_step_on: 'Two-step sign-in turned on', two_step_off: 'Two-step sign-in turned off', backup_codes_replaced: 'Backup codes replaced',
   two_step_recovery_asked: 'Asked to turn off two-step sign-in', two_step_recovery_started: 'Three-day wait to turn off two-step sign-in began', two_step_recovery_cancelled: 'Two-step sign-in kept on', two_step_recovered: 'Two-step sign-in turned off after the wait', account_closing: 'Account closed', account_reopened: 'Account reopened',
@@ -183,8 +190,9 @@ export const EVENTS: Record<string, string> = {
 function Activity() {
   const q = useQuery({ queryKey: ['activity'], queryFn: () => get<{ id: number; kind: string; ip: string; device: string; at: string }[]>('/account/activity') });
   const [all, setAll] = useState(false);
+  const personal = Boolean(useConfig()?.personal);
   return (
-    <Section title="Recent activity" about="Tomex also writes to your inbox about anything unusual.">
+    <Section title="Recent activity" about={`Tomex also writes to ${personal ? 'the mailbox you connected first' : 'your inbox'} about anything unusual.`}>
       {q.isPending ? <Skeletons rows={4} /> : q.error ? <LoadError error={q.error} retry={q.refetch} /> : <>
         <ul className="rows">{q.data.slice(0, all ? 50 : 6).map((e) => <li key={e.id}><div className="grow"><b style={e.kind === 'sign_in_failed' ? { color: 'var(--danger)' } : undefined}>{EVENTS[e.kind] ?? e.kind}</b><p className="small muted">{e.device}{e.ip && `, from ${e.ip}`}</p></div><time className="small muted nowrap">{shortDate(e.at)}</time></li>)}</ul>
         {q.data.length > 6 && !all && <Button kind="small" style={{ justifySelf: 'start' }} onClick={() => setAll(true)}>Show more</Button>}
@@ -283,15 +291,17 @@ function DownloadMail() {
 }
 
 function Storage() {
+  const config = useConfig();
   const q = useQuery({ queryKey: ['storage'], queryFn: () => get<{ used: number; limit: number; attachments: number; folders: { folder: string; count: number; bytes: number }[]; largest: { id: string; folder: string; subject: string; from: string; date: string; size: number }[] }>('/account/storage') });
   if (q.isPending) return <Skeletons rows={4} />;
   if (q.error) return <LoadError error={q.error} retry={q.refetch} />;
   const d = q.data;
+  const personal = config?.personal;
   const name = (f: string) => BOXES.find((b) => b.id === f)?.name ?? f;
   return (
     <>
-      <Section title="Space used" about="Messages and their attachments count towards your storage."><p className="big-number">{bytes(d.used)} <span>of {bytes(d.limit)}</span></p><Meter value={d.used} max={d.limit} label="Storage used" /><p className="small muted">{bytes(d.attachments)} of that is attachments.</p></Section>
-      <Section title="By folder" about="Trash and Junk empty themselves after 30 days."><ul className="rows">{d.folders.map((f) => <li key={f.folder}><Link className="grow" to={`/mail/${f.folder}`}>{name(f.folder)}</Link><span className="muted num">{f.count.toLocaleString()} {f.count === 1 ? 'message' : 'messages'}</span><b style={{ minWidth: 72, textAlign: 'right' }}>{bytes(f.bytes)}</b></li>)}</ul></Section>
+      <Section title="Space used" about={personal ? `The size of this mailbox’s messages. ${personal.provider} shows how much space your plan has.` : 'Messages and their attachments count towards your storage.'}><p className="big-number">{bytes(d.used)}{!personal && <> <span>of {bytes(d.limit)}</span></>}</p>{!personal && <Meter value={d.used} max={d.limit} label="Storage used" />}<p className="small muted">{bytes(d.attachments)} of that is attachments.</p></Section>
+      <Section title="By folder" about={personal ? undefined : 'Trash and Junk empty themselves after 30 days.'}><ul className="rows">{d.folders.map((f) => <li key={f.folder}><Link className="grow" to={`/mail/${f.folder}`}>{name(f.folder)}</Link><span className="muted num">{f.count.toLocaleString()} {f.count === 1 ? 'message' : 'messages'}</span><b style={{ minWidth: 72, textAlign: 'right' }}>{bytes(f.bytes)}</b></li>)}</ul></Section>
       <Section title="Largest messages" about="The quickest way to free up space."><ul className="rows">{d.largest.map((m) => <li key={m.id}><Link className="grow cut" to={m.folder === 'drafts' ? `/mail/drafts?compose=${m.id}` : `/mail/${m.folder}/${m.id}`}>{m.subject || '(no subject)'}<span className="small muted cut" style={{ display: 'block' }}>{m.from}, {shortDate(m.date)}</span></Link><b>{bytes(m.size)}</b></li>)}</ul></Section>
       <DownloadMail />
     </>

@@ -6,6 +6,7 @@ import { isEmail } from '../lib/address.ts';
 import { hashToken } from '../lib/crypto.ts';
 import { AppError } from '../lib/errors.ts';
 import { accountKey, viewerFor } from '../services/accounts.ts';
+import { mailboxesOf, mailboxFor } from '../services/mailboxes.ts';
 
 export type Routes = (app: FastifyInstance, ctx: Ctx) => void;
 
@@ -27,10 +28,29 @@ function named(req: FastifyRequest): string {
 
 export const clientOf = (req: FastifyRequest): Client => ({ ip: req.ip, userAgent: String(req.headers['user-agent'] ?? '') });
 
+const OWNER = `${COOKIE}owner`;
+const signedOut = () => new AppError(401, 'signed_out', 'Sign in to continue.');
+/**
+ * Whoever holds the password, recovery key and two-step sign-in. In a personal Tomex that is the owner, who has one session for
+ * all their mailboxes. Otherwise it is the account the page was opened for.
+ */
+export async function holder(ctx: Ctx, req: FastifyRequest): Promise<Viewer> {
+  if (!config.personal) return viewer(ctx, req);
+  const v = await viewerFor(ctx.db, req.cookies[OWNER], null);
+  if (!v) throw signedOut();
+  return v;
+}
+/** The one mailbox this request may touch. In a personal Tomex the owner's session opens it, and only if it is theirs. */
 export async function viewer(ctx: Ctx, req: FastifyRequest): Promise<Viewer> {
   const key = named(req);
+  if (config.personal) {
+    const owner = await holder(ctx, req), box = key && await mailboxFor(ctx.db, owner, key);
+    if (box) return box;
+    if (key === accountKey(owner.id)) throw new AppError(409, 'no_mailbox', 'Add a mailbox first.');
+    throw new AppError(404, 'no_such_mailbox', 'This mailbox isn’t connected to Tomex any more.');
+  }
   const v = key && await viewerFor(ctx.db, req.cookies[COOKIE + key], key);
-  if (!v) throw new AppError(401, 'signed_out', 'Sign in to continue.');
+  if (!v) throw signedOut();
   return v;
 }
 
@@ -48,6 +68,11 @@ export async function roomForOne(ctx: Ctx, req: FastifyRequest) {
   if ((await accountsHere(ctx, req)).length >= MAX_ACCOUNTS) throw new AppError(409, 'too_many_accounts', `This browser already has ${MAX_ACCOUNTS} accounts signed in. Sign out of one first.`);
 }
 export async function openSession(ctx: Ctx, req: FastifyRequest, reply: FastifyReply, s: { id: string; token: string }) {
+  if (config.personal) {
+    await endSession(ctx, req.cookies[OWNER]);
+    reply.setCookie(OWNER, s.token, { ...cookie, maxAge: 30 * 86400 });
+    return accountKey((await mailboxesOf(ctx.db, s.id))[0]?.user_id ?? s.id); // the mailbox opened last, if there is one
+  }
   const key = accountKey(s.id), before = req.cookies[COOKIE + key];
   if (!before) await roomForOne(ctx, req).catch(async (err) => { await endSession(ctx, s.token); throw err; });
   await endSession(ctx, before); // signing in again replaces this browser's old session for the account
@@ -55,11 +80,17 @@ export async function openSession(ctx: Ctx, req: FastifyRequest, reply: FastifyR
   return key;
 }
 export async function closeSession(ctx: Ctx, req: FastifyRequest, reply: FastifyReply, key = named(req)) {
+  if (config.personal) {
+    await endSession(ctx, req.cookies[OWNER]);
+    reply.clearCookie(OWNER, cookie);
+    return;
+  }
   if (!key) return;
   await endSession(ctx, req.cookies[COOKIE + key]);
   reply.clearCookie(COOKIE + key, cookie);
 }
 export async function closeAllSessions(ctx: Ctx, req: FastifyRequest, reply: FastifyReply) {
+  if (config.personal) return closeSession(ctx, req, reply);
   for (const key of keysHere(req)) await closeSession(ctx, req, reply, key);
 }
 

@@ -2,7 +2,7 @@ import letterFont from '@fontsource-variable/inter/files/inter-latin-wght-normal
 import { useQuery } from '@tanstack/react-query';
 import { Archive, ArrowLeft, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Download, Ellipsis, Flag, Forward, Inbox, MailOpen, Paperclip, Reply, ReplyAll, ShieldAlert, ShieldCheck, ShieldQuestion, Star, Tag, Trash2, Undo2, UserRound, Club, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { get, post, useCounts, useMe, type Message, type Person } from '../api.ts';
+import { get, post, useConfig, useCounts, useMe, type Message, type Person } from '../api.ts';
 import { bytes, fullDate, shortDate, who } from '../format.ts';
 import { Avatar } from '../brand.tsx';
 import { photoUrl } from '../account/switch.tsx';
@@ -17,13 +17,16 @@ import { labelColor, useAct, useStartDraft, type Action, type useBox } from './s
  * reach the network. Remote images are off until the reader asks.
  */
 export function MessageBody({ html, images, title }: { html: string; images: boolean; title: string }) {
+  // Pictures inside a message from a provider haven't been checked, so they wait for the reader as well.
+  const personal = Boolean(useConfig()?.personal);
+  const own = images || !personal;
   const ref = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(120);
   // Designed mail brings its own colours, so it keeps a white page. Plain mail follows the theme.
   const designed = /<table|<[^>]+(bgcolor=|background(-color)?:)/i.test(html);
   const dark = isDark() && !designed;
   const origin = location.origin;
-  const doc = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src ${origin}; img-src ${origin}${images ? ' https: http:' : ''}; style-src 'unsafe-inline'"><base target="_blank">
+  const doc = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src ${origin}; img-src ${own ? origin : "'none'"}${images ? ' https: http:' : ''}; style-src 'unsafe-inline'"><base target="_blank">
 <style>@font-face{font-family:'Inter Variable';src:url(${new URL(letterFont, origin)}) format('woff2');font-weight:100 900}:root{color-scheme:${dark ? 'dark' : 'light'}}html{overflow-x:auto;overflow-y:hidden}body{margin:0;padding:${designed ? '0' : '0 0 2px'};font:15.5px/1.65 'Inter Variable',Arial,Helvetica,sans-serif;color:${dark ? '#e5ecf6' : '#202327'};background:${designed ? '#fff' : 'transparent'};overflow-wrap:anywhere}p{margin:0 0 1em}a{color:${dark ? '#9cbcf5' : '#1546e6'}}img{max-width:100%;height:auto}blockquote{margin:0 0 1em;padding-left:14px;border-left:2px solid #9db0c6}pre{white-space:pre-wrap}table{max-width:100%}@media(max-width:600px){table{width:100%!important}td,th{min-width:0!important}}</style><body>${html}</body>`;
   useEffect(() => {
     const frame = ref.current!;
@@ -52,6 +55,7 @@ const STATUS: Record<string, [string, string, typeof Check]> = {
 
 function Deliveries({ m }: { m: Message }) {
   const { refresh } = useAct();
+  const personal = Boolean(useConfig()?.personal);
   const action = useAction();
   const bad = m.deliveries.some((d) => ['held', 'bounced'].includes(d.status));
   if (!m.deliveries.length) return null;
@@ -59,7 +63,7 @@ function Deliveries({ m }: { m: Message }) {
     <details className="deliveries" open={bad}>
       <summary>{bad ? 'Some recipients didn’t get this' : 'Delivery status'}</summary>
       <ul>{m.deliveries.map((d) => { const [label, tone, Icon] = STATUS[d.status]!; return <li key={d.recipient}><span className="cut">{d.recipient}</span><span className={`tag ${tone}`}><Icon size={13} aria-hidden />{label}</span>{['held', 'bounced', 'deferred'].includes(d.status) && d.detail && <p className="small muted">{d.detail}</p>}</li>; })}</ul>
-      {m.deliveries.some((d) => d.status === 'held') && <Button kind="small" busy={action.busy} onClick={async () => { await action.run(() => post(`/mail/messages/${m.id}/retry`)); refresh(); }}>Try again</Button>}
+      {!personal && m.deliveries.some((d) => d.status === 'held') && <Button kind="small" busy={action.busy} onClick={async () => { await action.run(() => post(`/mail/messages/${m.id}/retry`)); refresh(); }}>Try again</Button>}
       {action.error && <p className="small" role="alert" style={{ color: 'var(--danger)' }}>{action.error.message}</p>}
     </details>
   );
@@ -97,6 +101,8 @@ export function Report({ m, onClose }: { m: Message; onClose: () => void }) {
 
 export function Reader({ box, id, onMove, newer, older }: { box: ReturnType<typeof useBox>; id: string; onMove: (action: Action) => void; newer?: () => void; older?: () => void }) {
   const me = useMe();
+  const config = useConfig();
+  const personal = Boolean(config?.personal);
   const labels = useCounts()?.labels ?? [];
   const { data: m, isPending, error, refetch } = useQuery({ queryKey: ['message', id], queryFn: () => get<Message>(`/mail/messages/${id}`) });
   const scans = useScans(id, m?.attachments ?? []);
@@ -128,7 +134,7 @@ export function Reader({ box, id, onMove, newer, older }: { box: ReturnType<type
   const showImages = images || Boolean(me.prefs.loadImages);
   const earlier = m.thread.filter((t) => t.id !== m.id);
   const shown = labels.filter((l) => m.labels.includes(l.id));
-  const system = /^(security|hello|mailer-daemon)@/.test(m.from.address) && m.from.address.split('@')[1] === me.address.split('@')[1];
+  const system = /^(security|hello|mailer-daemon)@/.test(m.from.address) && m.from.address.split('@')[1] === (personal ? config!.mailDomain : me.address.split('@')[1]) && !(personal && m.auth);
   const unsend = async () => { try { await post(`/mail/messages/${m.id}/unsend`); refresh(); box.rewrite(m.id); } catch (e) { toast((e as Error).message); } };
 
   return (
@@ -149,14 +155,14 @@ export function Reader({ box, id, onMove, newer, older }: { box: ReturnType<type
           <button type="button" onClick={() => act([m.id], m.isImportant ? 'unimportant' : 'important')}><Bookmark size={17} fill={m.isImportant ? 'currentColor' : 'none'} />{m.isImportant ? 'Not important' : 'Mark as important'}</button>
           {movable && !mine && <button type="button" onClick={() => onMove('spam')}><Flag size={17} />Move to Junk</button>}
           {movable && !mine && <button type="button" onClick={() => act([m.id], m.category === 'social' ? 'primary' : 'social')}>{m.category === 'social' ? <><UserRound size={17} />Move to Primary</> : <><Club size={17} />Move to Social</>}</button>}
-          {!mine && !system && <button type="button" onClick={() => setReporting(true)}><ShieldAlert size={17} />Report abuse</button>}
+          {!mine && !system && !personal && <button type="button" onClick={() => setReporting(true)}><ShieldAlert size={17} />Report abuse</button>}
           <button type="button" onClick={() => setDetails(!details)}><MailOpen size={17} />{details ? 'Hide details' : 'Show details'}</button>
           {m.folder !== 'outbox' && <button type="button" onClick={() => download(`/mail/messages/${m.id}/original`, `${(m.subject || 'message').slice(0, 80)}.eml`, 'message/rfc822').catch((e: Error) => toast(e.message))}><Download size={17} />Download message</button>}
         </Menu>
       </div>
       <div className="reader-scroll" tabIndex={-1}>
         <div className="letter">
-          {m.folder === 'outbox' && <Notice><div className="row wrap"><span className="grow">{m.sendAt && new Date(m.sendAt).getTime() - Date.now() > 60_000 ? `Scheduled for ${fullDate(m.sendAt)}.` : held ? 'Waiting for the virus check. It leaves as soon as its files pass.' : 'Sending in a few seconds.'}</span><button type="button" className="link-btn" onClick={unsend}>Return to drafts</button></div></Notice>}
+          {m.folder === 'outbox' && <Notice><div className="row wrap"><span className="grow">{m.sendAt && new Date(m.sendAt).getTime() - Date.now() > 60_000 ? `Scheduled for ${fullDate(m.sendAt)}.` : m.sendProblem ? m.sendProblem : held ? 'Waiting for the virus check. It leaves as soon as its files pass.' : 'Sending in a few seconds.'}</span><button type="button" className="link-btn" onClick={unsend}>Return to drafts</button></div></Notice>}
           {infected && !mine && <Notice kind="bad">A file was removed from this message because it contained a virus. Don’t reply or open links in it unless you’re sure who sent it.</Notice>}
           {m.folder === 'spam' && !infected && <Notice kind="bad">This is in Junk because it looks suspicious or you moved this sender’s mail here. Don’t open links unless you’re sure.</Notice>}
           <div className="letter-title"><h1>{m.subject || '(no subject)'}</h1>{(m.isImportant || m.category === 'social' || shown.length > 0) && <p className="row wrap">{m.isImportant && <span className="tag"><Bookmark size={13} fill="currentColor" className="imp" aria-hidden />Important</span>}{m.category === 'social' && <span className="tag"><Club size={13} aria-hidden />Social</span>}{shown.map((l) => <span className="tag" key={l.id}><i className="dot" style={{ background: labelColor(l.color) }} />{l.name}</span>)}</p>}</div>
@@ -176,7 +182,7 @@ export function Reader({ box, id, onMove, newer, older }: { box: ReturnType<type
             </dl>
           )}
           <AuthBadge m={m} />
-          {m.hasRemoteImages && !showImages && <Notice><div className="row wrap"><span className="grow">Images are blocked so the sender can’t see that you opened this.</span><button type="button" className="link-btn" onClick={() => setImages(true)}>Load images</button></div></Notice>}
+          {m.hasRemoteImages && !showImages && <Notice><div className="row wrap"><span className="grow">{personal ? 'Pictures are off. Loading them can show the sender that you opened this, and they haven’t been checked for viruses.' : 'Images are blocked so the sender can’t see that you opened this.'}</span><button type="button" className="link-btn" onClick={() => setImages(true)}>Load images</button></div></Notice>}
           <MessageBody html={m.html} images={showImages} title={`Message from ${who(m.from)}`} />
           {files.length > 0 && (
             <section className="files" aria-label="Attachments">

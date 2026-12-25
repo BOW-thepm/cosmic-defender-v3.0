@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { config } from '../config.ts';
+import type { Queryable } from '../db/index.ts';
 
 /** up: sent by a browser or stranger and not yet checked. blob: usable. raw: a received message as it arrived, checked. in: raw incoming mail not yet checked. q: quarantine. */
 export type Area = 'up' | 'blob' | 'raw' | 'in' | 'q';
@@ -109,7 +110,26 @@ export function s3Store(s3 = config.s3!): BlobStore {
   };
 }
 
-export function openStore(): BlobStore {
+/** Files in the database itself: for the personal service, which has few, and only while they are being sent. */
+export function databaseStore(db: Queryable): BlobStore {
+  return {
+    async put(area, data) {
+      const key = newKey(area);
+      await db.query('insert into stored_files (key, data) values ($1,$2)', [key, data]);
+      return key;
+    },
+    async get(key) {
+      const [row] = await db.query('select data from stored_files where key = $1', [key]);
+      if (!row) throw new Error('Nothing is stored under that key');
+      return Buffer.from(row.data);
+    },
+    size: async (key) => (await db.query('select length(data) as n from stored_files where key = $1', [key]))[0]?.n ?? null,
+    async remove(key) { await db.query('delete from stored_files where key = $1', [key]); },
+  };
+}
+
+export function openStore(db: Queryable): BlobStore {
+  if (config.personal) return databaseStore(db);
   if (config.s3) {
     if (config.processes.some((p) => p !== 'api') && !config.s3.mailBucket) throw new Error('S3_MAIL_BUCKET is required on the mail host.');
     return s3Store();

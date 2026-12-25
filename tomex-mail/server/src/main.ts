@@ -8,7 +8,8 @@ import { inboundServer } from './services/inbound.ts';
 import { startSmtpDuties, startWorker } from './worker.ts';
 
 assertReady();
-const ctx = { blobs: openStore(), db: await openDatabase() };
+const db = await openDatabase();
+const ctx = { db, blobs: openStore(db) };
 const stops: (() => unknown)[] = [];
 
 if (config.processes.includes('api')) {
@@ -18,7 +19,7 @@ if (config.processes.includes('api')) {
   log('info', 'started', { note: `Tomex Mail is at ${config.origin}` });
 }
 if (config.processes.includes('worker')) stops.push(startWorker(ctx));
-if (config.processes.includes('smtp') && config.inbound.port) {
+if (config.processes.includes('smtp') && config.inbound.port && !config.personal) {
   let cert = certificate();
   const smtp = inboundServer(ctx);
   smtp.on('error', (err) => fault('inbound', err));
@@ -26,7 +27,7 @@ if (config.processes.includes('smtp') && config.inbound.port) {
   stops.push(() => new Promise<void>((r) => smtp.close(r)), startSmtpDuties(ctx, () => { cert = refreshCertificate(smtp, cert); }));
   log('info', 'started', { note: `Accepting mail on port ${config.inbound.port}` });
 }
-if (config.processes.includes('worker') && !config.outbound.smtpUrl) log('warn', 'outside_delivery_off', { note: 'Outside delivery is off: mail to other providers will be held, not sent.' });
+if (config.processes.includes('worker') && !config.outbound.smtpUrl && !config.personal) log('warn', 'outside_delivery_off', { note: 'Outside delivery is off: mail to other providers will be held, not sent.' });
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, async () => {

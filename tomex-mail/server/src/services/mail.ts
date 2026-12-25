@@ -6,9 +6,13 @@ import { isBlockedFile } from '../lib/clamav.ts';
 import { AppError, notFound } from '../lib/errors.ts';
 import { fault } from '../lib/log.ts';
 import { cleanHtml, escapeHtml, htmlToText, previewOf } from '../lib/html.ts';
+import { plainName } from '../lib/inspect.ts';
 import { IntegrityError, newKey, readChecked, sha256 } from '../lib/storage.ts';
 import { accountKey } from './accounts.ts';
 import { HELD, newMessageId, recipientsText, resize } from './delivery.ts';
+import { filesToForward, openFile, vet, type Wish } from './files.ts';
+import { nudge } from './mailboxes.ts';
+import { messageIdFor } from './outgoing.ts';
 import { markDamaged, scannerOptional, usable } from './scanning.ts';
 import { spamScore } from './spam.ts';
 import { mailStatus } from './status.ts';
@@ -128,7 +132,7 @@ export async function getMessage(ctx: Ctx, viewer: Viewer, id: string) {
   const [m] = await ctx.db.query(`select m.*, ${LABELS} from messages m where m.id = $1 and m.user_id = $2`, [id, viewer.id]);
   if (!m) throw notFound('That message');
   const [files, thread, deliveries] = await Promise.all([
-    ctx.db.query('select id, filename, content_type, size_bytes, content_id, scan_status from attachments where message_id = $1 order by filename', [id]),
+    ctx.db.query('select id, filename, content_type, size_bytes, content_id, scan_status, note from attachments where message_id = $1 order by filename', [id]),
     ctx.db.query(
       `select id, from_name, from_address, preview, date, folder, is_read from messages
        where user_id = $1 and thread_id = $2 and (folder not in ('trash','spam','drafts','outbox') or id = $3) order by date`, [viewer.id, m.thread_id, id]),
@@ -139,8 +143,10 @@ export async function getMessage(ctx: Ctx, viewer: Viewer, id: string) {
   return {
     ...summary({ ...m, attachment_count: files.length }),
     cc: m.recipients_cc, bcc: m.recipients_bcc, replyTo: m.reply_to, html, quotedHtml: m.quoted_html,
-    hasRemoteImages: /<img[^>]+src="https?:/i.test(html), sizeBytes: m.size_bytes, auth: m.auth_results,
-    attachments: files.map((f) => ({ id: f.id, filename: f.filename, contentType: f.content_type, size: f.size_bytes, inline: byCid.has(f.content_id) && html.includes(f.id), scan: f.scan_status })),
+    // Pictures inside a connected mailbox's message haven't been checked either, so they too wait until they are asked for.
+    hasRemoteImages: /<img[^>]+src="https?:/i.test(html) || Boolean(config.personal && /<img[^>]+src="\/api\/mail\/attachments\//i.test(html)), sizeBytes: m.size_bytes, auth: m.auth_results,
+    attachments: files.map((f) => ({ id: f.id, filename: f.filename, contentType: f.content_type, size: f.size_bytes, inline: byCid.has(f.content_id) && html.includes(f.id), scan: f.scan_status, note: f.scan_status === 'blocked' ? f.note : '' })),
+    sendProblem: m.folder === 'outbox' ? m.send_problem : '',
     deliveries: deliveries.map((d) => ({ recipient: d.recipient, status: d.status, detail: d.detail, at: d.updated_at })),
     thread: thread.map((t) => ({ id: t.id, from: { name: t.from_name, address: t.from_address }, preview: t.preview, date: t.date, folder: t.folder, isRead: t.is_read })),
   };
@@ -183,6 +189,7 @@ export async function act(ctx: Ctx, viewer: Viewer, ids: string[], action: Actio
       await q.query(`insert into category_choices (user_id, address, category) select $1, a, $3 from unnest($2::text[]) a on conflict (user_id, address) do update set category = excluded.category`,
         [viewer.id, [...new Set(changed.map((r) => r.from_address).filter(Boolean))], action]);
     } else if (action === 'delete') {
+      await deleteThere(q, `${mine} and folder in ('trash','spam','drafts')`, args);
       changed = await q.query(`delete from messages where ${mine} and folder in ('trash','spam','drafts') returning id`, args);
     } else {
       const [label] = await q.query('select id from labels where id = $1 and user_id = $2', [labelId ?? null, viewer.id]);
@@ -191,12 +198,22 @@ export async function act(ctx: Ctx, viewer: Viewer, ids: string[], action: Actio
         ? await q.query(`insert into message_labels (message_id, label_id, user_id) select id, $3, user_id from messages where ${mine} on conflict do nothing returning message_id as id`, [...args, labelId])
         : await q.query('delete from message_labels where user_id = $1 and message_id = any($2::uuid[]) and label_id = $3 returning message_id as id', [...args, labelId]);
     }
+    if (config.personal && action !== 'label' && action !== 'unlabel') await nudge(q, viewer.id);
     return { changed: changed.map((r) => r.id as string) };
   });
 }
 
+/** In a connected mailbox the original has to go too. This is written down first, so it still happens if the provider can't be reached now. */
+const deleteThere = async (q: Queryable, which: string, args: unknown[]) => config.personal && q.query(
+  `insert into mailbox_deletions (user_id, folder, uid) select user_id, imap_folder, imap_uid from messages where ${which} and imap_uid is not null on conflict do nothing`, args);
+
 export async function emptyFolder(ctx: Ctx, viewer: Viewer, folder: 'trash' | 'spam') {
-  return { deleted: (await ctx.db.query('delete from messages where user_id = $1 and folder = $2 returning id', [viewer.id, folder])).length };
+  return ctx.db.tx(async (q) => {
+    await q.query('select 1 from users where id = $1 for update', [viewer.id]);
+    await deleteThere(q, 'user_id = $1 and folder = $2', [viewer.id, folder]);
+    if (config.personal) await nudge(q, viewer.id);
+    return { deleted: (await q.query('delete from messages where user_id = $1 and folder = $2 returning id', [viewer.id, folder])).length };
+  });
 }
 
 // --- Writing ---
@@ -209,6 +226,7 @@ const show = (a: Address) => escapeHtml(a.name ? `${a.name} <${a.address}>` : a.
 const prefixed = (prefix: string, subject: string) => (new RegExp(`^${prefix}:`, 'i').test(subject) ? subject : `${prefix}: ${subject}`);
 
 async function assertRoom(viewer: Viewer, extra = 0) {
+  if (config.personal) return; // the provider keeps the mail, and decides how much
   if (viewer.storage_used + extra > viewer.storage_bytes) {
     throw new AppError(413, 'storage_full', 'Your storage is full. Empty Trash or delete large messages, then try again.');
   }
@@ -217,6 +235,8 @@ async function assertRoom(viewer: Viewer, extra = 0) {
 export async function createDraft(ctx: Ctx, viewer: Viewer, mode: DraftMode, sourceId?: string, to?: Address[]) {
   await assertRoom(viewer);
   const self = me(viewer);
+  // Fetched before anything is locked, because it can take a while.
+  const forwarded = config.personal && mode === 'forward' && sourceId ? await filesToForward(ctx, viewer.id, sourceId) : null;
   const draft = { to: to ?? [], cc: [] as Address[], subject: '', quoted: '', inReplyTo: null as string | null, references: [] as string[] };
   return ctx.db.tx(async (q) => {
     const source = mode === 'new' ? null : await own(q, viewer, sourceId ?? '00000000-0000-0000-0000-000000000000');
@@ -247,14 +267,18 @@ export async function createDraft(ctx: Ctx, viewer: Viewer, mode: DraftMode, sou
          is_read, message_id, in_reply_to, reference_ids, size_bytes)
        values ($1, coalesce($2::uuid, gen_random_uuid()), 'drafts', $3,$4,$5::jsonb,$6::jsonb,$7,$8,$9,$10,$11,$12,true,$13,$14,$15::text[],$16) returning id`,
       [viewer.id, mode === 'forward' ? null : source?.thread_id ?? null, self.name, self.address, JSON.stringify(draft.to), JSON.stringify(draft.cc),
-        recipientsText(draft.to, draft.cc), draft.subject, body, htmlToText(body), '', draft.quoted, newMessageId(), draft.inReplyTo, draft.references, Buffer.byteLength(body + draft.quoted)]);
-    if (mode === 'forward') {
+        recipientsText(draft.to, draft.cc), draft.subject, body, htmlToText(body), '', draft.quoted, config.personal ? messageIdFor(self.address) : newMessageId(), draft.inReplyTo, draft.references, Buffer.byteLength(body + draft.quoted)]);
+    for (const f of forwarded?.files ?? []) {
+      await q.query('insert into attachments (user_id, message_id, filename, content_type, size_bytes, storage_key, content_id, scan_status, sha256) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+        [viewer.id, row!.id, f.filename, f.content_type, f.size_bytes, f.storage_key, f.content_id, f.scan_status, f.sha256]);
+    }
+    if (mode === 'forward' && !forwarded) {
       await q.query(
         `insert into attachments (user_id, message_id, filename, content_type, size_bytes, storage_key, content_id, scan_status, sha256)
          select user_id, $1, filename, content_type, size_bytes, storage_key, content_id, scan_status, sha256 from attachments where message_id = $2 and user_id = $3 and scan_status not in ('infected','uploading','damaged')`, [row!.id, source!.id, viewer.id]);
       await resize(q, row!.id);
     }
-    return { id: row!.id as string };
+    return { id: row!.id as string, ...(forwarded?.left.length ? { leftOut: forwarded.left } : {}) };
   });
 }
 
@@ -272,8 +296,8 @@ export async function saveDraft(ctx: Ctx, viewer: Viewer, id: string, input: Dra
     await ownDraft(q, viewer, id);
     await q.query(
       `update messages set recipients_to = $2::jsonb, recipients_cc = $3::jsonb, recipients_bcc = $4::jsonb, recipients_text = $5, subject = $6,
-         body_html = $7, body_text = $8, preview = $9, quoted_html = case when $10::boolean then quoted_html else '' end, date = now() where id = $1`,
-      [id, JSON.stringify(input.to), JSON.stringify(input.cc), JSON.stringify(input.bcc), recipientsText(input.to, input.cc, input.bcc), input.subject, html, text, previewOf(text), input.keepQuote ?? true]);
+         body_html = $7, body_text = $8, preview = $9, quoted_html = case when $10::boolean then quoted_html else '' end, date = now(), imap_append = $11 where id = $1`,
+      [id, JSON.stringify(input.to), JSON.stringify(input.cc), JSON.stringify(input.bcc), recipientsText(input.to, input.cc, input.bcc), input.subject, html, text, previewOf(text), input.keepQuote ?? true, Boolean(config.personal)]);
     await resize(q, id);
   });
 }
@@ -291,18 +315,34 @@ async function attachRow(q: Queryable, viewer: Viewer, draftId: string, file: Ne
     `insert into attachments (user_id, message_id, filename, content_type, size_bytes, storage_key, scan_status, sha256) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
     [viewer.id, draftId, file.filename, file.contentType, file.size, key, status, hash]);
   await resize(q, draftId);
+  if (config.personal) await q.query('update messages set imap_append = true, date = now() where id = $1', [draftId]);
   return { id: row!.id as string, filename: file.filename, contentType: file.contentType, size: file.size, inline: false, scan: status };
 }
 
 /** Takes a file through the API itself, for installations that keep files on their own disk. */
 export async function addAttachment(ctx: Ctx, viewer: Viewer, draftId: string, file: { filename: string; contentType: string; data: Buffer }) {
   await own(ctx.db, viewer, draftId);
+  if (config.personal) return addVetted(ctx, viewer, draftId, { ...file, filename: plainName(file.filename) });
   const checked = scannerOptional();
   const key = await ctx.blobs.put(checked ? 'blob' : 'up', file.data);
   try {
     return await ctx.db.tx((q) => attachRow(q, viewer, draftId, { ...file, size: file.data.length }, key, checked ? 'not_scanned' : 'pending', sha256(file.data)));
   } catch (err) {
     await ctx.db.query('insert into blob_garbage (storage_key) values ($1) on conflict do nothing', [key]);
+    throw err;
+  }
+}
+
+/** A connected mailbox has no queue for checks: a file is looked at while it is being attached, and a doubtful one is turned away. */
+async function addVetted(ctx: Ctx, viewer: Viewer, draftId: string, file: { filename: string; contentType: string; data: Buffer }) {
+  const v = await vet(file.data, file.filename);
+  if (v.status === 'infected') throw new AppError(422, 'infected', `${file.filename} contains a virus, so it wasn’t attached.`);
+  if (v.status === 'blocked') throw new AppError(415, 'blocked_file', `${file.filename} can’t be attached. ${v.note}`);
+  const key = await ctx.blobs.put('blob', file.data);
+  try {
+    return await ctx.db.tx((q) => attachRow(q, viewer, draftId, { ...file, size: file.data.length }, key, v.status, sha256(file.data)));
+  } catch (err) {
+    await ctx.blobs.remove(key);
     throw err;
   }
 }
@@ -338,10 +378,12 @@ export async function removeAttachment(ctx: Ctx, viewer: Viewer, draftId: string
     await ownDraft(q, viewer, draftId);
     await q.query('delete from attachments where id = $1 and message_id = $2', [attachmentId, draftId]);
     await resize(q, draftId);
+    if (config.personal) await q.query('update messages set imap_append = true, date = now() where id = $1', [draftId]);
   });
 }
 
-export async function getAttachment(ctx: Ctx, viewer: Viewer, id: string) {
+export async function getAttachment(ctx: Ctx, viewer: Viewer, id: string, wish: Wish = 'ask') {
+  if (config.personal) return openFile(ctx, viewer.id, id, wish);
   const [file] = await ctx.db.query('select filename, content_type, storage_key, size_bytes, scan_status, sha256 from attachments where id = $1 and user_id = $2', [id, viewer.id]);
   if (!file) throw notFound('That file');
   if (file.scan_status === 'infected') throw new AppError(410, 'infected', `${file.filename} was removed because it contains a virus.`);
@@ -369,6 +411,8 @@ async function outsideLimit(q: Queryable, viewer: Viewer) {
 
 /** Validates a draft and places it in the outbox. The worker dispatches it once the undo window closes. */
 export async function sendDraft(ctx: Ctx, viewer: Viewer, id: string, sendAt?: Date) {
+  // Nothing here runs around the clock, so a promise to send at 3 a.m. couldn't be kept.
+  if (sendAt && config.personal) throw new AppError(400, 'no_schedule', 'Sending later isn’t available for connected mailboxes.', 'sendAt');
   if (sendAt && (sendAt.getTime() < Date.now() + 30_000 || sendAt.getTime() > Date.now() + 366 * 86_400_000)) throw new AppError(400, 'invalid', 'Choose a time in the next year.', 'sendAt');
   return ctx.db.tx(async (q) => {
     await q.query('select 1 from users where id = $1 for update', [viewer.id]); // serialises the daily-limit check
@@ -388,7 +432,11 @@ export async function sendDraft(ctx: Ctx, viewer: Viewer, id: string, sendAt?: D
     if (broken) throw new AppError(422, 'damaged', `${broken.filename} no longer matches the copy that was checked. Remove it and attach it again.`);
     if (unfinished) throw new AppError(409, 'upload_incomplete', `${unfinished.filename} didn't finish uploading. Remove it or attach it again.`);
 
-    const outside = all.filter((a) => localKey(a.address) === null).length;
+    const stopped = files.find((f) => f.scan_status === 'blocked');
+    if (stopped) throw new AppError(422, 'blocked', `${stopped.filename} is blocked and can’t be sent. Remove it before sending.`);
+
+    // Limits on strangers protect Tomex's own sending. A connected mailbox sends through its provider, which has rules of its own.
+    const outside = config.personal ? 0 : all.filter((a) => localKey(a.address) === null).length;
     if (outside) {
       if (viewer.sending_paused_until > new Date()) throw new AppError(403, 'sending_paused', `Mail to other providers is paused for this account until ${viewer.sending_paused_until.toUTCString().replace(/:\d\d GMT/, ' UTC')}, because ${viewer.sending_paused_reason}. Your draft is saved, and you can still write to Tomex addresses.`);
       // Only what they wrote is judged. A quoted original may well be spam they are reporting.
@@ -407,17 +455,24 @@ export async function sendDraft(ctx: Ctx, viewer: Viewer, id: string, sendAt?: D
 
     const at = sendAt ?? new Date(Date.now() + config.undoSeconds * 1000);
     await q.query(`update messages set folder = 'outbox', send_at = $2, date = now() where id = $1`, [id, at]);
+    if (config.personal) {
+      // A draft written in another program can carry any sender. The mailbox's own is the only one it may send as.
+      const self = me(viewer);
+      await q.query(`update messages set from_name = $2, from_address = $3, send_started_at = null, send_attempts = 0, send_problem = '', imap_append = true,
+        message_id = case when message_id like '%@no-id.invalid>' then $4 else message_id end where id = $1`, [id, self.name, self.address, messageIdFor(self.address)]);
+    }
     return { id, sendAt: at, scheduled: Boolean(sendAt) };
   });
 }
 
 export async function unsend(ctx: Ctx, viewer: Viewer, id: string) {
-  const [row] = await ctx.db.query(`update messages set folder = 'drafts', send_at = null where id = $1 and user_id = $2 and folder = 'outbox' returning id`, [id, viewer.id]);
+  const [row] = await ctx.db.query(`update messages set folder = 'drafts', send_at = null, send_problem = '' where id = $1 and user_id = $2 and folder = 'outbox' and send_started_at is null returning id`, [id, viewer.id]);
   if (!row) throw new AppError(409, 'already_sent', 'Too late to undo. The message has been sent.');
 }
 
 export async function retryDelivery(ctx: Ctx, viewer: Viewer, id: string) {
   await own(ctx.db, viewer, id);
+  if (config.personal) throw new AppError(409, 'no_retry', 'Send it again from a new message. Its provider has already answered for this one.');
   if (!(await mailStatus(ctx.db)).outbound) throw new AppError(409, 'outbound_off', HELD);
   const rows = await ctx.db.query(
     `update deliveries set status = 'queued', attempts = 0, service_failures = 0, queued_at = now(), failure = null, fault = '', next_attempt_at = now(), detail = '', updated_at = now()

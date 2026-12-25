@@ -11,8 +11,8 @@ import { openStore } from './lib/storage.ts';
 
 async function start() {
   assertReady();
-  const blobs = openStore();
-  const app = await buildApp({ db: await openDatabase(), blobs }, { logger: true });
+  const db = await openDatabase();
+  const app = await buildApp({ db, blobs: openStore(db) }, { logger: true });
   await app.ready();
   return app;
 }

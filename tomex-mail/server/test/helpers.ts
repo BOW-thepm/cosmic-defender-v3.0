@@ -9,7 +9,7 @@ process.env.SIGNUP_WORK ??= '4'; // the same check as a browser does, but quick
 delete process.env.DATABASE_URL;
 
 const { openDatabase } = await import('../src/db/index.ts');
-const { diskStore } = await import('../src/lib/storage.ts');
+const { openStore } = await import('../src/lib/storage.ts');
 const { buildApp } = await import('../src/app.ts');
 const { beat } = await import('../src/services/status.ts');
 export const delivery = await import('../src/services/delivery.ts');
@@ -29,7 +29,7 @@ export async function boot() {
     await c.end();
   }
   const db = await openDatabase(url ? { url } : { memory: true });
-  const ctx = { db, blobs: diskStore() };
+  const ctx = { db, blobs: openStore(db) };
   await beat(db, 'worker');
   const app = await buildApp(ctx);
   await app.ready();

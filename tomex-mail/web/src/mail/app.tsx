@@ -2,11 +2,12 @@ import { ChevronDown, ChevronsUpDown, ChevronUp, HardDrive, Keyboard, Mail, Menu
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink } from 'react-router';
 import { photoUrl, SwitchAccount } from '../account/switch.tsx';
-import { signOut, useCounts, useMe } from '../api.ts';
+import { signOut, useConfig, useCounts, useMe } from '../api.ts';
 import { bytes } from '../format.ts';
 import { useNewMail } from '../notify.ts';
 import { Logo, Avatar } from '../brand.tsx';
 import { keep, recall } from '../session.ts';
+import { syncSoon, useSync } from '../sync.ts';
 import { Dialog, Menu, Meter, useTitle } from '../ui.tsx';
 import { Compose } from './compose.tsx';
 import { List } from './list.tsx';
@@ -46,10 +47,11 @@ function Folders({ onGo, all }: { onGo?: () => void; all?: boolean }) {
 
 function AccountMenuItems({ onHelp }: { onHelp: () => void }) {
   const me = useMe();
+  const personal = Boolean(useConfig()?.personal);
   return <>
     <Link to="/account/profile"><Settings size={17} />Account settings</Link>
     {!me.twoStep && <Link to="/account/security"><ShieldCheck size={17} />Turn on two-step sign-in</Link>}
-    <Link to="/account/storage"><HardDrive size={17} /><span className="grow">Storage</span><span className="small muted">{bytes(me.storage.used)} of {bytes(me.storage.limit)}</span></Link>
+    <Link to="/account/storage"><HardDrive size={17} /><span className="grow">Storage</span><span className="small muted">{bytes(me.storage.used)}{!personal && ` of ${bytes(me.storage.limit)}`}</span></Link>
     <button type="button" onClick={onHelp}><Keyboard size={17} />Keyboard shortcuts</button>
     <hr /><SwitchAccount />
   </>;
@@ -72,6 +74,8 @@ export function MailApp() {
   const start = useStartDraft();
   const { act, refresh } = useAct();
   const { folded, fold } = useFolded();
+  const personal = Boolean(useConfig()?.personal);
+  const checking = useSync();
   const [turns, setTurns] = useState(0);
   const list = useList(box.query, box.box !== 'search' || Boolean(box.q));
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
@@ -109,7 +113,7 @@ export function MailApp() {
   useEffect(() => { const h = (e: KeyboardEvent) => keys.current(e); document.addEventListener('keydown', h); return () => document.removeEventListener('keydown', h); }, []);
 
   const showing = box.id ? 'pane' : 'list';
-  const full = me.storage.used / me.storage.limit > .8;
+  const full = !personal && me.storage.used / me.storage.limit > .8;
   return (
     <div className={`mail show-${showing} ${folded ? 'folded' : ''} ${box.compose ? 'writing' : ''}`}>
       <a className="skip" href="#mail-list">Skip to messages</a>
@@ -119,8 +123,8 @@ export function MailApp() {
           <Link to="/mail/inbox" aria-label="Tomex inbox"><Logo size={40} /></Link>
         </div>
         <SearchBar box={box} />
-        <button type="button" className="icon-btn refresh" aria-label="Refresh" title="Refresh" onClick={() => { refresh(); setTurns(turns + 1); }}><RotateCw key={turns} size={20} className={turns ? 'turn' : ''} aria-hidden /></button>
-        <button type="button" className="btn primary logout" title={`Sign out of ${me.address}`} onClick={() => signOut()}>Logout</button>
+        <button type="button" className="icon-btn refresh" aria-label="Refresh" title="Refresh" aria-busy={checking} onClick={() => { refresh(); syncSoon(true); setTurns(turns + 1); }}><RotateCw key={turns} size={20} className={checking ? 'spin' : turns ? 'turn' : ''} aria-hidden /></button>
+        <button type="button" className="btn primary logout" title={`Sign out of ${personal ? 'Tomex' : me.address}`} onClick={() => signOut()}>Logout</button>
       </header>
       <nav className="side" aria-label="Mailboxes">
         <button type="button" className="write" aria-label="Compose a message" title="Compose a message" onClick={() => start()}><Plus size={22} strokeWidth={2.8} aria-hidden /><span>Compose</span></button>

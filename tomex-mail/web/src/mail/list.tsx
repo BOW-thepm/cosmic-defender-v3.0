@@ -1,10 +1,11 @@
 import { Archive, ArrowLeft, ArrowRight, Bookmark, Check, ChevronLeft, ChevronRight, Club, Ellipsis, Flag, Inbox, ListFilter, Mail, MailOpen, Paperclip, ShieldCheck, SquareCheck, Star, Tag, Trash2, Undo2, UserRound, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { Link } from 'react-router';
-import { api, useCounts, useMe, type Summary } from '../api.ts';
+import { api, useConfig, useCounts, useMe, type Summary } from '../api.ts';
 import { dayGroup, shortDate, who } from '../format.ts';
 import { Avatar } from '../brand.tsx';
-import { Button, Dialog, Empty, IconButton, LoadError, Menu, useAction } from '../ui.tsx';
+import { Button, Dialog, Empty, IconButton, LoadError, Menu, Notice, useAction } from '../ui.tsx';
+import { syncSoon } from '../sync.ts';
 import { labelColor, useAct, useList, type Action, type useBox } from './shared.ts';
 
 type Box = ReturnType<typeof useBox>;
@@ -21,6 +22,23 @@ const EMPTY: Record<string, [string, string]> = {
   spam: ['No junk', 'Suspicious mail is kept here for 30 days, then erased.'],
   trash: ['Trash is empty', 'Deleted messages are kept here for 30 days, then erased.'],
 };
+
+const EMPTY_PERSONAL: typeof EMPTY = {
+  ...EMPTY,
+  inbox: ['Your inbox is clear', 'New mail lands here.'],
+  outbox: ['Nothing waiting to go', 'Messages wait here for ten seconds, so you can take them back.'],
+  spam: ['No junk', 'Mail your provider thinks is junk is kept here.'],
+  trash: ['Trash is empty', 'Deleted messages are kept here until you empty it.'],
+};
+
+/** Says when a connected mailbox isn't up to date, and what to do about it. */
+function Connection() {
+  const provider = useConfig()?.personal?.provider, box = useMe().mailbox;
+  if (!provider || !box) return null;
+  if (box.status === 'sign_in') return <div className="pad"><Notice kind="bad">{provider} no longer accepts this mailbox’s app password, so mail isn’t coming in or going out. <Link to="/account/mailboxes">Reconnect it</Link></Notice></div>;
+  if (box.status === 'unreachable') return <div className="pad"><Notice>Tomex can’t reach {provider} right now. You’re seeing the mail it already has, and it keeps trying.</Notice></div>;
+  return box.importing ? <div className="pad" role="status"><Notice>Bringing in your mail, newest first. You can use Tomex while it works.</Notice></div> : null;
+}
 
 function useSwipe(m: Summary, enabled: boolean, onArchive: () => void, onTrash: () => void) {
   const start = useRef<{ x: number; y: number; on: boolean } | null>(null);
@@ -104,6 +122,7 @@ export function List({ box }: { box: Box }) {
   const list = useList(box.query, box.box !== 'search' || Boolean(box.q));
   const { act, refresh } = useAct();
   const counts = useCounts();
+  const empty = useConfig()?.personal ? EMPTY_PERSONAL : EMPTY;
   const socialUnread = counts?.socialUnread;
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const lastPick = useRef<number>(-1);
@@ -191,6 +210,7 @@ export function List({ box }: { box: Box }) {
         {filterName && <div className="filter-on"><span>Showing: {filterName.toLowerCase()}</span><button type="button" className="link-btn" onClick={() => box.setFilter('')}>Show all</button></div>}
       </div>
       <div className="list-scroll" id="mail-list" ref={scroller}>
+        <Connection />
         {f === 'search' && !box.q ? (
           <Empty title="Search your mail">Type a name or a word from the message. Use the button in the search box to look by sender, date or folder.</Empty>
         ) : list.isPending || (!items.length && list.hasNextPage) ? (
@@ -199,7 +219,7 @@ export function List({ box }: { box: Box }) {
         : !items.length ? (
           f === 'search' ? <Empty title={`Nothing matches “${box.q}”`}>Check the spelling or use fewer words. Junk and Trash are only searched when you choose them in the search options.</Empty>
           : box.filter ? <Empty title="Nothing here matches the filter" action={<Button onClick={() => box.setFilter('')}>Show all messages</Button>} />
-          : <Empty title={box.labelId ? `Nothing labelled ${box.name}` : EMPTY[box.tab === 'social' ? 'social' : f]?.[0] ?? 'Nothing here'}>{box.labelId ? 'Add this label from any message, or let a rule do it.' : EMPTY[box.tab === 'social' ? 'social' : f]?.[1]}</Empty>
+          : <Empty title={box.labelId ? `Nothing labelled ${box.name}` : empty[box.tab === 'social' ? 'social' : f]?.[0] ?? 'Nothing here'}>{box.labelId ? 'Add this label from any message, or let a rule do it.' : empty[box.tab === 'social' ? 'social' : f]?.[1]}</Empty>
         ) : (
           <ul>
             {items.map((m, i) => {
@@ -224,7 +244,7 @@ export function List({ box }: { box: Box }) {
         <Dialog title={`Empty ${called}?`} onClose={() => setEmptying(false)}>
           <p>Every message in {called} will be erased. This can’t be undone.</p>
           {emptyAction.error && <p className="error" role="alert">{emptyAction.error.message}</p>}
-          <div className="actions"><Button onClick={() => setEmptying(false)}>Keep them</Button><Button kind="danger" busy={emptyAction.busy} onClick={async () => { if (await emptyAction.run(() => api('POST', '/mail/empty', { folder: f }))) { setEmptying(false); box.close(); refresh(); } }}>Empty {called}</Button></div>
+          <div className="actions"><Button onClick={() => setEmptying(false)}>Keep them</Button><Button kind="danger" busy={emptyAction.busy} onClick={async () => { if (await emptyAction.run(() => api('POST', '/mail/empty', { folder: f }))) { setEmptying(false); box.close(); refresh(); syncSoon(); } }}>Empty {called}</Button></div>
         </Dialog>
       )}
     </section>

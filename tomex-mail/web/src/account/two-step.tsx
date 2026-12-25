@@ -1,6 +1,6 @@
 import qrcode from 'qrcode-generator';
 import { useState } from 'react';
-import { post, useMe } from '../api.ts';
+import { post, useConfig, useMe } from '../api.ts';
 import { fullDate, plural } from '../format.ts';
 import { Button, Dialog, Field, Notice, Saved, SecretKey, useAction, useToast } from '../ui.tsx';
 import { PasswordGate, Section, useRefreshMe } from './account.tsx';
@@ -42,6 +42,7 @@ function CodeGate({ title, about, verb, onClose, run }: { title: string; about: 
 
 export function TwoStep() {
   const me = useMe();
+  const personal = Boolean(useConfig()?.personal);
   const refresh = useRefreshMe();
   const toast = useToast();
   const keep = useAction();
@@ -56,7 +57,7 @@ export function TwoStep() {
       <div className="row wrap"><span className={`tag ${me.twoStep ? 'good' : 'warn'}`}>{me.twoStep ? 'On' : 'Off'}</span>{me.twoStep && <span className="small muted">{plural(me.backupCodesLeft, 'backup code')} left</span>}</div>
       {!me.twoStep && <p>Without it, anyone who learns your password can read your mail and reset your accounts elsewhere. You’ll need an authenticator app, such as the one in your phone’s password manager.</p>}
       {me.twoStep && me.backupCodesLeft <= 3 && <Notice>{me.backupCodesLeft ? 'You’re running low on backup codes.' : 'You have no backup codes left.'} Get new ones, so losing your phone doesn’t lock you out.</Notice>}
-      {me.twoStep && !me.recoveryEmailVerified && <Notice>If you lose both your phone and your backup codes, you can’t get back in, because this account has no confirmed recovery email.</Notice>}
+      {me.twoStep && !me.recoveryEmailVerified && <Notice>If you lose both your phone and your backup codes, you can’t get back in, {personal ? 'even with your recovery key. Keep the backup codes somewhere other than your phone.' : 'because this account has no confirmed recovery email.'}</Notice>}
       <div className="row wrap">{me.twoStep ? <><Button onClick={() => setGate('codes')}>Get new backup codes</Button><Button kind="quiet" onClick={() => setGate('off')}>Turn off</Button></> : <Button kind="primary" onClick={() => setGate('on')}>Turn on</Button>}</div>
       {me.twoStep && <p className="small muted">Moving to a new phone? Turn it off with a code from the old one, then turn it on again.</p>}
       {gate === 'on' && <PasswordGate title="Turn on two-step sign-in" about="Have your authenticator app ready." verb="Continue" onClose={() => setGate(null)} run={async (currentPassword) => { setStart(await post('/account/two-step/begin', { currentPassword })); setGate(null); }} />}

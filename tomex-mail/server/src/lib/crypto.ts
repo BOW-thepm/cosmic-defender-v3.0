@@ -52,15 +52,18 @@ export function verifyInternal(text: string, signature: unknown): boolean {
   return expected.length === given.length && timingSafeEqual(expected, given);
 }
 
-export function encryptField(plain: string): string {
+/** "belongsTo" ties the result to one record: moved to another, it no longer opens. */
+export function encryptField(plain: string, belongsTo = ''): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', boxKey(), iv);
+  if (belongsTo) cipher.setAAD(Buffer.from(belongsTo));
   const body = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
   return Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64');
 }
-export function decryptField(boxed: string): string {
+export function decryptField(boxed: string, belongsTo = ''): string {
   const raw = Buffer.from(boxed, 'base64');
   const decipher = createDecipheriv('aes-256-gcm', boxKey(), raw.subarray(0, 12));
+  if (belongsTo) decipher.setAAD(Buffer.from(belongsTo));
   decipher.setAuthTag(raw.subarray(12, 28));
   return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8');
 }
@@ -96,3 +99,5 @@ export function matchTotp(secret: string, code: string, after: number): number |
   }
   return null;
 }
+/** Compares without saying through its timing how much was right. */
+export const sameSecret = (given: string, expected: string) => timingSafeEqual(createHash('sha256').update(given).digest(), createHash('sha256').update(expected).digest());

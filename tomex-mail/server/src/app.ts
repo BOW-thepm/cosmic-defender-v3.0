@@ -12,6 +12,7 @@ import { fault } from './lib/log.ts';
 import { within } from './lib/ratelimit.ts';
 import { accountRoutes } from './routes/account.ts';
 import { authRoutes } from './routes/auth.ts';
+import { mailboxRoutes } from './routes/mailboxes.ts';
 import { mailRoutes } from './routes/mail.ts';
 import { mailStatus } from './services/status.ts';
 
@@ -55,9 +56,13 @@ export async function buildApp(ctx: Ctx, opts: { logger?: boolean } = {}) {
     return reply.status(500).send({ error: { code: 'server', message: 'Something broke on our side. Nothing was lost. Try again in a moment.' } });
   });
 
-  for (const routes of [authRoutes, accountRoutes, mailRoutes]) routes(app, ctx);
+  for (const routes of [authRoutes, accountRoutes, mailRoutes, ...(config.personal ? [mailboxRoutes] : [])]) routes(app, ctx);
   // For an outside uptime monitor: fails when the mail host has gone quiet, which nobody would otherwise notice from the website.
   app.get('/api/health/mail', async (req, reply) => {
+    if (config.personal) { // no mail host here: what can go quiet is a provider, or an app password
+      const [bad] = await ctx.db.query(`select 1 from mailboxes where status = 'sign_in' or (status = 'unreachable' and synced_at < now() - interval '30 minutes') limit 1`);
+      return reply.status(bad ? 503 : 200).send(bad ? { ok: false, problems: ['mailbox'] } : { ok: true });
+    }
     const s = await mailStatus(ctx.db);
     const [urgent] = await ctx.db.query(`select 1 from alerts where level = 'urgent' and resolved_at is null limit 1`);
     // Anyone can read this, so it says which half to look at and nothing about why.

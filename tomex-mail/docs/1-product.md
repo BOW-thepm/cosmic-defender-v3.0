@@ -16,6 +16,17 @@ Tomex Mail is a public email service. A person picks an address, sets a password
 
 Wide screens show folders, list and message together. Tablets shrink folders to a rail. Phones show one thing at a time with a bottom bar.
 
+## Personal use
+
+With `TOMEX_MODE=personal`, Tomex belongs to one person and connects to mailboxes at an outside provider. The screens are the same, with these differences:
+
+- `/` sets up the owner once, then only signs in. There is no public page or sign-up.
+- **Account, Mailboxes** adds, reconnects and removes mailboxes. The account menu switches between them without a password.
+- Hidden, because they don't apply: send later, closing an account, reporting abuse, recovery email and the storage limit.
+- Here Tomex does record that the mailboxes belong to one person, because one login opens them all.
+
+See [what was built and tested](11-personal-build.md). The rest of this page describes the public service.
+
 ## Several accounts
 
 One browser holds up to ten signed-in accounts. Each has its own password, mailbox, settings, recovery details and sign-in.

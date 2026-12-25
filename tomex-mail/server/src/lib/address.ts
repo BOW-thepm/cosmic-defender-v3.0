@@ -15,7 +15,8 @@ export function localKey(address: string): string | null {
   if (address.slice(at + 1).toLowerCase() !== config.mailDomain) return null;
   return usernameKey(address.slice(0, at).split('+')[0]!);
 }
-export const addressOf = (username: string) => `${username}@${config.mailDomain}`;
+/** A mailbox connected from another provider is named by its whole address. */
+export const addressOf = (username: string) => (username.includes('@') ? username : `${username}@${config.mailDomain}`);
 
 const RESERVED = new Set(`
 abuse accounts admin administrator alerts api app auth autoconfig autodiscover billing bounce bounces careers ceo cert

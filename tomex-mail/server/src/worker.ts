@@ -2,6 +2,8 @@ import { config } from './config.ts';
 import type { Ctx } from './context.ts';
 import { fault, log } from './lib/log.ts';
 import { purgeClosed } from './services/accounts.ts';
+import { sendDue } from './services/outgoing.ts';
+import { syncDue } from './services/sync.ts';
 import { deliverExternal, dispatchDue } from './services/delivery.ts';
 import { watchOrShout } from './services/health.ts';
 import { processInbound, releaseOriginals } from './services/inbound.ts';
@@ -10,11 +12,23 @@ import { beat, BEAT_SECONDS } from './services/status.ts';
 
 export const TRASH_DAYS = 30, QUARANTINE_DAYS = 30, LOG_DAYS = 90;
 
+/** The parts of sweep() that a personal Tomex needs, with nothing its web app may not do. */
+export async function sweepPersonal(ctx: Ctx) {
+  for (const table of ['sessions', 'tokens']) await ctx.db.query(`delete from ${table} where expires_at < now()`);
+  await ctx.db.query('delete from rate_limits where resets_at < now()');
+  await ctx.db.query(`delete from deliveries where message_id is null and created_at < now() - interval '${LOG_DAYS} days'`);
+  // Nothing refers to these any more. A file waits an hour first, because one being attached is stored a moment before it is mentioned.
+  const unused = `not exists (select 1 from attachments a where a.storage_key = k) and not exists (select 1 from users u where u.photo_key = k)`;
+  await ctx.db.query(`delete from stored_files where created_at < now() - interval '1 hour' and ${unused.replaceAll('= k)', '= stored_files.key)')}`);
+  await ctx.db.query('delete from blob_garbage');
+}
+
 export async function sweep(ctx: Ctx) {
   await purgeClosed(ctx);
   // Someone who is suspended can't look through Trash and Junk first, so theirs stay as they were.
+  // A connected mailbox is its provider's to keep tidy: deleting here would delete there.
   await ctx.db.query(`delete from messages where folder in ('trash','spam') and trashed_at < now() - interval '${TRASH_DAYS} days'
-    and user_id in (select id from users where status in ('active','closing'))`);
+    and user_id not in (select user_id from mailboxes) and user_id in (select id from users where status in ('active','closing'))`);
   await ctx.db.query('delete from sessions where expires_at < now()');
   await ctx.db.query('delete from tokens where expires_at < now()');
   await ctx.db.query('delete from recovery_requests where expires_at < now()');
@@ -69,6 +83,7 @@ function loops(jobs: [work: () => Promise<unknown>, everySeconds: number][]) {
 export const startSmtpDuties = (ctx: Ctx, renew: () => void) => loops([[() => beat(ctx.db, 'smtp'), BEAT_SECONDS], [async () => renew(), 60], [() => watchOrShout(ctx.db), 60]]);
 
 export function startWorker(ctx: Ctx) {
+  if (config.personal) return loops([[() => sendDue(ctx), 1], [() => syncDue(ctx), 2], [() => sweepPersonal(ctx), 10 * 60]]);
   if (config.production && !config.clamd) log('warn', 'no_scanner', { note: 'CLAMD_HOST is not set: every attachment will stay blocked.' });
   return loops([
     [() => beat(ctx.db, 'worker'), BEAT_SECONDS],

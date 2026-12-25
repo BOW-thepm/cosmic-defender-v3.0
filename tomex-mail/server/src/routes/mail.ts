@@ -103,8 +103,9 @@ export const mailRoutes: Routes = (app, ctx) => {
   });
   app.get('/api/mail/attachments/:id', async (req, reply) => {
     const v = await viewer(ctx, req);
-    const file = await mail.getAttachment(ctx, v, parse(id, req.params).id);
-    const inline = INLINE.has(file.contentType) && parse(z.object({ inline: flag }), req.query).inline;
+    const q = parse(z.object({ inline: flag, accept: z.literal('unscanned').optional() }), req.query);
+    const file = await mail.getAttachment(ctx, v, parse(id, req.params).id, q.inline ? 'picture' : q.accept ? 'accept' : 'ask');
+    const inline = INLINE.has(file.contentType) && q.inline;
     const type = inline ? file.contentType : 'application/octet-stream';
     const disposition = `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encoded(file.filename)}`;
     return reply

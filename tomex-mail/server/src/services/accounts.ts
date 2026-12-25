@@ -1,5 +1,6 @@
 import { type Client, type Ctx, type Viewer } from '../context.ts';
 import type { Queryable, Row } from '../db/index.ts';
+import { config } from '../config.ts';
 import { addressOf, isReserved, localKey, USERNAME, usernameKey } from '../lib/address.ts';
 import {
   decoyHash, outdatedHash, decryptField, encryptField, hashPassword, hashToken, matchTotp, newReadableKey, newToken, newTotpSecret, normalizeKey, verifyPassword,
@@ -28,6 +29,8 @@ export async function checkUsername(q: Queryable, raw: string): Promise<Availabi
   if (username.length > 30) return no('invalid', 'Use 30 characters or fewer.');
   if (!/^[a-z]/.test(username)) return no('invalid', 'Start with a letter.');
   if (!USERNAME.test(username)) return no('invalid', 'Use letters, numbers, and single dots, hyphens or underscores between them.');
+  // The owner of a personal Tomex picks a name to sign in with, not an address.
+  if (config.personal) return { available: true, message: '', suggestions: [] };
   if (isReserved(username)) return no('reserved', 'This address is reserved for Tomex.');
   if (await isTaken(q, username)) return no('taken', `${addressOf(username)} is taken.`, await suggest(q, username));
   return { available: true, message: `${addressOf(username)} is available.`, suggestions: [] };
@@ -72,6 +75,11 @@ export async function register(ctx: Ctx, input: Registration, client: Client) {
          values ($1,$2,$3,$4,$5,$6,$7,now(),now()) returning id`,
         [username, usernameKey(username), input.firstName, input.lastName, passwordHash, input.recoveryEmail || null, hashToken(normalizeKey(recoveryKey))]);
       await logEvent(q, user!.id, 'account_created', client);
+      if (config.personal) {
+        // There is room for one row, so of two people doing this at once the second is turned away.
+        await q.query('insert into owner (user_id) values ($1)', [user!.id]);
+        return { id: user!.id as string, token: await createSession(q, user!.id, client), recoveryKey, address: username };
+      }
       await notifyInside(q, user!.id, 'welcome', `Welcome to Tomex, ${input.firstName}`, [
         `${addressOf(username)} is yours.`,
         'You can write to anyone with a Tomex address now. Open Compose, add their address, and your message arrives in seconds.',
@@ -82,6 +90,7 @@ export async function register(ctx: Ctx, input: Registration, client: Client) {
       return { id: user!.id as string, token: await createSession(q, user!.id, client), recoveryKey, address: addressOf(username) };
     });
   } catch (err: any) {
+    if (err.code === '23505' && config.personal) throw new AppError(403, 'already_set_up', 'This Tomex already has an owner. Sign in instead.');
     if (err.code === '23505') throw new AppError(409, 'taken', `${addressOf(username)} was just taken.`, 'username');
     throw err;
   }
@@ -98,14 +107,14 @@ export async function createSession(q: Queryable, userId: string, client: Client
 export const accountKey = (id: string) => id.replace(/-/g, '').slice(0, 12);
 
 /** Opens a session, and only for the account the page says it belongs to. A tab can't act for any other one. */
-export async function viewerFor(q: Queryable, token: string | undefined, key: string): Promise<Viewer | null> {
+export async function viewerFor(q: Queryable, token: string | undefined, key: string | null): Promise<Viewer | null> {
   if (!token) return null;
   const [row] = await q.query(
     `select u.*, s.id as session_id, s.last_seen_at, p.storage_bytes, p.daily_send_limit, p.max_labels, p.max_rules, p.schedule_send, p.custom_accent,
             r.ready_at as two_step_off_at
      from sessions s join users u on u.id = s.user_id join plans p on p.id = u.plan_id left join recovery_requests r on r.user_id = u.id and r.expires_at > now()
      where s.token_hash = $1 and s.expires_at > now() and u.status = 'active'`, [hashToken(token)]);
-  if (!row || accountKey(row.id) !== key) return null;
+  if (!row || (key !== null && accountKey(row.id) !== key)) return null;
   if (Date.now() - row.last_seen_at.getTime() > 5 * 60_000) await q.query('update sessions set last_seen_at = now() where id = $1', [row.session_id]);
   return row as Viewer;
 }
@@ -138,6 +147,7 @@ export async function login(ctx: Ctx, identifier: string, password: string, clie
   const correct = await verifyPassword(password, user?.password_hash ?? (await decoyHash));
   if (!user || !correct) {
     if (user) await logEvent(ctx.db, user.id, 'sign_in_failed', client);
+    if (config.personal) throw new AppError(401, 'bad_credentials', "That username and password don't match. Check both and try again.");
     throw new AppError(401, 'bad_credentials', "That address and password don't match. Check both and try again.");
   }
   if (!canSignIn(user)) throw closedTo(user);
@@ -249,7 +259,7 @@ export async function resetWithKey(ctx: Ctx, identifier: string, recoveryKey: st
   await limit(ctx.db, `recover-key:${key}:${networkOf(client.ip)}`, 5, 3600, 'Too many recovery attempts.');
   await limit(ctx.db, `recover-ip:${networkOf(client.ip)}`, 20, 3600, 'Too many recovery attempts.');
   if (!user?.recovery_key_hash || !canSignIn(user) || hashToken(normalizeKey(recoveryKey)) !== user.recovery_key_hash) {
-    throw new AppError(400, 'bad_key', "That address and recovery key don't match. Check both and try again.", 'recoveryKey');
+    throw new AppError(400, 'bad_key', config.personal ? "That username and recovery key don't match. Check both and try again." : "That address and recovery key don't match. Check both and try again.", 'recoveryKey');
   }
   checkPassword(password, user.username);
   return setPassword(ctx, user.id, password, client, 'password_reset');
@@ -317,7 +327,7 @@ export async function beginTotp(ctx: Ctx, viewer: Viewer) {
   const secret = newTotpSecret();
   const [done] = await ctx.db.query('update users set totp_secret_enc = $2, totp_last_step = 0 where id = $1 and totp_enabled_at is null and password_hash = $3 returning id', [viewer.id, encryptField(secret), viewer.password_hash]);
   if (!done) throw changedUnderneath();
-  const label = encodeURIComponent(`Tomex:${addressOf(viewer.username)}`);
+  const label = encodeURIComponent(`Tomex:${config.personal ? viewer.username : addressOf(viewer.username)}`);
   return { secret, uri: `otpauth://totp/${label}?secret=${secret}&issuer=Tomex` };
 }
 

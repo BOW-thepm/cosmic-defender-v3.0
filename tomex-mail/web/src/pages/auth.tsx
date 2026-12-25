@@ -7,7 +7,7 @@ import { fullDate, isEmail } from '../format.ts';
 import { inAccount } from '../session.ts';
 import { startWork, takeWork } from '../work.ts';
 import { Logo, Avatar } from '../brand.tsx';
-import { Button, Field, Notice, SecretKey, useAction, useLinkToken, useTitle } from '../ui.tsx';
+import { Button, Field, Notice, Saved, SecretKey, useAction, useLinkToken, useTitle } from '../ui.tsx';
 import { cleanUsername, useAvailability } from './landing.tsx';
 
 export function Shell({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
@@ -23,7 +23,7 @@ export function Shell({ children, aside }: { children: ReactNode; aside?: ReactN
 export function AccountsHere({ except }: { except?: string }) {
   const { data } = useQuery(accountsQuery);
   return <>{data?.filter((a) => a.key !== except).map((a) => (
-    <a key={a.key} className="account-link" href={inAccount(a.key)}><Avatar address={a.address} name={a.firstName} size={36} /><span className="grow"><b className="cut">{a.firstName} {a.lastName}</b><span className="small muted cut">{a.address}</span></span><ChevronRight size={17} aria-hidden /></a>
+    <a key={a.key} className="account-link" href={inAccount(a.key)}><Avatar address={a.address} name={a.firstName} size={36} /><span className="grow"><b className="cut">{a.firstName} {a.lastName}</b><span className="small muted cut">{a.address}</span>{a.status === 'sign_in' && <span className="small" style={{ color: 'var(--danger)' }}>Needs a new app password</span>}</span><ChevronRight size={17} aria-hidden /></a>
   ))}</>;
 }
 
@@ -31,6 +31,7 @@ type SignIn = { step: 'done'; key: string } | { step: 'code'; ticket: string; tw
 export function Login() {
   useTitle('Sign in');
   const [params] = useSearchParams();
+  const personal = Boolean(useConfig()?.personal);
   const here = useQuery(accountsQuery).data ?? [];
   const [address, setAddress] = useState(params.get('u') ?? '');
   const [password, setPassword] = useState('');
@@ -60,8 +61,8 @@ export function Login() {
             <Field label="Code" value={code} onChange={(e) => { setCode(e.target.value); action.clear(); }} autoFocus autoComplete="one-time-code" error={action.error?.message} />
             <Button type="submit" kind="primary full" busy={action.busy}>Sign in</Button>
             <div className="row wrap" style={{ justifyContent: 'space-between' }}>
-              <button type="button" className="link-btn" onClick={() => { action.clear(); setLost(true); }}>Lost your phone and codes?</button>
-              <button type="button" className="link-btn" onClick={again}>Use a different account</button>
+              {!personal && <button type="button" className="link-btn" onClick={() => { action.clear(); setLost(true); }}>Lost your phone and codes?</button>}
+              <button type="button" className="link-btn" onClick={again}>{personal ? 'Start again' : 'Use a different account'}</button>
             </div>
           </>
         ) : (
@@ -69,10 +70,10 @@ export function Login() {
             <div><h1>{here.length ? 'Add an account' : 'Sign in'}</h1>{here.length > 0 && <p className="muted">Each account has its own password and mailbox. The others stay signed in.</p>}</div>
             {here.length > 0 && <nav className="accounts-here" aria-label="Signed in on this browser"><AccountsHere /></nav>}
             {action.general('address', 'password') && <Notice kind="bad">{action.general('address', 'password')}</Notice>}
-            <Field label="Tomex address" value={address} onChange={(e) => { setAddress(e.target.value); action.clear(); }} autoFocus autoComplete="username" autoCapitalize="none" spellCheck={false} error={action.on('address')} hint="You can leave out the part after @." />
+            <Field label={personal ? 'Username' : 'Tomex address'} value={address} onChange={(e) => { setAddress(e.target.value); action.clear(); }} autoFocus autoComplete="username" autoCapitalize="none" spellCheck={false} error={action.on('address')} hint={personal ? undefined : 'You can leave out the part after @.'} />
             <Field label="Password" type="password" value={password} onChange={(e) => { setPassword(e.target.value); action.clear(); }} autoComplete="current-password" error={action.on('password')} />
             <Button type="submit" kind="primary full" busy={action.busy}>Sign in</Button>
-            <div className="row wrap" style={{ justifyContent: 'space-between' }}><Link to="/recover">Forgot your password?</Link><Link to="/register">Create an account</Link></div>
+            <div className="row wrap" style={{ justifyContent: 'space-between' }}><Link to="/recover">Forgot your password?</Link>{!personal && <Link to="/register">Create an account</Link>}</div>
           </>
         )}
       </form>
@@ -123,6 +124,43 @@ export function strength(p: string) {
   if (p.length < 10) return { label: `${10 - p.length} more to go`, value: p.length / 25 };
   const variety = new Set(p).size;
   return p.length >= 16 && variety > 8 ? { label: 'Strong', value: 1 } : p.length >= 12 && variety > 7 ? { label: 'Good', value: 0.75 } : { label: 'Acceptable. Longer is stronger', value: 0.5 };
+}
+
+/** The first visit to a personal Tomex. One sign-in for its owner; mailboxes are connected afterwards. */
+export function Setup() {
+  useTitle('Set up Tomex');
+  const code = useConfig()?.personal?.setupCode;
+  const [f, setF] = useState({ setupCode: '', firstName: '', lastName: '', username: '', password: '', confirm: '' });
+  const [tried, setTried] = useState(false);
+  const [made, setMade] = useState<{ recoveryKey: string; key: string } | null>(null);
+  const a = useAction();
+  useEffect(() => { startWork(); }, []);
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => { const value = k === 'username' ? cleanUsername(e.target.value) : e.target.value; setF((was) => ({ ...was, [k]: value })); a.clear(); };
+  const problems: Record<string, string | null> = {
+    setupCode: !code || f.setupCode ? null : 'Enter the setup code.', firstName: f.firstName.trim() ? null : 'Enter your first name.', lastName: f.lastName.trim() ? null : 'Enter your last name.',
+    username: f.username.length >= 3 ? null : 'Use at least 3 characters.', password: f.password.length >= 10 ? null : 'Use at least 10 characters.', confirm: f.confirm === f.password ? null : 'These passwords don’t match.',
+  };
+  const err = (k: string) => (tried ? problems[k] : null) ?? a.on(k);
+  if (made) return <Shell><div className="stack">
+    <div><h1>Save your recovery key</h1><p className="muted">It is the only way back in if you forget your password, and this is the only copy.</p></div>
+    <SecretKey value={made.recoveryKey} label="Recovery key" />
+    <Saved what="my recovery key" verb="Add my first mailbox" next={() => location.assign(inAccount(made.key))} />
+  </div></Shell>;
+  const meter = strength(f.password);
+  return <Shell><form className="stack" noValidate onSubmit={(e) => {
+    e.preventDefault(); setTried(true);
+    if (Object.values(problems).some(Boolean)) return;
+    a.run(async () => setMade(await post('/auth/register', { ...f, confirm: undefined, work: await takeWork() })));
+  }}>
+    <div><h1>Set up your Tomex</h1><p className="muted">Choose how you’ll sign in. This one sign-in opens every mailbox you connect.</p></div>
+    {code && <Field label="Setup code" type="password" value={f.setupCode} onChange={set('setupCode')} autoComplete="off" error={err('setupCode')} hint="The SETUP_CODE you gave Tomex when you installed it. It proves this Tomex is yours." />}
+    <div className="two"><Field label="First name" value={f.firstName} onChange={set('firstName')} error={err('firstName')} autoComplete="given-name" maxLength={60} /><Field label="Last name" value={f.lastName} onChange={set('lastName')} error={err('lastName')} autoComplete="family-name" maxLength={60} /></div>
+    <Field label="Username" value={f.username} onChange={set('username')} error={err('username')} autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={30} hint="Only for signing in. Nobody you write to sees it." />
+    <Field label="Password" type="password" value={f.password} onChange={set('password')} error={err('password')} autoComplete="new-password" maxLength={200} hint={meter ? <><div className="meter"><i style={{ width: `${meter.value * 100}%` }} /></div><span>{meter.label}</span></> : 'At least 10 characters. It protects all your mailboxes, so make it one you use nowhere else.'} />
+    <Field label="Type it again" type="password" value={f.confirm} onChange={set('confirm')} error={err('confirm')} autoComplete="new-password" maxLength={200} />
+    {a.general(...Object.keys(problems)) && <Notice kind="bad">{a.general(...Object.keys(problems))}</Notice>}
+    <Button type="submit" kind="primary full" busy={a.busy}>Continue</Button>
+  </form></Shell>;
 }
 
 export function Register() {

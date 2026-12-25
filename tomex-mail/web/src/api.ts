@@ -34,24 +34,29 @@ export const queryClient = new QueryClient({
 });
 
 export interface Person { name: string; address: string }
-export interface Config { mailDomain: string; outbound: boolean; inbound: boolean; mailDelayed: boolean; directUploads: boolean; undoSeconds: number; maxAttachmentBytes: number; registrationOpen: boolean }
-export interface AccountHere { key: string; address: string; firstName: string; lastName: string }
+export interface Config { mailDomain: string; outbound: boolean; inbound: boolean; mailDelayed: boolean; directUploads: boolean; undoSeconds: number; maxAttachmentBytes: number; registrationOpen: boolean;
+  /** Set when this Tomex belongs to one person and connects to mailboxes held by a provider. */
+  personal: { provider: string; ready: boolean; setupCode: boolean; virusChecks: boolean } | null;
+}
+export interface MailboxState { status: 'ok' | 'sign_in' | 'unreachable'; problem: string; importing: boolean; syncedAt: string | null }
+export interface AccountHere { key: string; address: string; firstName: string; lastName: string; status?: MailboxState['status'] }
 export interface Me {
   id: string; key: string; firstName: string; lastName: string; username: string; address: string; hasPhoto: boolean; photoVersion: string | null;
   signatureHtml: string; prefs: { theme?: 'system' | 'light' | 'dark'; accent?: string; loadImages?: boolean }; createdAt: string;
   recoveryEmail: string | null; recoveryEmailVerified: boolean; twoStep: boolean; twoStepOffAt: string | null; backupCodesLeft: number;
   sendingPausedUntil: string | null;
+  mailbox: MailboxState | null;
   storage: { used: number; limit: number }; limits: { labels: number; rules: number };
 }
 export interface Summary {
   id: string; threadId: string; folder: string; from: Person; to: Person[]; subject: string; preview: string; date: string; sendAt: string | null;
   isRead: boolean; isStarred: boolean; isImportant: boolean; attachmentCount: number; labels: string[]; category: 'primary' | 'social'; undelivered: boolean;
 }
-export type Scan = 'uploading' | 'pending' | 'clean' | 'infected' | 'failed' | 'not_scanned' | 'damaged';
-export interface FileInfo { id: string; filename: string; contentType: string; size: number; inline: boolean; scan: Scan }
+export type Scan = 'uploading' | 'pending' | 'clean' | 'infected' | 'failed' | 'not_scanned' | 'damaged' | 'blocked';
+export interface FileInfo { id: string; filename: string; contentType: string; size: number; inline: boolean; scan: Scan; note?: string }
 export interface Message extends Summary {
   cc: Person[]; bcc: Person[]; replyTo: Person[]; html: string; quotedHtml: string; hasRemoteImages: boolean; sizeBytes: number; auth: { spf: string; dkim: string; dmarc: string; verified?: string | null; trusted?: boolean } | null;
-  attachments: FileInfo[]; deliveries: { recipient: string; status: string; detail: string; at: string }[];
+  sendProblem: string; attachments: FileInfo[]; deliveries: { recipient: string; status: string; detail: string; at: string }[];
   thread: { id: string; from: Person; preview: string; date: string; folder: string; isRead: boolean }[];
 }
 export interface Label { id: string; name: string; color: string; unread: number }

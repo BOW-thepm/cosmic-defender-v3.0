@@ -38,7 +38,7 @@ export interface Incoming {
   important?: boolean;
 }
 
-export const newMessageId = () => `<${randomUUID()}@${config.mailDomain}>`;
+export const newMessageId = (domain = config.mailDomain) => `<${randomUUID()}@${domain}>`;
 export const recipientsText = (...lists: Address[][]) => lists.flat().map((a) => `${a.name} ${a.address}`).join(' ').trim();
 const bytes = (...parts: string[]) => parts.reduce((n, p) => n + Buffer.byteLength(p), 0);
 
@@ -75,6 +75,20 @@ async function threadFor(q: Queryable, userId: string, ids: (string | null | und
   return randomUUID();
 }
 
+export interface Effects { folder: string; read: boolean; star: boolean; important: boolean; labels: Set<string> }
+/** Works out what the holder's own rules do to one message. */
+export async function applyRules(q: Queryable, mailboxId: string, fields: Record<string, string>, effects: Effects) {
+  for (const rule of await q.query('select * from rules where user_id = $1 order by created_at', [mailboxId])) {
+    if (!fields[rule.field]!.toLowerCase().includes(rule.contains.toLowerCase())) continue;
+    if (rule.action === 'label') effects.labels.add(rule.label_id);
+    else if (rule.action === 'archive') effects.folder = 'archive';
+    else if (rule.action === 'trash') effects.folder = 'trash';
+    else if (rule.action === 'read') effects.read = true;
+    else if (rule.action === 'star') effects.star = true;
+    else if (rule.action === 'important') effects.important = true;
+  }
+}
+
 /** repeat: this mailbox already had the message, so nothing was added. */
 export type LocalResult = { ok: true; id: string; folder: string; repeat?: boolean } | { ok: false; reason: string; temporary?: boolean };
 
@@ -102,21 +116,8 @@ export async function deliverLocal(q: Queryable, mailbox: Row, m: Incoming): Pro
 
   const category = m.system ? 'primary' : await categoryFor(q, mailbox.id, sender, m.subject);
   const infected = m.files.some((f) => f.scan === 'infected');
-  const effects = { folder: isSpam || infected ? 'spam' : 'inbox', read: false, star: false, important: m.important ?? false, labels: new Set<string>() };
-  if (!isSpam && !infected && !m.system) {
-    const fields: Record<string, string> = {
-      from: `${m.from.name} ${sender}`, to: recipientsText(m.to, m.cc), subject: m.subject, body: text,
-    };
-    for (const rule of await q.query('select * from rules where user_id = $1 order by created_at', [mailbox.id])) {
-      if (!fields[rule.field]!.toLowerCase().includes(rule.contains.toLowerCase())) continue;
-      if (rule.action === 'label') effects.labels.add(rule.label_id);
-      else if (rule.action === 'archive') effects.folder = 'archive';
-      else if (rule.action === 'trash') effects.folder = 'trash';
-      else if (rule.action === 'read') effects.read = true;
-      else if (rule.action === 'star') effects.star = true;
-      else if (rule.action === 'important') effects.important = true;
-    }
-  }
+  const effects: Effects = { folder: isSpam || infected ? 'spam' : 'inbox', read: false, star: false, important: m.important ?? false, labels: new Set() };
+  if (!isSpam && !infected && !m.system) await applyRules(q, mailbox.id, { from: `${m.from.name} ${sender}`, to: recipientsText(m.to, m.cc), subject: m.subject, body: text }, effects);
   const [row] = await q.query(
     `insert into messages (user_id, thread_id, folder, previous_folder, from_name, from_address, recipients_to, recipients_cc, recipients_text,
        subject, preview, body_html, body_text, is_read, is_starred, is_important, message_id, in_reply_to, reference_ids,
@@ -145,7 +146,9 @@ const paragraph = (lines: string[]) => lines.map((l) => `<p>${escapeHtml(l)}</p>
 
 /** Writes a message from Tomex into the person's own inbox. Works with no external infrastructure. */
 export async function notifyInside(q: Queryable, userId: string, kind: 'security' | 'welcome' | 'bounce' | 'operations', subject: string, lines: string[]) {
-  const [user] = await q.query('select id, username, first_name, last_name, 0 as storage_used, 1 as storage_bytes from users where id = $1', [userId]);
+  // The owner of a personal Tomex has no mailbox of their own, so what concerns their sign-in goes to the one they connected first.
+  const [user] = await q.query(`select id, username, first_name, last_name, 0 as storage_used, 1 as storage_bytes from users
+    where id = ${config.personal ? `case when exists (select 1 from owner where user_id = $1::uuid) then (select user_id from mailboxes where owner_id = $1::uuid order by created_at limit 1) else $1::uuid end` : '$1'}`, [userId]);
   if (!user) return;
   const from = { security: systemSender('security', 'Tomex Security'), welcome: systemSender('hello', 'Tomex Mail'), bounce: systemSender('mailer-daemon', 'Mail Delivery'), operations: systemSender('alerts', 'Tomex Operations') }[kind];
   await deliverLocal(q, user, {

@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Download, LoaderCircle, Lock, ShieldAlert } from 'lucide-react';
-import { api, get, post, type Config, type FileInfo, type Scan } from '../api.ts';
+import { api, ApiError, get, post, type Config, type FileInfo, type Scan } from '../api.ts';
 import { bytes } from '../format.ts';
 import { accountUrl } from '../session.ts';
+import { Button, Dialog } from '../ui.tsx';
 
 /** What each check result means to the person looking at the file. */
 export const SCAN: Record<Scan, { label: string; tone: '' | 'good' | 'warn' | 'bad'; locked: boolean }> = {
@@ -13,7 +14,8 @@ export const SCAN: Record<Scan, { label: string; tone: '' | 'good' | 'warn' | 'b
   infected: { label: 'Virus found', tone: 'bad', locked: true },
   damaged: { label: 'Locked: it no longer matches the file that was checked', tone: 'bad', locked: true },
   clean: { label: 'Virus-checked', tone: 'good', locked: false },
-  not_scanned: { label: 'Not virus-checked', tone: '', locked: false },
+  not_scanned: { label: 'Not checked for viruses', tone: 'warn', locked: false },
+  blocked: { label: 'Blocked: this kind of file can harm your device', tone: 'bad', locked: true },
 };
 const waiting = (s: Scan) => s === 'pending' || s === 'failed';
 
@@ -50,7 +52,7 @@ export async function upload(draftId: string, file: File, config: Config | undef
 export async function download(path: string, filename: string, type = 'application/octet-stream') {
   const res = await fetch(accountUrl(path), { cache: 'no-store' }).catch(() => null);
   if (!res) throw new Error('Tomex can’t be reached. Check your connection and try again.');
-  if (!res.ok) throw new Error((await res.json().catch(() => null))?.error?.message ?? 'This file couldn’t be downloaded. Try again in a moment.');
+  if (!res.ok) { const e = (await res.json().catch(() => null))?.error; throw new ApiError(res.status, e?.code ?? 'server', e?.message ?? 'This file couldn’t be downloaded. Try again in a moment.'); }
   const data = await res.arrayBuffer().catch(() => { throw new Error('The download was cut short. Try again.'); });
   const told = res.headers.get('repr-digest')?.match(/sha-256=:([^:]+):/)?.[1];
   if (crypto.subtle) {
@@ -65,19 +67,26 @@ export async function download(path: string, filename: string, type = 'applicati
 export function FileCard({ file, incoming }: { file: FileInfo; incoming: boolean }) {
   const client = useQueryClient();
   const [state, setState] = useState<{ busy: boolean; error?: string }>({ busy: false });
+  const [asking, setAsking] = useState(false);
   const s = SCAN[file.scan];
-  const text = file.scan === 'infected' ? (incoming ? 'Removed: it contained a virus' : 'Blocked: it contains a virus') : s.label;
-  const body = <span className="grow"><b className="cut">{file.filename}</b><span className={`small ${s.tone === 'bad' || s.tone === 'warn' ? s.tone : 'muted'}`}>{file.scan === 'infected' ? text : `${bytes(file.size)}, ${text[0]!.toLowerCase()}${text.slice(1)}`}</span></span>;
-  const save = async () => {
+  const text = file.scan === 'infected' ? (incoming ? 'Removed: it contained a virus' : 'Blocked: it contains a virus') : file.scan === 'blocked' && file.note ? `Blocked. ${file.note}` : s.label;
+  const body = <span className="grow"><b className="cut">{file.filename}</b><span className={`small ${s.tone === 'bad' || s.tone === 'warn' ? s.tone : 'muted'}`}>{file.scan === 'infected' || file.scan === 'blocked' ? text : `${bytes(file.size)}, ${text[0]!.toLowerCase()}${text.slice(1)}`}</span></span>;
+  const save = async (accept = false) => {
     if (state.busy) return;
-    setState({ busy: true });
-    try { await download(`/mail/attachments/${file.id}`, file.filename); setState({ busy: false }); } catch (e) {
+    setAsking(false); setState({ busy: true });
+    try { await download(`/mail/attachments/${file.id}${accept ? '?accept=unscanned' : ''}`, file.filename); setState({ busy: false }); } catch (e) {
+      if (e instanceof ApiError && e.code === 'not_scanned') { setState({ busy: false }); return setAsking(true); }
       setState({ busy: false, error: (e as Error).message });
       client.invalidateQueries({ queryKey: ['message'] }); // it may have just been locked
     }
   };
-  if (!s.locked) return <button type="button" className="file" onClick={save} aria-busy={state.busy} aria-label={`Download ${file.filename}`}>
-    {state.error ? <span className="grow"><b className="cut">{file.filename}</b><span className="small bad" role="alert">{state.error}</span></span> : body}{state.busy ? <LoaderCircle size={18} className="spin" aria-hidden /> : <Download size={18} aria-hidden />}</button>;
-  const Icon = file.scan === 'infected' ? ShieldAlert : file.scan === 'pending' ? LoaderCircle : Lock;
+  if (!s.locked) return <><button type="button" className="file" onClick={() => save()} aria-busy={state.busy} aria-label={`Download ${file.filename}`}>
+    {state.error ? <span className="grow"><b className="cut">{file.filename}</b><span className="small bad" role="alert">{state.error}</span></span> : body}{state.busy ? <LoaderCircle size={18} className="spin" aria-hidden /> : <Download size={18} aria-hidden />}</button>
+    {asking && <Dialog title="Save a file that wasn’t checked?" onClose={() => setAsking(false)}>
+      <p><b>{file.filename}</b> has not been checked for viruses, because this Tomex has no virus scanner.</p>
+      <p>Tomex refuses the most dangerous kinds of file, but that doesn’t make this one safe. Save it only if you know who sent it and were expecting it. Your device won’t open it by itself.</p>
+      <div className="actions"><Button onClick={() => setAsking(false)}>Don’t save</Button><Button kind="danger" onClick={() => save(true)}>Save it anyway</Button></div>
+    </Dialog>}</>;
+  const Icon = file.scan === 'infected' || file.scan === 'blocked' ? ShieldAlert : file.scan === 'pending' ? LoaderCircle : Lock;
   return <div className="file locked" role="status">{body}<Icon size={18} className={file.scan === 'pending' ? 'spin' : undefined} aria-hidden /></div>;
 }

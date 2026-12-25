@@ -9,8 +9,9 @@ import { deliverLocal, newMessageId } from './services/delivery.ts';
 import { textToHtml } from './lib/html.ts';
 
 if (config.production) throw new Error('Sample data is for development only.');
-const ctx = { db: await openDatabase(), blobs: openStore() };
-const { db } = ctx;
+if (config.personal) throw new Error('Sample data is for the public service. A personal one fills up from its own mailboxes.');
+const db = await openDatabase();
+const ctx = { db, blobs: openStore(db) };
 if ((await db.query('select 1 from users limit 1')).length) {
   console.log(`The database already has accounts. Delete ${config.dataDir} to start over.`);
   process.exit(0);

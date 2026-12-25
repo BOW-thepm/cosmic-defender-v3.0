@@ -8,12 +8,14 @@ import { fault, log } from '../lib/log.ts';
 import { IntegrityError, readChecked, sha256 } from '../lib/storage.ts';
 import { findMailbox, notifyInside, resize } from './delivery.ts';
 
-export type ScanStatus = 'uploading' | 'pending' | 'clean' | 'infected' | 'failed' | 'not_scanned' | 'damaged';
+export type ScanStatus = 'uploading' | 'pending' | 'clean' | 'infected' | 'failed' | 'not_scanned' | 'damaged' | 'blocked';
 
 /** Only a development machine may use files without a scanner. In production no scanner means no attachments. */
 export const scannerOptional = () => !config.production && !config.clamd;
-export const usable = (status: string) => status === 'clean' || (status === 'not_scanned' && !config.production);
-export const usableSql = (column: string) => (config.production ? `${column} = 'clean'` : `${column} in ('clean','not_scanned')`);
+/** A personal Tomex may hand out an unchecked file too, but only after saying so and being told to go on. See files.ts. */
+const uncheckedAllowed = () => !config.production || Boolean(config.personal);
+export const usable = (status: string) => status === 'clean' || (status === 'not_scanned' && uncheckedAllowed());
+export const usableSql = (column: string) => (!uncheckedAllowed() ? `${column} = 'clean'` : `${column} in ('clean','not_scanned')`);
 
 /** Checks bytes and files them where they belong. Throws when no verdict could be reached. */
 export async function inspect(ctx: Ctx, data: Buffer, direction: 'incoming' | 'outgoing', userId?: string): Promise<{ status: ScanStatus; key: string | null; sha256: string }> {

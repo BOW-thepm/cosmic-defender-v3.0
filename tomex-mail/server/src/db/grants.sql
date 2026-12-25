@@ -26,3 +26,7 @@ grant select (expires_at), delete on sessions to tomex_mail;
 grant select, delete on recovery_requests to tomex_mail;
 grant execute on function tidy_security_events() to tomex_mail; -- removes old network addresses and events, and nothing else
 grant select (status, created_at) on abuse_reports to tomex_mail;
+
+-- Personal use: the web app does everything, so the mail host's login gets nothing here, the encrypted app passwords least of all.
+grant select, insert, update, delete on owner, mailboxes, mailbox_folders, mailbox_deletions, stored_files to tomex_web;
+grant execute on function remove_mailbox(uuid, uuid) to tomex_web;

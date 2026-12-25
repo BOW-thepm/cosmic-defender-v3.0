@@ -1,8 +1,9 @@
 import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { Archive, Bookmark, Clock, Club, FileText, Flag, Mail, Send, Star, Trash2, type LucideIcon } from 'lucide-react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
-import { get, post, useCounts, type Message, type Person, type Summary } from '../api.ts';
+import { get, post, useConfig, useCounts, type Message, type Person, type Summary } from '../api.ts';
 import { plural } from '../format.ts';
+import { syncSoon } from '../sync.ts';
 import { useToast } from '../ui.tsx';
 
 export const BOXES: { id: string; name: string; icon: LucideIcon; about: string }[] = [
@@ -22,6 +23,7 @@ export function useBox() {
   const navigate = useNavigate();
   const location = useLocation();
   const counts = useCounts();
+  const personal = Boolean(useConfig()?.personal);
   const labelId = box.startsWith('label-') ? box.slice(6) : undefined;
   const q = params.get('q') ?? '';
   const filter = params.get('filter') ?? '';
@@ -37,7 +39,7 @@ export function useBox() {
   return {
     box, id, q, filter, tab, compose, labelId, query: query.toString(),
     name: labelId ? counts?.labels.find((l) => l.id === labelId)?.name ?? 'Label' : box === 'search' ? 'Search' : BOXES.find((b) => b.id === box)?.name ?? 'Mail',
-    about: labelId ? 'Messages with this label' : box === 'search' ? (q ? `Results for “${q}”` : 'Every folder except Junk and Trash') : BOXES.find((b) => b.id === box)?.about ?? '',
+    about: labelId ? 'Messages with this label' : box === 'search' ? (q ? `Results for “${q}”` : 'Every folder except Junk and Trash')  : personal && (box === 'spam' || box === 'trash') ? 'Kept until you empty it' : BOXES.find((b) => b.id === box)?.about ?? '',
     open: (messageId: string) => navigate(`/mail/${box}/${messageId}${keep()}`, { replace: Boolean(id) }),
     close: () => navigate(`/mail/${box}${keep()}`),
     /** Where a folder link goes: the draft being written comes along. */
@@ -94,7 +96,7 @@ export function useAct() {
       if (!MOVED[action] || !changed.length) return;
       toast(`${plural(changed.length, 'message')} ${MOVED[action]}`, ['delete', 'restore'].includes(action) ? undefined : { label: 'Undo', run: () => mutation.mutate({ ids: changed, action: 'restore' }) });
     },
-    onSettled: refresh,
+    onSettled: () => { refresh(); syncSoon(); },
   });
   return { act: (ids: string[], action: Action, labelId?: string) => { if (ids.length) mutation.mutate({ ids, action, labelId }); }, refresh };
 }
@@ -105,7 +107,8 @@ export function useStartDraft() {
   const client = useQueryClient();
   return async (mode: 'new' | 'reply' | 'reply_all' | 'forward' = 'new', sourceId?: string, to?: Person[]) => {
     try {
-      const { id } = await post('/mail/drafts', { mode, sourceId, to });
+      const { id, leftOut } = await post<{ id: string; leftOut?: string[] }>('/mail/drafts', { mode, sourceId, to });
+      if (leftOut?.length) toast(`Not forwarded, because ${leftOut.length === 1 ? 'it isn’t' : 'they aren’t'} safe to pass on or too large: ${leftOut.join(', ')}`);
       client.invalidateQueries({ queryKey: ['counts'] });
       write(id);
     } catch (e) { toast((e as Error).message); }
