@@ -66,7 +66,7 @@ kbd { display: inline-grid; place-items: center; min-width: 24px; padding: 0 6px
   .mail { grid-template-columns: 72px minmax(0, 1fr); } .side { align-items: stretch; padding-inline: 10px; } .side .logo { font-size: 0 !important; gap: 0 !important; } .side-logo { padding: 0 0 4px; display: grid; justify-content: center; }
   .write { padding: 0; } .write span, .nav-labels > .row, .nav-labels .muted, .side-storage, .who-am-i .grow, .who-am-i > svg:last-child { display: none; }
   .side .nav-list a { justify-content: center; padding: 0; min-height: 44px; position: relative; } .side .nav-list .grow { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .side .count { position: absolute; top: 3px; right: 2px; min-width: 18px; padding: 0 5px; border-radius: 99px; background: var(--paper); font-size: 11px; line-height: 18px; text-align: center; } .side .count.new { line-height: 18px; padding: 0 5px; } .who-am-i { justify-content: center; padding: 8px 0; } .side .menu { left: 0 !important; }
+  .side .count { position: absolute; top: 3px; right: 2px; min-width: 18px; padding: 0 5px; border-radius: 99px; background: var(--paper); font-size: 11px; line-height: 18px; text-align: center; } .side .count.new { background: var(--mark); } .who-am-i { justify-content: center; padding: 8px 0; } .side .menu { left: 0 !important; }
   .side .nav-list .dot { width: 12px; height: 12px; border-radius: 4px; } .work { grid-template-columns: minmax(300px, 350px) minmax(0, 1fr); } .letter { padding: 24px 24px 48px; } .letter-head { flex-wrap: wrap; } .letter-head time { flex-basis: 100%; }
 }
 

@@ -1,8 +1,7 @@
 /**
  * Browser checks against a freshly seeded server: whole journeys first, then every screen at five sizes.
  * Usage: npm run build && npm run e2e        Screenshots land in e2e/shots.
- * The parts share nothing, so they run at the same time: `node e2e/run.mjs journeys`, `screens` or `public` runs one.
- * "public" turns PUBLIC_SERVICE on, to prove that sign-up and the public pages still work when they are wanted.
+ * The parts share nothing, so they run at the same time: `node e2e/run.mjs journeys`, `accounts` or `screens` runs one.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
@@ -18,19 +17,15 @@ const shots = join(root, 'e2e/shots');
 const part = process.argv[2];
 if (!part) {
   rmSync(shots, { recursive: true, force: true });
-  const codes = await Promise.all(['journeys', 'screens', 'public'].map((p) => new Promise((ok) => spawn('node', [import.meta.filename, p], { stdio: 'inherit' }).on('exit', ok))));
+  const codes = await Promise.all(['journeys', 'accounts', 'screens'].map((p) => new Promise((ok) => spawn('node', [import.meta.filename, p], { stdio: 'inherit' }).on('exit', ok))));
   process.exit(Math.max(...codes));
 }
 mkdirSync(shots, { recursive: true });
-const PORT = { journeys: 4101, screens: 4102, public: 4103 }[part], base = `http://localhost:${PORT}`, PASSWORD = 'harbour-lantern-42', TWO_STEP = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
-const env = { ...process.env, DATA_DIR: mkdtempSync(join(tmpdir(), 'tomex-e2e-')), PORT: String(PORT), DEMO_PASSWORD: PASSWORD, DEMO_TWO_STEP_KEY: TWO_STEP, PUBLIC_SERVICE: String(part === 'public'), APP_ORIGIN: `http://localhost:${PORT}`, DATABASE_URL: '', OUTBOUND_SMTP_URL: '' };
+const PORT = { journeys: 4101, screens: 4102, accounts: 4103 }[part], base = `http://localhost:${PORT}`, PASSWORD = 'harbour-lantern-42';
+const env = { ...process.env, DATA_DIR: mkdtempSync(join(tmpdir(), 'tomex-e2e-')), PORT: String(PORT), DEMO_PASSWORD: PASSWORD, APP_ORIGIN: `http://localhost:${PORT}`, DATABASE_URL: '', OUTBOUND_SMTP_URL: '' };
 delete env.DATABASE_URL; delete env.OUTBOUND_SMTP_URL;
 const seeded = spawnSync('node', ['server/src/seed.ts'], { cwd: root, env, encoding: 'utf8' });
 assert.equal(seeded.status, 0, seeded.stderr);
-// The embedded database allows one process at a time, so the command line goes first.
-const made = part === 'public' ? null : spawnSync('node', ['server/src/admin-cli.ts', 'create', 'from.shell', '--holder', 'Shell Holder', '--contact', 'shell@staff.example', '--purpose', 'Checking the command line', '--role', 'member'], { cwd: root, env, encoding: 'utf8' });
-if (made) assert.equal(made.status, 0, made.stderr);
-const setupLink = made?.stdout.match(/http\S+\/setup#token=\S+/)?.[0];
 const server = spawn('node', ['server/src/main.ts'], { cwd: root, env, stdio: 'inherit' });
 for (let i = 0; i < 50; i++) { if (await fetch(`${base}/api/health`).then((r) => r.ok, () => false)) break; await new Promise((r) => setTimeout(r, 200)); }
 
@@ -42,60 +37,67 @@ const watch = (page, label) => {
   page.on('console', (m) => { if (m.type() === 'error' && !/status of 4\d\d|images\.example\.com|ERR_FAILED/.test(m.text()) /* blocked and aborted test images */) problems.push(`${who}: ${m.text()}`); });
 };
 const check = async (name, fn) => { try { await fn(); console.log(`ok    ${name}`); } catch (e) { problems.push(`${name}: ${e.message.split('\n').slice(0, 6).join(' | ')}`); console.log(`FAIL  ${name}\n      ${e.message.split('\n').slice(0, 8).join('\n      ')}`); } };
-const signIn = async (page, user, twoStep = true) => {
-  await page.goto(`${base}/login`);
-  await page.getByLabel('Tomex address').fill(user);
-  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  if (part !== 'public' && twoStep) { await page.getByLabel('Code').fill(totp(TWO_STEP, user)); await page.getByRole('button', { name: 'Sign in' }).click(); }
-  await page.waitForURL(twoStep ? '**/mail/inbox' : '**/two-step');
+/** Opens a page of the account this tab already belongs to, as a link inside the app would. */
+const at = (page, path) => page.goto(base + (page.url().match(/\/u\/[0-9a-f]{12}/)?.[0] ?? '') + path);
+const enter = async (page, user, password = PASSWORD) => {
+  await page.getByLabel('Tomex address').fill(user); await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 };
-/** From a setup link to an open inbox, the way a new holder does it. */
-const setUp = async (page, link, password, shot) => {
-  await page.goto(link);
-  await page.getByLabel('Password', { exact: true }).fill(password); await page.getByLabel('Type it again').fill('something-else-here');
-  if (shot) await page.screenshot({ path: join(shots, 'setup-password.png') });
-  await page.getByRole('button', { name: 'Save password' }).click(); await seen(page.getByText('These passwords don’t match.'));
-  await page.getByLabel('Type it again').fill(password);
-  await page.getByRole('button', { name: 'Save password' }).click();
-  await seen(page.getByText('Save your recovery key'));
+const signIn = async (page, user, password) => { await page.goto(`${base}/login`); await enter(page, user, password); await page.waitForURL('**/mail/inbox'); };
+/** Registers from the form, the way a person does, and stops at the page with the recovery key. */
+const register = async (page, first, username, password, recovery = '') => {
+  await page.goto(`${base}/register?u=${username}`);
+  await page.getByLabel('First name').fill(first); await page.getByLabel('Last name').fill('Adeyemi'); await page.getByRole('button', { name: 'Continue' }).click();
+  await seen(page.getByText(`${username}@tomex.com is available.`)); await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByLabel('Password', { exact: true }).fill(password); await page.getByLabel('Type it again').fill(password); await page.getByRole('button', { name: 'Continue' }).click();
+  if (recovery) await page.getByLabel(/^Recovery email/).fill(recovery);
+  await page.getByRole('checkbox').check(); await page.getByRole('button', { name: 'Create account' }).click();
+  await seen(page.getByText(`${username}@tomex.com is yours`));
   const key = await page.getByLabel('Recovery key', { exact: true }).innerText();
-  assert.match(key, /^([A-Z0-9]{5}-){4}[A-Z0-9]{5}$/);
-  if (shot) await page.screenshot({ path: join(shots, 'setup-key.png') });
-  await page.getByRole('button', { name: 'Set up two-step sign-in' }).click(); await seen(page.getByText('Save my recovery key and tick the box to continue.'));
-  await page.getByRole('checkbox').check(); await page.getByRole('button', { name: 'Set up two-step sign-in' }).click();
-  await page.waitForURL('**/two-step');
-  await page.goto(`${base}/mail/inbox`); await page.waitForURL('**/two-step'); // mail stays shut until it's done
-  await page.getByRole('button', { name: 'I have an app ready' }).click();
-  await page.getByText('Can’t scan it?').click();
-  const secret = await page.locator('details .key').innerText();
-  if (shot) await page.screenshot({ path: join(shots, 'setup-two-step.png') });
-  await page.getByLabel('Code from the app').fill(totp(secret)); await page.getByRole('button', { name: 'Turn on' }).click();
-  await seen(page.getByText('These backup codes get you in without your phone.'));
-  await page.getByRole('checkbox').check(); await page.getByRole('button', { name: 'Continue' }).click();
-  await page.waitForURL('**/mail/inbox');
-  return { key, secret };
+  await page.getByRole('checkbox').check();
+  return key;
 };
 /** Reloads until mail lands, rather than sitting through the 15-second poll. */
-const arrives = async (page, subject) => { for (let i = 0; i < 16; i++) { await page.goto(`${base}/mail/inbox`); if (await page.locator('.subject', { hasText: subject }).first().waitFor({ timeout: 1000 }).then(() => true, () => false)) return; } throw new Error(`${subject} never arrived`); };
+const arrives = async (page, subject) => { for (let i = 0; i < 16; i++) { await at(page, '/mail/inbox'); if (await page.locator('.subject', { hasText: subject }).first().waitFor({ timeout: 1000 }).then(() => true, () => false)) return; } throw new Error(`${subject} never arrived`); };
 const seen = (loc) => loc.first().waitFor({ state: 'visible', timeout: 8000 });
 
 try {
   // --- Journeys ---
-  let handOver; const ruthLink = new Promise((r) => { handOver = r; });
   if (part === 'journeys') await Promise.all([(async () => {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   ctx.setDefaultTimeout(8000);
   const page = await ctx.newPage(); watch(page, 'ruth');
-  let key = '', secret = '';
-  await check('an administrator creates a mailbox; its holder sets the password and two-step sign-in', async () => {
-    ({ key, secret } = await setUp(page, await ruthLink, 'marble-otter-sunday', true));
-    await page.goto(await ruthLink); await seen(page.getByText('This link doesn’t work'));
-    await page.goto(`${base}/mail/inbox`); await seen(page.getByText('Two-step sign-in is on'));
+  let key = '';
+  await check('landing: live availability, and the chosen name is carried over', async () => {
+    await page.goto(base);
+    await page.getByLabel('Choose your address').fill('abraham'); await seen(page.getByText('abraham@tomex.com is taken.'));
+    await page.getByLabel('Choose your address').fill('ruth.adeyemi'); await seen(page.getByText('ruth.adeyemi@tomex.com is available.'));
+    await page.locator('form').getByRole('button', { name: 'Create account' }).click(); await page.waitForURL('**/register?u=ruth.adeyemi');
+  });
+  await check('registration: every step, with validation, and nobody to approve it', async () => {
+    await page.getByRole('button', { name: 'Continue' }).click(); await seen(page.getByText('Enter your first name.'));
+    await page.getByLabel('First name').fill('Ruth'); await page.getByLabel('Last name').fill('Adeyemi'); await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByLabel('Username').fill('security'); await seen(page.getByText('This address is reserved for Tomex.'));
+    await page.getByLabel('Username').fill('ruth.adeyemi'); await seen(page.getByText('ruth.adeyemi@tomex.com is available.'));
+    await page.screenshot({ path: join(shots, 'register-address.png') });
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByLabel('Password', { exact: true }).fill('marble-otter-sunday'); await page.getByLabel('Type it again').fill('marble-otter-sundae');
+    await page.getByRole('button', { name: 'Continue' }).click(); await seen(page.getByText("These passwords don't match."));
+    await page.getByLabel('Type it again').fill('marble-otter-sunday'); await page.getByRole('button', { name: 'Continue' }).click();
+    await seen(page.getByText('Without a recovery email')); await page.screenshot({ path: join(shots, 'register-recovery.png') });
+    await page.getByLabel(/^Recovery email/).fill('sarah@tomex.com'); await page.getByText('Without a recovery email').waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: 'Create account' }).click(); await seen(page.getByText('Accept the terms and privacy policy to continue.'));
+    await page.getByRole('checkbox').check(); await page.getByRole('button', { name: 'Create account' }).click();
+    await seen(page.getByText('ruth.adeyemi@tomex.com is yours'));
+    key = await page.getByLabel('Recovery key', { exact: true }).innerText(); assert.match(key, /^([A-Z0-9]{5}-){4}[A-Z0-9]{5}$/);
+    await page.screenshot({ path: join(shots, 'register-done.png') });
+    await page.getByRole('button', { name: 'Open my inbox' }).click(); await seen(page.getByText('Save the key and tick the box to continue.'));
+    await page.getByRole('checkbox').check(); await page.getByRole('button', { name: 'Open my inbox' }).click();
+    await page.waitForURL('**/u/*/mail/inbox'); await seen(page.getByText('Welcome to Tomex, Ruth'));
   });
   const other = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage(); watch(other, 'david');
   await check('compose: recipient chips, formatting, attachment, outside notice, undo, then real delivery', async () => {
-    await page.getByRole('button', { name: 'Write a message' }).click();
+    await page.getByRole('button', { name: 'Compose a message' }).click();
     const to = page.getByLabel('To', { exact: true });
     await to.fill('david'); await to.press('Enter');
     await seen(page.locator('.chip', { hasText: 'david@tomex.com' }));
@@ -132,28 +134,28 @@ try {
     await other.keyboard.type('Wonderful. Saturday?');
     await other.getByText('Saved to drafts').waitFor();
     await other.getByRole('button', { name: 'Send', exact: true }).click();
-    await page.goto(`${base}/mail/sent`);
+    await at(page, '/mail/sent');
     await page.getByText('Hello from Ruth').first().click();
     await page.getByText('Delivery status').click();
     await seen(page.getByText('Delivered', { exact: true }));
     await arrives(page, 'Re: Hello from Ruth');
   });
   await check('reload mid-draft keeps the text; closing an empty draft leaves nothing behind', async () => {
-    await page.getByRole('button', { name: 'Write a message' }).click();
+    await page.getByRole('button', { name: 'Compose a message' }).click();
     await page.getByLabel('Subject').fill('Half a thought');
     await page.waitForTimeout(1200); await page.getByText('Saved to drafts').waitFor();
     await page.reload(); await page.getByLabel('Subject').waitFor();
     assert.equal(await page.getByLabel('Subject').inputValue(), 'Half a thought');
     await page.getByRole('button', { name: 'Discard draft' }).click();
-    await page.getByRole('button', { name: 'Write a message' }).click();
+    await page.getByRole('button', { name: 'Compose a message' }).click();
     await page.getByRole('button', { name: 'Save and close' }).click();
     await page.waitForTimeout(600);
-    await page.goto(`${base}/mail/drafts`);
+    await at(page, '/mail/drafts');
     await seen(page.getByText('No drafts'));
   });
   await check('recovery key resets the password', async () => {
     await page.getByRole('button', { name: /Ruth Adeyemi/ }).click();
-    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('button', { name: 'Sign out of Tomex' }).click();
     await page.waitForURL('**/login');
     await page.getByRole('link', { name: 'Forgot your password?' }).click(); await seen(page.getByRole('heading', { name: 'Get back into your account' }));
     await page.getByLabel('Tomex address').fill('ruth.adeyemi'); await page.getByLabel('Recovery key', { exact: true }).last().fill(key);
@@ -161,18 +163,15 @@ try {
     await page.getByRole('button', { name: 'Change password' }).click();
     await seen(page.getByText('Your password is changed'));
     await page.getByRole('link', { name: 'Sign in' }).click(); await page.getByLabel('Tomex address').fill('ruth.adeyemi'); await page.getByLabel('Password', { exact: true }).fill('violet-harbour-train');
-    await page.getByRole('button', { name: 'Sign in' }).click(); await page.getByLabel('Code').fill(totp(secret)); await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByRole('button', { name: 'Sign in' }).click();
     await page.waitForURL('**/mail/inbox');
   });
-  await check('moving two-step sign-in to a new phone needs the password and an old code', async () => {
-    await page.goto(`${base}/account/security`);
-    await page.getByRole('button', { name: 'Move to a new phone' }).click();
-    await page.getByLabel('Your password').fill('violet-harbour-train'); await page.getByLabel('Code from your old phone').fill('000000');
-    await page.getByRole('button', { name: 'Continue' }).click(); await seen(page.locator('dialog .error, dialog .notice.bad'));
-    await page.getByLabel('Code from your old phone').fill(totp(secret)); await page.getByRole('button', { name: 'Continue' }).click();
-    await page.waitForURL('**/two-step');
+  await check('closing an account needs its name and password, and signing in again keeps it', async () => {
+    await at(page, '/account/profile'); await page.getByRole('button', { name: 'Close my account' }).click();
+    await page.getByLabel('Type ruth.adeyemi to confirm').fill('ruth.adeyemi'); await page.getByLabel('Your password').fill('violet-harbour-train'); await page.getByRole('button', { name: 'Close account', exact: true }).click();
+    await page.waitForURL('**/login'); await enter(page, 'ruth.adeyemi', 'violet-harbour-train'); await page.waitForURL('**/mail/inbox');
+    for (const path of ['/terms', '/privacy']) { await page.goto(base + path); await seen(page.locator('.legal h1')); }
   });
-
   })(), (async () => {
   const ab = await browser.newContext({ viewport: { width: 1440, height: 900 } }); ab.setDefaultTimeout(8000);
   const mail = await ab.newPage(); watch(mail, 'abraham');
@@ -181,7 +180,7 @@ try {
     await mail.getByLabel('Search mail').fill('from:sarah lake'); await mail.keyboard.press('Enter'); await mail.waitForURL('**/search?q=*'); await mail.waitForTimeout(500);
     await seen(mail.locator('.mail-row', { hasText: 'lake' }));
     assert.equal(await mail.locator('.mail-row').count(), 2);
-    await mail.goto(`${base}/mail/inbox`);
+    await at(mail, '/mail/inbox');
     const row = mail.locator('.mail-row', { hasText: 'Harbour Dental' });
     await row.getByRole('button', { name: 'Add star' }).click();
     await seen(row.getByRole('button', { name: 'Remove star' }));
@@ -213,182 +212,122 @@ try {
     await mail.waitForTimeout(500);
     assert.equal(asked.length, 1);
   });
-  await check('nothing public or commercial is on show', async () => {
-    const stranger = await (await browser.newContext()).newPage(); watch(stranger, 'stranger');
-    for (const path of ['/', '/register', '/terms', '/privacy']) { await stranger.goto(base + path); await stranger.waitForURL('**/login'); }
-    await seen(stranger.getByText('Mailboxes are created by your Tomex administrator.'));
-    assert.equal(await stranger.getByText('Create an account').count(), 0);
-    assert.equal((await stranger.request.get(`${base}/api/auth/username?u=abraham`)).status(), 404);
-    await mail.goto(`${base}/account`);
-    for (const word of ['Plan', 'Premium', 'Close account']) assert.equal(await mail.getByText(word, { exact: true }).count(), 0, word);
-    await mail.goto(`${base}/account/plan`); await seen(mail.getByRole('heading', { name: 'Profile' }));
+  await check('Social: part of the Inbox, a tab, a folder, and something people decide', async () => {
+    const subjects = () => mail.locator('.mail-row .subject').allInnerTexts(), rows = (t) => mail.locator('.mail-row', { hasText: t });
+    await at(mail, '/mail/inbox'); await seen(rows('Priya Raman')); assert.ok(await rows('LinkedIn').getByText('Social', { exact: true }).count(), 'shown in All, with a tag');
+    await mail.getByRole('tab', { name: 'Primary' }).click(); await rows('LinkedIn').waitFor({ state: 'detached' }); await seen(rows('Harbour Dental'));
+    await mail.getByRole('tab', { name: /^Social/ }).click(); await rows('Harbour Dental').waitFor({ state: 'detached' }); await seen(rows('LinkedIn')); assert.equal((await subjects()).length, 3);
+    await mail.screenshot({ path: join(shots, 'inbox-social.png') });
+    await rows('Reddit').click(); await mail.getByRole('button', { name: 'More' }).click(); await mail.getByRole('button', { name: 'Move to Primary' }).click();
+    await seen(mail.getByText('Moved to Primary. New mail from this sender will go there too')); await rows('r/film').waitFor({ state: 'detached' });
+    await mail.getByRole('button', { name: 'Undo' }).click(); await seen(rows('r/film'));
+    await mail.getByRole('navigation', { name: 'Mailboxes' }).getByRole('link', { name: 'Social' }).click(); await mail.waitForURL('**/mail/social'); await seen(rows('LinkedIn'));
+    await mail.getByRole('navigation', { name: 'Mailboxes' }).getByRole('link', { name: 'Junk' }).click(); await seen(rows('CONGRATULATIONS')); assert.equal(await rows('LinkedIn').count(), 0);
   });
-  await check('members are kept out of the control panel', async () => {
-    await mail.goto(`${base}/admin`);
-    await seen(mail.getByText('You don’t have access to this'));
-  });
-  })(), (async () => {
-  const am = await browser.newContext({ viewport: { width: 1440, height: 900 } }); am.setDefaultTimeout(8000);
-  const admin = await am.newPage(); watch(admin, 'amara');
-  await check('owner: creates a mailbox and is given its link once', async () => {
-    try {
-      await signIn(admin, 'amara');
-      await admin.goto(`${base}/admin/accounts`);
-      await admin.getByRole('button', { name: 'Create mailbox' }).click();
-      const form = admin.getByRole('dialog');
-      await form.getByLabel('Address').fill('abraham'); await form.getByLabel('Holder’s full name').fill('Ruth Adeyemi'); await form.getByLabel('Holder’s own email').fill('ruth@staff.example'); await form.getByLabel('What it’s for').fill('Claude account for the pilot');
-      await form.getByRole('button', { name: 'Create mailbox' }).click(); await seen(form.getByText(/is taken/));
-      await form.getByLabel('Address').fill('ruth.adeyemi');
-      await admin.screenshot({ path: join(shots, 'admin-create.png') });
-      await form.getByRole('button', { name: 'Create mailbox' }).click();
-      await seen(admin.getByText('ruth.adeyemi@tomex.com is ready'));
-      await admin.screenshot({ path: join(shots, 'admin-link.png') });
-      handOver(await admin.getByLabel('Setup link').innerText());
-      await admin.getByRole('button', { name: 'Done' }).click();
-    } finally { handOver('about:blank'); }
-  });
-  const openPanel = async (who) => { await admin.goto(`${base}/admin/accounts?q=${who}`); await admin.getByRole('link', { name: new RegExp(who) }).click(); await admin.getByRole('dialog').getByText('What it’s for').waitFor(); };
-  const move = async (button, confirm, reason) => { await admin.getByRole('button', { name: button, exact: true }).click(); await admin.getByLabel('Reason').fill(reason); await admin.getByRole('button', { name: confirm }).click(); };
-  await check('owner: suspend signs the holder out, restore lets them back, deactivate and archive close it', async () => {
-    const tomas = await (await browser.newContext()).newPage(); watch(tomas, 'tomas'); await signIn(tomas, 'tomas');
-    await openPanel('tomas');
-    await admin.getByRole('button', { name: 'Suspend', exact: true }).click(); await admin.getByLabel('Reason').fill('On leave');
-    await admin.screenshot({ path: join(shots, 'admin-suspend.png') });
-    await admin.getByRole('button', { name: 'Suspend mailbox' }).click(); await seen(admin.getByText(/^Suspended .*: On leave/));
-    await tomas.goto(`${base}/mail/inbox`); await tomas.waitForURL('**/login**');
-    await move('Restore', 'Restore mailbox', 'Back at work'); await seen(admin.getByRole('button', { name: 'Suspend', exact: true }));
-    await move('Deactivate', 'Deactivate mailbox', 'Project ended'); await seen(admin.getByText(/^Deactivated .*: Project ended/));
-    await move('Archive', 'Archive mailbox', 'Kept for records'); await seen(admin.getByText(/^Archived .*: Kept for records/));
-    assert.equal(await admin.getByRole('button', { name: 'Restore', exact: true }).count(), 0, 'an archive opens only by assigning a holder');
-  });
-  await check('owner: reassigns a mailbox and its whole history is on record', async () => {
-    await openPanel('mei');
-    await admin.getByRole('button', { name: 'Reassign' }).click();
-    await admin.getByRole('button', { name: 'Reassign mailbox' }).click(); await seen(admin.getByText('Choose what happens to the mail already in this mailbox.'));
-    await admin.getByLabel(/^Hand it over/).check();
-    await admin.getByLabel('Your own password').fill('not-the-password'); await admin.getByLabel('Holder’s full name').fill('Hana Mori'); await admin.getByLabel('Holder’s own email').fill('hana@staff.example'); await admin.getByLabel('Reason').fill('Mei moved to sales');
-    await admin.screenshot({ path: join(shots, 'admin-reassign.png') });
-    await admin.getByRole('button', { name: 'Reassign mailbox' }).click(); await seen(admin.getByText('That isn’t your current password.').or(admin.getByText("That isn't your current password.")));
-    await admin.getByLabel('Your own password').fill(PASSWORD);
-    await admin.getByRole('button', { name: 'Reassign mailbox' }).click(); await seen(admin.getByText('To hand over the existing mail, type mei@tomex.com.'));
-    await admin.getByLabel('Type mei@tomex.com to confirm').fill('mei@tomex.com');
-    await admin.getByRole('button', { name: 'Reassign mailbox' }).click(); await seen(admin.getByText('tell them yourself that their access has ended'));
-    const link = await admin.getByLabel('Setup link').innerText();
-    await admin.getByRole('button', { name: 'Done' }).click();
-    await seen(admin.getByText('Held by Hana Mori')); await admin.getByText('Holders', { exact: true }).click();
-    await seen(admin.getByText('Ines Duarte')); await seen(admin.getByText(/Ended by amara@tomex.com: Mei moved to sales/));
-    await admin.screenshot({ path: join(shots, 'admin-history.png') });
-    const hana = await (await browser.newContext()).newPage(); watch(hana, 'hana'); await setUp(hana, link, 'lantern-bicycle-rain');
-  });
-  await check('owner: gives an address a fresh start, and the old mail is archived where the new holder can’t see it', async () => {
-    await openPanel('kwame');
-    await admin.getByRole('button', { name: 'Reassign' }).click(); await admin.getByLabel(/^Archive it and start empty/).check();
-    await admin.getByLabel('Holder’s full name').fill('Lena Fischer'); await admin.getByLabel('Holder’s own email').fill('lena@staff.example'); await admin.getByLabel('Reason').fill('Kwame left the company'); await admin.getByLabel('Your own password').fill(PASSWORD);
-    await admin.screenshot({ path: join(shots, 'admin-reassign-fresh.png') });
-    await admin.getByRole('button', { name: 'Reassign mailbox' }).click(); await seen(admin.getByText('kwame.archive1@tomex.com'));
-    await admin.screenshot({ path: join(shots, 'admin-fresh-done.png') });
-    const link = await admin.getByLabel('Setup link').innerText(); await admin.getByRole('button', { name: 'Done' }).click();
-    await seen(admin.getByText('Held by Lena Fischer')); await admin.getByRole('link', { name: 'kwame.archive1@tomex.com', exact: true }).click();
-    await seen(admin.getByText('This archive holds the earlier mail of')); await admin.screenshot({ path: join(shots, 'admin-archive.png') });
-    const lena = await (await browser.newContext()).newPage(); watch(lena, 'lena');
-    const asked = []; lena.on('request', (r) => asked.push(r.url()));
-    await setUp(lena, link, 'lantern-bicycle-rain');
-    assert.ok(!asked.some((u) => u.includes('token')), 'the secret is never part of an address the server sees'); assert.ok(!lena.url().includes('token'));
-    await lena.goBack().catch(() => {}); assert.ok(!lena.url().includes('token'), 'nor left in the browser’s history');
-    await lena.goto(`${base}/mail/inbox`); await lena.waitForTimeout(500); assert.equal(await lena.locator('.mail-row').count(), 1, 'only the two-step notice');
-  });
-  await check('owner: is warned while there is only one, and makes a second', async () => {
-    await admin.goto(`${base}/admin`); await seen(admin.getByText(/Only one owner could recover Tomex|No owner is fully set up/)); await admin.screenshot({ path: join(shots, 'admin-one-owner.png') });
-    await openPanel('sarah'); await admin.getByLabel('Role').selectOption('owner'); await seen(admin.getByText(/An owner can reassign any mailbox/));
-    await admin.screenshot({ path: join(shots, 'admin-make-owner.png') });
-    await admin.getByLabel('Your own password').fill(PASSWORD); await admin.getByRole('button', { name: 'Change role' }).click();
-    await admin.getByRole('button', { name: 'Change role' }).waitFor({ state: 'detached' });
-    await admin.goto(`${base}/admin`); await seen(admin.getByText('Owners ready to recover Tomex')); assert.equal(await admin.getByText('Only one owner could recover Tomex').count(), 0);
-  });
-  await check('owner: the activity log can be searched and exported, and trusted senders managed', async () => {
-    await admin.goto(`${base}/admin/audit`); await admin.getByLabel(/^Search by person/).fill('Mei moved to sales');
-    await seen(admin.locator('tbody tr', { hasText: 'Reassigned mailbox' })); await admin.waitForTimeout(400); assert.equal(await admin.locator('tbody tr').count(), 1);
-    const [file] = await Promise.all([admin.waitForEvent('download'), admin.getByRole('button', { name: 'Export' }).click()]);
-    assert.match(file.suggestedFilename(), /^tomex-activity-.*\.csv$/);
-    await admin.goto(`${base}/admin/trusted`);
-    await admin.getByLabel('Domain or full address').fill('gmail.com'); await admin.getByLabel('Why you trust it').fill('Everyone'); await admin.getByRole('button', { name: 'Trust sender' }).click(); await seen(admin.locator('.field .error'));
-    await admin.getByLabel('Domain or full address').fill('mail.supplier.example'); await admin.getByRole('button', { name: 'Trust sender' }).click();
-    await seen(admin.getByText('mail.supplier.example', { exact: true })); await admin.locator('li', { hasText: 'mail.supplier.example' }).getByRole('button', { name: 'Remove' }).click();
-    await admin.getByRole('button', { name: 'Stop trusting' }).click(); await admin.getByText('mail.supplier.example', { exact: true }).waitFor({ state: 'detached' });
-  });
-
   })()]);
 
-  if (part === 'public') {
+  // --- Security and several accounts in one browser ---
+  if (part === 'accounts') await Promise.all([(async () => {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } }); ctx.setDefaultTimeout(8000);
-  const page = await ctx.newPage(); watch(page, 'ruth');
-  await check('landing: live availability and claiming carries the name over', async () => {
-    await page.goto(base);
-    await page.getByLabel('Choose your address').fill('abraham');
-    await seen(page.getByText('abraham@tomex.com is taken.'));
-    await page.getByLabel('Choose your address').fill('ruth.adeyemi');
-    await seen(page.getByText('ruth.adeyemi@tomex.com is available.'));
-    await page.waitForTimeout(400);
-    await page.screenshot({ path: join(shots, 'landing-claimed.png') });
-    await page.getByRole('button', { name: 'Claim it' }).click();
-    await page.waitForURL('**/register?u=ruth.adeyemi');
+  const one = await ctx.newPage(); watch(one, 'first account');
+  let two, keyOne, keyTwo; const keyIn = (p) => p.url().match(/\/u\/([0-9a-f]{12})/)[1];
+  await check('a second account is made without leaving the first', async () => {
+    await register(one, 'Ines', 'ines.home', 'marble-otter-sunday'); await one.getByRole('button', { name: 'Open my inbox' }).click(); await one.waitForURL('**/mail/inbox'); keyOne = keyIn(one);
+    await one.getByRole('button', { name: /Ines Adeyemi/ }).click(); await one.screenshot({ path: join(shots, 'switcher-one.png') });
+    const link = one.getByRole('link', { name: 'Create a new account' }); await seen(link); assert.equal(await link.getAttribute('href'), '/register');
+    two = await ctx.newPage(); watch(two, 'second account');
+    await register(two, 'Studio', 'ines.studio', 'copper-lantern-field'); await two.getByRole('button', { name: 'Open my inbox' }).click(); await two.waitForURL('**/mail/inbox'); keyTwo = keyIn(two);
+    assert.notEqual(keyOne, keyTwo);
   });
-  await check('registration: every step, with validation', async () => {
-    await page.getByRole('button', { name: 'Continue' }).click();
-    await seen(page.getByText('Enter your first name.'));
-    await page.getByLabel('First name').fill('Ruth'); await page.getByLabel('Last name').fill('Adeyemi');
-    await page.getByRole('button', { name: 'Continue' }).click();
-    await page.getByLabel('Username').fill('security');
-    await seen(page.getByText('This address is reserved for Tomex.'));
-    await page.getByLabel('Username').fill('ruth.adeyemi');
-    await seen(page.getByText('ruth.adeyemi@tomex.com is available.'));
-    await page.screenshot({ path: join(shots, 'register-address.png') });
-    await page.getByRole('button', { name: 'Continue' }).click();
-    await page.getByLabel('Password', { exact: true }).fill('marble-otter-sunday'); await page.getByLabel('Type it again').fill('marble-otter-sundae');
-    await page.getByRole('button', { name: 'Continue' }).click();
-    await seen(page.getByText("These passwords don't match."));
-    await page.getByLabel('Type it again').fill('marble-otter-sunday');
-    await page.getByRole('button', { name: 'Continue' }).click();
-    await page.getByRole('button', { name: 'Create account' }).click();
-    await seen(page.getByText('Accept the terms and privacy policy to continue.'));
-    await page.getByRole('checkbox').check();
-    await page.getByRole('button', { name: 'Create account' }).click();
-    await seen(page.getByText('ruth.adeyemi@tomex.com is yours'));
-    assert.match(await page.getByLabel('Recovery key', { exact: true }).innerText(), /^([A-Z0-9]{5}-){4}[A-Z0-9]{5}$/);
-    await page.screenshot({ path: join(shots, 'register-done.png') });
-    await page.getByRole('button', { name: 'Open my inbox' }).click();
-    await seen(page.getByText('Save the key and tick the box to continue.'));
-    await page.getByRole('checkbox').check();
-    await page.getByRole('button', { name: 'Open my inbox' }).click();
-    await page.waitForURL('**/mail/inbox');
-    await seen(page.getByText('Welcome to Tomex, Ruth'));
+  await check('two tabs, two accounts: each keeps its own identity, mail and look', async () => {
+    await one.reload(); await seen(one.getByRole('button', { name: /ines\.home@tomex\.com/ })); await seen(two.getByRole('button', { name: /ines\.studio@tomex\.com/ }));
+    await at(two, '/account/appearance'); await two.getByText('Dark', { exact: true }).click(); await two.waitForTimeout(400);
+    await one.reload(); await one.waitForTimeout(300); assert.equal(await one.evaluate(() => document.documentElement.dataset.theme), 'light'); assert.equal(await two.evaluate(() => document.documentElement.dataset.theme), 'dark');
+    // Sent from the first tab after the second signed in more recently: it must still leave as the first account.
+    await one.getByRole('button', { name: 'Compose a message' }).click(); await one.getByLabel('To', { exact: true }).fill('ines.studio'); await one.keyboard.press('Enter'); await one.getByLabel('Subject').fill('From home'); await one.getByRole('button', { name: 'Send', exact: true }).click();
+    await at(two, '/mail/inbox'); await arrives(two, 'From home'); await two.getByText('From home').first().click(); await seen(two.locator('.letter-head', { hasText: 'ines.home@tomex.com' }));
+    await at(one, '/mail/inbox'); assert.equal(await one.getByText('From home').count(), 0);
+    const other = two.url().split('/').at(-1); await one.goto(`${base}/u/${keyOne}/mail/inbox/${other}`); await seen(one.getByText('This didn\'t load')); // a message of the other account
   });
-  await check('public mode: plans, terms, privacy and closing an account are back', async () => {
-    await page.goto(`${base}/account/plan`); await seen(page.getByText('Your plan')); await page.goto(`${base}/account/profile`); await seen(page.getByRole('button', { name: 'Close my account' }));
-    for (const path of ['/terms', '/privacy']) { await page.goto(base + path); await seen(page.locator('.legal h1')); }
+  await check('the switcher moves between accounts, and an unprefixed address opens the last one used', async () => {
+    await at(one, '/mail/inbox'); await one.getByRole('button', { name: /Ines Adeyemi/ }).click(); await seen(one.getByRole('link', { name: /ines\.studio/ })); await one.screenshot({ path: join(shots, 'switcher.png') });
+    await one.getByRole('link', { name: /ines\.studio/ }).click(); await one.waitForURL(`**/u/${keyTwo}/mail/inbox`); await seen(one.getByRole('button', { name: /ines\.studio@tomex\.com/ }));
+    await one.goto(`${base}/u/${keyOne}/mail/inbox`); await seen(one.getByRole('button', { name: /ines\.home@tomex\.com/ }));
+    const p = await ctx.newPage(); await p.goto(`${base}/mail/inbox`); await p.waitForURL('**/u/*/mail/inbox'); await p.close();
   });
-  }
+  await check('signing out of one leaves the other; signing out of all ends both, in every tab', async () => {
+    await at(two, '/mail/inbox'); await two.getByRole('button', { name: /Studio Adeyemi/ }).click(); await two.getByRole('button', { name: 'Sign out of ines.studio' }).click();
+    await two.waitForURL('**/login'); await seen(two.getByRole('link', { name: /ines\.home/ })); await two.screenshot({ path: join(shots, 'login-add-account.png') });
+    await two.goto(`${base}/u/${keyTwo}/mail/inbox`); await two.waitForURL('**/login?next=*');
+    await enter(two, 'ines.home', 'marble-otter-sunday'); await two.waitForURL(`**/u/${keyOne}/mail/inbox`); // "next" named the other account, so it is ignored
+    await two.goto(`${base}/login`); await enter(two, 'ines.studio', 'copper-lantern-field'); await two.waitForURL(`**/u/${keyTwo}/mail/inbox`);
+    await two.getByRole('button', { name: /Studio Adeyemi/ }).click(); await two.getByRole('button', { name: 'Sign out of all accounts' }).click(); await two.waitForURL('**/login'); await seen(two.getByRole('heading', { name: 'Sign in' }));
+    await one.goto(`${base}/u/${keyOne}/mail/inbox`); await one.waitForURL('**/login?next=*');
+  });
+  })(), (async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } }); ctx.setDefaultTimeout(8000);
+  const page = await ctx.newPage(); watch(page, 'careful');
+  const inbox = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage(); watch(inbox, 'recovery inbox');
+  let key = '', secret = '', codes = [];
+  const link = async (subject, path) => {
+    await at(inbox, '/mail/inbox'); await arrives(inbox, subject); await inbox.getByText(subject).first().click();
+    return inbox.frameLocator('.body-frame').getByText(new RegExp(`/${path}#token=`)).first().innerText().then((t) => t.match(/http\S+/)[0]);
+  };
+  await check('two-step sign-in: offered at sign-up, set up from Security, with backup codes', async () => {
+    key = await register(page, 'Careful', 'careful.one', 'marble-otter-sunday', 'sarah@tomex.com');
+    await page.getByRole('button', { name: 'Set up two-step sign-in' }).click(); await page.waitForURL('**/account/security');
+    await page.getByRole('button', { name: 'Turn on' }).click(); await page.getByLabel('Your password').fill('marble-otter-sunday'); await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByText('Can’t scan it?').click(); secret = await page.locator('details .key').innerText();
+    await page.getByLabel('Code from the app').fill(totp(secret)); await page.getByRole('dialog').getByRole('button', { name: 'Turn on' }).click();
+    codes = (await page.getByLabel('Backup codes', { exact: true }).innerText()).split(/\s+/); assert.equal(codes.length, 10);
+    await page.getByRole('dialog').getByRole('checkbox').check(); await page.getByRole('button', { name: 'Done' }).click(); await seen(page.getByText('10 backup codes left'));
+    await page.screenshot({ path: join(shots, 'security-on.png') });
+  });
+  await check('signing in with a backup code uses it up; new codes take the password and a code', async () => {
+    await page.goto(`${base}/login`); await enter(page, 'careful.one', 'marble-otter-sunday'); await page.getByLabel('Code').fill(codes[0]); await page.getByRole('button', { name: 'Sign in', exact: true }).click(); await page.waitForURL('**/mail/inbox');
+    await at(page, '/account/security'); await seen(page.getByText('9 backup codes left')); await page.getByRole('button', { name: 'Get new backup codes' }).click();
+    await page.getByRole('dialog').getByLabel('Your password').fill('marble-otter-sunday'); await page.getByLabel('Code from your app').fill('000000'); await page.getByRole('button', { name: 'Replace codes' }).click(); await seen(page.locator('dialog .error, dialog .notice.bad'));
+    await page.getByLabel('Code from your app').fill(codes[1]); await page.getByRole('button', { name: 'Replace codes' }).click();
+    await page.getByRole('dialog').getByRole('checkbox').check(); await page.getByRole('button', { name: 'Done' }).click(); await seen(page.getByText('10 backup codes left'));
+  });
+  await check('lost phone: password, recovery key and recovery inbox start a wait that the account can stop', async () => {
+    await signIn(inbox, 'sarah');
+    await inbox.goto(await link('Confirm your recovery email', 'verify')); await inbox.getByRole('button', { name: 'Confirm this address' }).click(); await seen(inbox.getByText('Recovery email confirmed')); await signIn(inbox, 'sarah');
+    const stranger = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage(); watch(stranger, 'lost phone'); stranger.setDefaultTimeout(8000);
+    await stranger.goto(`${base}/login`); await enter(stranger, 'careful.one', 'marble-otter-sunday'); await stranger.getByRole('button', { name: 'Lost your phone and codes?' }).click();
+    await stranger.screenshot({ path: join(shots, 'lost-phone.png') });
+    await stranger.getByLabel('Recovery key').fill('AAAAA-BBBBB-CCCCC-DDDDD-EEEEE'); await stranger.getByRole('button', { name: 'Send the link' }).click(); await seen(stranger.locator('.field .error'));
+    await stranger.getByLabel('Recovery key').fill(key); await stranger.getByRole('button', { name: 'Send the link' }).click(); await seen(stranger.getByText('Check your recovery inbox'));
+    const start = await link('Turn off two-step sign-in?', 'two-step-off'), asked = []; stranger.on('request', (q) => asked.push(q.url()));
+    await stranger.goto(start); await stranger.getByRole('button', { name: 'Start the wait' }).click(); await seen(stranger.getByText('The wait has started'));
+    assert.ok(!asked.some((u) => u.includes('token')) && !stranger.url().includes('token'), 'the secret never reaches a server address or stays in the browser’s');
+    await stranger.goto(`${base}/login`); await enter(stranger, 'careful.one', 'marble-otter-sunday'); await seen(stranger.getByText(/will be turned off on/)); // the password alone still opens nothing
+    await at(page, '/account/security'); await page.reload(); await seen(page.getByText(/because someone asked/)); await page.screenshot({ path: join(shots, 'security-pending.png') });
+    await page.getByRole('button', { name: 'Keep two-step sign-in on' }).click(); await page.getByText(/because someone asked/).waitFor({ state: 'detached' });
+    await inbox.goto(await link('will be turned off', 'two-step-keep')); await inbox.getByRole('button', { name: 'Keep it on' }).click(); await seen(inbox.getByText('nothing left to cancel'));
+  });
+  await check('there is no administration to find', async () => {
+    for (const path of ['/admin', '/setup']) { await page.goto(base + path); await seen(page.getByText('This page doesn’t exist')); }
+    assert.equal((await page.request.get(`${base}/api/admin/overview`)).status(), 404);
+  });
+  })()]);
 
   // --- Every screen, five sizes, all at once ---
   if (part === 'screens') {
-  const ab = await browser.newContext(), am = await browser.newContext(), nc = await browser.newContext();
-  const mail = await ab.newPage(), admin = await am.newPage();
-  await Promise.all([signIn(mail, 'abraham'), signIn(admin, 'amara'), signIn(await nc.newPage(), 'noor', false)]);
-  const box = (q) => admin.evaluate(async (x) => (await (await fetch(`/api/admin/users?q=${x}`)).json()).users[0].id, q);
-  const [mei, kwame, joseph] = await Promise.all(['mei', 'kwame', 'joseph'].map(box));
+  const ab = await browser.newContext(), mail = await ab.newPage();
+  await signIn(mail, 'david'); await signIn(mail, 'abraham'); // two accounts, so the switcher has something to show
+  const u = mail.url().match(/\/u\/[0-9a-f]{12}/)[0];
   const sizes = { desktop: [1440, 900], laptop: [1180, 760], tablet: [820, 1100], phone: [390, 844], small: [340, 640] };
-  const idOf = (text) => mail.evaluate(async (t) => (await (await fetch(`/api/mail/messages?q=${encodeURIComponent(t)}`)).json()).items[0], text);
+  const idOf = (text) => mail.evaluate(async (t) => (await (await fetch(`/api/mail/messages?q=${encodeURIComponent(t)}&a=${location.pathname.split('/')[2]}`)).json()).items[0], text);
   const lake = await idOf('packing list'), news = await idOf('glut'), slides = await idOf('Thursday draft'), held = await idOf('in:sent flat'), draft = await idOf('in:drafts pottery');
   const screens = [
-    ['login', '/login', null], ['recover', '/recover', null], ['setup', setupLink.replace(base, ''), null], ['setup-expired', '/setup#token=nothing', null], ['two-step', '/two-step', 'n'], ['missing', '/nowhere', null],
+    ['landing', '/', null], ['register', '/register', null], ['terms', '/terms', null], ['login', '/login', null], ['login-add', '/login', 'p'], ['recover', '/recover', null], ['two-step-off', '/two-step-off#token=nothing', null], ['missing', '/nowhere', null],
     ['inbox', '/mail/inbox', 'm'], ['read', `/mail/inbox/${lake.id}`, 'm'], ['read-newsletter', `/mail/inbox/${news.id}`, 'm'], ['read-files', `/mail/inbox/${slides.id}`, 'm'], ['sent-held', `/mail/sent/${held.id}`, 'm'],
-    ['compose', `/mail/drafts?compose=${draft.id}`, 'm'], ['starred', '/mail/starred', 'm'], ['sent', '/mail/sent', 'm'], ['drafts', '/mail/drafts', 'm'], ['archive', '/mail/archive', 'm'], ['spam', '/mail/spam', 'm'], ['trash', '/mail/trash', 'm'],
+    ['compose', `/mail/drafts?compose=${draft.id}`, 'm'], ['social', '/mail/social', 'm'], ['starred', '/mail/starred', 'm'], ['sent', '/mail/sent', 'm'], ['drafts', '/mail/drafts', 'm'], ['archive', '/mail/archive', 'm'], ['spam', '/mail/spam', 'm'], ['trash', '/mail/trash', 'm'],
     ['search', '/mail/search?q=receipt', 'm'], ['search-none', '/mail/search?q=zebra', 'm'],
-    ...['profile', 'security', 'organise', 'appearance', 'storage'].map((s) => [`account-${s}`, `/account/${s}`, 'm']), ['account-index', '/account', 'm'],
-    ...['overview', 'accounts', 'reports', 'delivery', 'trusted', 'domain', 'settings', 'audit'].map((s) => [`admin-${s}`, `/admin/${s}`, 'a']),
-    ['admin-panel', `/admin/accounts/${mei}`, 'a'], ['admin-panel-deactivated', `/admin/accounts/${kwame}`, 'a'], ['admin-panel-setup', `/admin/accounts/${joseph}`, 'a'],
+    ...['profile', 'security', 'organise', 'appearance', 'notifications', 'storage'].map((s) => [`account-${s}`, `/account/${s}`, 'm']), ['account-index', '/account', 'm'],
   ];
-  const states = { m: await ab.storageState(), a: await am.storageState(), n: await nc.storageState() };
+  const states = { m: await ab.storageState() };
   const runs = Object.entries(sizes).flatMap(([size, [width, height]]) => (['desktop', 'phone'].includes(size) ? [false, true] : [false]).map((dark) => ({ size, width, height, dark })));
   await Promise.all(runs.map(async ({ size, width, height, dark }) => {
       const tabs = {};
@@ -396,11 +335,11 @@ try {
       for (const [name, url, who] of screens) {
         id = `${size}${dark ? '-dark' : ''}-${name}`;
         if (!tabs[who]) {
-          const c = await browser.newContext({ viewport: { width, height }, colorScheme: dark ? 'dark' : 'light', hasTouch: width < 900, isMobile: width < 500, ...(who ? { storageState: states[who] } : {}) });
+          const c = await browser.newContext({ viewport: { width, height }, colorScheme: dark ? 'dark' : 'light', hasTouch: width < 900, isMobile: width < 500, ...(who ? { storageState: states.m } : {}) });
           tabs[who] = await c.newPage(); watch(tabs[who], () => id);
         }
         const p = tabs[who];
-        await p.goto(base + url); await p.waitForLoadState('networkidle'); await p.waitForTimeout(150);
+        await p.goto(base + (who === 'm' ? u : '') + url); await p.waitForLoadState('networkidle'); await p.waitForTimeout(150);
         const wide = await p.evaluate(() => {
           const over = document.documentElement.scrollWidth - document.documentElement.clientWidth;
           if (over <= 0) return null;
@@ -411,7 +350,7 @@ try {
         const unnamed = await p.evaluate(() => [...document.querySelectorAll('button, a, input:not([type=hidden]):not([hidden]), select, textarea')].filter((e) => e.checkVisibility() && !(e.innerText?.trim() || e.getAttribute('aria-label') || e.labels?.length || e.title)).map((e) => e.outerHTML.slice(0, 120)));
         if (unnamed.length) problems.push(`${id} has unnamed controls: ${unnamed[0]}`);
         await p.screenshot({ path: join(shots, `${id}.png`) });
-        if (/account-|admin-/.test(name) && !dark && ['desktop', 'phone'].includes(size)) await p.screenshot({ path: join(shots, `${id}-full.png`), fullPage: true });
+        if (/account-|landing/.test(name) && !dark && ['desktop', 'phone'].includes(size)) await p.screenshot({ path: join(shots, `${id}-full.png`), fullPage: true });
       }
       for (const t of Object.values(tabs)) await t.context().close();
       console.log(`ok    all ${screens.length} screens at ${size}${dark ? ', dark' : ''}`);

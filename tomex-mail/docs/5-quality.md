@@ -1,23 +1,32 @@
 # Quality report
 
-**Every mail test here is simulated.** The other mail servers ran on the test machine, and DNS answers and signatures were made by the tests. Nothing has been exchanged with Gmail, Outlook, Anthropic or any other real provider.
+**Every mail test here is simulated.** The other mail servers ran on the test machine, and DNS answers and signatures were made by the tests. Nothing has been exchanged with Gmail, Outlook, Yahoo, Anthropic or any other real provider.
 
 ## What was checked
 
 | Check | Result |
 | --- | --- |
 | Types, server and web | Pass |
-| 78 server tests on the embedded database | Pass |
-| The same 78 on PostgreSQL 16 | Pass |
-| 20 checks with the two halves running apart (`e2e/split.mjs`) | Pass |
-| The same 20 with the mail host running from its built image, read-only and without privileges, plus 2 on its health checks | Pass |
-| 20 browser journeys, 3 of them in public mode | Pass |
-| 37 screens at five sizes, plus dark on desktop and phone | No sideways scrolling, unnamed controls or console errors |
+| 68 server tests on the embedded database | Pass |
+| The same 68 on PostgreSQL 16 | Pass |
+| 22 checks with the two halves running apart (`e2e/split.mjs`) | Pass |
+| The same with the mail host running from its built image, read-only and without privileges, plus 2 on its health checks | Pass |
+| 19 browser journeys | Pass |
+| 30 screens at five sizes, plus dark on desktop and phone | No sideways scrolling, unnamed controls or console errors |
+| Upgrading a database from the previous release | Pass. Every account, message, file and log entry kept |
 | `npm audit` | No known vulnerabilities |
 
-Tests cover creating, assigning, suspending, deactivating, archiving, restoring and reassigning mailboxes; required two-step sign-in; trusted senders and forgeries of them; refusal logging; what the dashboard shows and leaves out; sign-up races, account recovery, two-step replay, throttling, isolation between accounts, staff roles, files replaced in storage before and during a download, both kinds of handover, setup links, owner recovery and owners removing each other, Bcc privacy, undo, hostile search input, HTML cleaning, relay retries, bounces, and refusing relaying or forged mail.
+| Area | What the tests cover |
+| --- | --- |
+| Sign-up | Address checks and lookalikes, two people racing for one name, the background sum, rate limits, closing registration in an emergency |
+| Signing in and recovery | Wrong passwords, throttling, two-step sign-in and code replay, backup codes, recovery key, recovery email, and every way to call off the lost-phone wait |
+| Several accounts | Separate sign-ins, a page refused when its account isn't signed in, two tabs as two people, signing out of one or all, ten-account limit |
+| Mailboxes | Isolation, Social in the Inbox and on its own, moving senders, Junk, search, labels, rules, undo, Bcc privacy |
+| Files | Locked until checked, quarantine, a scanner outage, a file replaced in storage before and during a download |
+| Outside mail, simulated | SPF, DKIM and DMARC with test keys, forgeries, refusing to relay, queues, retries, late bounces, complaints, automatic pauses |
+| Operator tools | Every command from the shell with its limited login, and what that login can't read |
 
-The two-halves run uses the packed Vercel function, PostgreSQL over TLS with the limited logins, MinIO for storage, the real ClamAV engine, and Postfix as an outside mail server. It stops each part in turn and checks that nothing is lost, then restores a backup and compares it, including holders and the activity log.
+The two-halves run uses the packed Vercel function, PostgreSQL over TLS with the limited logins, MinIO for storage, the real ClamAV engine, and Postfix as an outside mail server. It stops each part in turn and checks that nothing is lost, has Postfix return a real bounce, then restores a backup and compares it.
 
 ## What was not checked
 
@@ -25,23 +34,24 @@ The two-halves run uses the packed Vercel function, PostgreSQL over TLS with the
 - ClamAV with its full virus definitions, and the official ClamAV container. The test used one signature, for the EICAR test file
 - The Compose file running as a whole (its syntax was checked)
 - Mail to or from any real provider, or real DNS
+- The design against the reference screenshot, which wasn't available
 - Safari, Firefox and physical phones (Chromium only)
 - Screen readers. Names, focus and keyboard use were built in, but nobody has listened to it
+- Desktop notifications appearing on a real desktop
 - That Vercel streams files above 4.5 MB in practice. Its documentation says streamed answers are exempt from that limit, and the local run enforces it on each piece, but only a real deployment proves it
-- Load, and an independent security review. Do both before relying on it for sign-in to other services
+- Load, and an independent security review. Do both before opening to the public
 
 ## Known limits
 
-- New mail appears within 15 seconds, by polling.
-- A profile photo is visible only to its owner. Others see the stamp.
-- English only.
-- Terms and privacy pages are drafts, and hidden.
-- Incoming mail refused for too many connections from one address (421) isn't tied to a mailbox.
-- Each download holds the whole file, up to 20 MB, in the server's memory and uses Vercel bandwidth. Many large downloads at once need more memory.
+- The sign-up sum raises the cost of bulk accounts. It doesn't stop someone patient, and a determined attacker with many internet addresses gets past the rate limits. Sending limits, automatic pauses and the emergency stop are the second line. An outside CAPTCHA service could be added if needed.
+- Social is recognised from a list of about 30 services. Others need moving once by hand.
+- Tomex decides that outside mail is unwanted from its own basic scoring. Expect mistakes both ways until real mail tunes it.
+- New mail appears within 15 seconds, by polling. Notifications need an open Tomex tab.
+- A profile photo is visible only to its owner. Others see an initial.
+- English only. Terms and privacy pages are drafts.
+- Anyone using a browser where accounts are signed in can switch between them without a password, as with other mail services. Sign out on shared computers.
+- Whoever has someone's password, recovery key and recovery inbox can remove two-step sign-in after three days if nobody objects.
+- Each download holds the whole file, up to 20 MB, in the server's memory and uses Vercel bandwidth.
 - Checking a file proves it is the one that was scanned. Someone who can write to both the database and storage could change both.
-- Damage found by the mail host reaches the owners' inboxes but not the activity log, which the mail host may not write to.
-- Tomex can't tell whether two owners share a phone or an outside inbox provider. Agree that between yourselves.
-- An owner can still give themselves someone's mailbox. It can't be prevented, only made visible: it needs their password, is logged, and tells the previous holder and every other owner.
-- Look-alike letters from other alphabets in a sender's name, and outsiders using a colleague's name, aren't caught. The real address is always shown.
-- Support staff can restore an ordinary mailbox that an owner suspended.
-- There is no permanent erase for a company mailbox. That needs a decision about how long records must be kept.
+- Look-alike letters from other alphabets in a sender's name aren't caught. The real address is always shown.
+- The people who run the servers could technically read stored mail. It isn't end-to-end encrypted.

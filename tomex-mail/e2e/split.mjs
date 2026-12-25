@@ -51,7 +51,7 @@ run(`${bin}/initdb`, ['-D', pgdata, '-U', 'owner', '--auth=trust', '-N'], { ...a
 writeFileSync(`${pgdata}/pg_hba.conf`, 'hostssl all owner 127.0.0.1/32 trust\nhostssl all all 127.0.0.1/32 scram-sha-256\n');
 const startPg = () => start('postgres', `${bin}/postgres`, ['-D', pgdata, '-p', String(P.db), '-k', '', '-c', 'ssl=on', '-c', `ssl_cert_file=${dir}/pg-cert.pem`, '-c', `ssl_key_file=${dir}/pg-key.pem`, '-c', 'fsync=off'], {}, { ...asPg, cwd: '/' });
 let postgres = startPg();
-const secrets = { web: hex(), mail: hex(), app: hex(), internal: hex(), s3root: hex(), s3web: hex(), s3mail: hex() };
+const secrets = { web: hex(), mail: hex(), app: hex(), internal: hex(), ops: hex(), s3root: hex(), s3web: hex(), s3mail: hex() };
 const dbUrl = (user, password = '', name = 'tomex') => `postgresql://${user}:${password}@localhost:${P.db}/${name}`;
 const connect = async (user, password, name) => { const c = new pg.Client({ connectionString: dbUrl(user, password, name), ssl: { ca: readFileSync(`${dir}/ca.pem`, 'utf8') } }); c.on('error', () => {}); await c.connect(); return c; };
 
@@ -69,14 +69,14 @@ const startClamd = () => start('clamd', 'clamd', ['-c', `${dir}/clamd.conf`]);
 let clamd = startClamd();
 
 const relayed = []; // what left Tomex for other providers
-const relay = new SMTPServer({ authOptional: true, disabledCommands: ['AUTH', 'STARTTLS'], onData(s, session, done) { let raw = ''; s.on('data', (c) => (raw += c)); s.on('end', () => { relayed.push({ to: session.envelope.rcptTo.map((r) => r.address), raw: raw.replace(/=\r\n/g, '').replace(/=3D/g, '=') }); done(); }); } });
+const relay = new SMTPServer({ authOptional: true, disabledCommands: ['AUTH', 'STARTTLS'], onData(s, session, done) { let raw = ''; s.on('data', (c) => (raw += c)); s.on('end', () => { relayed.push({ from: session.envelope.mailFrom.address, to: session.envelope.rcptTo.map((r) => r.address), raw: raw.replace(/=\r\n/g, '').replace(/=3D/g, '=') }); done(); }); } });
 await new Promise((r) => relay.listen(P.relay, '127.0.0.1', r));
 
 const pf = `${dir}/postfix`; // an ordinary outside mail server, standing in for another provider
 for (const d of ['', '/queue', '/data']) mkdirSync(pf + d);
 run('chown', ['postfix', `${pf}/data`]);
 run('cp', [['/usr/share/postfix/master.cf.dist', '/etc/postfix/master.cf'].find(existsSync), `${pf}/master.cf`]);
-writeFileSync(`${pf}/main.cf`, `compatibility_level = 3.6\nqueue_directory = ${pf}/queue\ndata_directory = ${pf}/data\nmyhostname = mail.friend.example\nmydestination =\ninet_interfaces = loopback-only\ninet_protocols = ipv4\nrelayhost = [127.0.0.1]:${P.mx}\nsmtp_host_lookup = native\nmaillog_file = ${pf}/log\nmaillog_file_prefixes = ${dir}\nminimal_backoff_time = 5s\nmaximal_backoff_time = 5s\nqueue_run_delay = 5s\nsmtp_dns_support_level = disabled\nalias_maps =\nalias_database =\n`);
+writeFileSync(`${pf}/main.cf`, `compatibility_level = 3.6\nqueue_directory = ${pf}/queue\ndata_directory = ${pf}/data\nmyhostname = mail.friend.example\nmydestination =\ninet_interfaces = loopback-only\ninet_protocols = ipv4\nrelayhost = [127.0.0.1]:${P.mx}\nsmtp_host_lookup = native\nmaillog_file = ${pf}/log\nmaillog_file_prefixes = ${dir}\nminimal_backoff_time = 5s\nmaximal_backoff_time = 5s\nqueue_run_delay = 5s\nsmtp_dns_support_level = disabled\nalias_maps =\nalias_database =\ntransport_maps = inline:{ { gone.example = error:5.1.1 No such person here } }\n`);
 writeFileSync(`${pf}/master.cf`, readFileSync(`${pf}/master.cf`, 'utf8').replace(/^(smtp\s+inet)/m, '#$1') + '\npostlog unix-dgram n - n - 1 postlogd\n');
 const post = (args, input) => execFileSync(args[0], args.slice(1), { input, encoding: 'utf8', env: { ...process.env, MAIL_CONFIG: pf } });
 run('postfix', ['-c', pf, 'start'], { stdio: 'ignore' });
@@ -115,11 +115,17 @@ http.createServer((req, res) => {
 }).listen(${P.web});`);
 
 class Person {
-  cookie = '';
+  cookie = ''; key = '';
   async call(method, path, body) {
-    const res = await fetch(`http://localhost:${P.web}/api${path}`, { method, redirect: 'manual', headers: { 'x-tomex': '1', cookie: this.cookie, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body && JSON.stringify(body) });
+    const res = await fetch(`http://localhost:${P.web}/api${path}`, { method, redirect: 'manual', headers: { 'x-tomex': '1', cookie: this.cookie, 'x-tomex-account': this.key, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body && JSON.stringify(body) });
     const set = res.headers.getSetCookie()[0]; if (set) this.cookie = set.split(';')[0];
-    return { status: res.status, headers: res.headers, body: await res.json().catch(() => null) };
+    const data = await res.json().catch(() => null); if (/^\/auth\/(login|register)/.test(path) && data?.key) this.key = data.key;
+    return { status: res.status, headers: res.headers, body: data };
+  }
+  async register(name, recoveryEmail) {
+    const c = (await this.get('/auth/challenge')).body; let answer = 0;
+    while (createHash('sha256').update(`${c.salt}${answer}`).digest().readUInt32BE() >>> (32 - c.bits)) answer++;
+    return this.post('/auth/register', { firstName: name, lastName: 'Test', username: name, password: PASSWORD, recoveryEmail, acceptTerms: true, work: { ...c, answer } });
   }
   get = (p) => this.call('GET', p); post = (p, b = {}) => this.call('POST', p, b);
   find = async (subject, folder = 'inbox') => { const hits = (await this.get(`/mail/messages?folder=${folder}`)).body.items.filter((m) => m.subject === subject); return hits.length ? { count: hits.length, ...(await this.get(`/mail/messages/${hits[0].id}`)).body } : null; };
@@ -132,7 +138,7 @@ class Person {
     return r.body.file.id;
   }
   async download(id) {
-    const res = await fetch(`http://localhost:${P.web}/api/mail/attachments/${id}`, { redirect: 'manual', headers: { cookie: this.cookie } }), data = Buffer.from(await res.arrayBuffer());
+    const res = await fetch(`http://localhost:${P.web}/api/mail/attachments/${id}?a=${this.key}`, { redirect: 'manual', headers: { cookie: this.cookie } }), data = Buffer.from(await res.arrayBuffer());
     assert.equal(res.headers.get('location'), null, 'never a link to storage');
     if (res.ok) { assert.equal(res.headers.get('cache-control'), 'private, no-store'); assert.equal(res.headers.get('repr-digest'), `sha-256=:${createHash('sha256').update(data).digest('base64')}:`); }
     return { status: res.status, type: res.headers.get('content-disposition'), data };
@@ -152,7 +158,7 @@ try {
   for (const [who, pass] of [['web', secrets.s3web], ['mail', secrets.s3mail]]) { mc('admin', 'policy', 'create', 't', who, `${dir}/${who}.json`); mc('admin', 'user', 'add', 't', `${who}-user`, pass); mc('admin', 'policy', 'attach', 't', who, '--user', `${who}-user`); }
   await until('clamd', () => /Self checking/.test(clamd.log));
   owner = await connect('owner');
-  await owner.query(readFileSync(join(root, 'server/src/db/roles.sql'), 'utf8').replace("'REPLACE'", `'${secrets.web}'`).replace("'REPLACE'", `'${secrets.mail}'`));
+  await owner.query(readFileSync(join(root, 'server/src/db/roles.sql'), 'utf8').replace("'REPLACE'", `'${secrets.web}'`).replace("'REPLACE'", `'${secrets.mail}'`).replace("'REPLACE'", `'${secrets.ops}'`));
 
   if (!existsSync(join(root, 'web/dist'))) run('npm', ['run', 'build'], { cwd: root });
   run('node', ['scripts/build-vercel.mjs'], { cwd: root, env: { ...process.env, S3_ENDPOINT: `https://localhost:${P.s3}` } });
@@ -164,7 +170,7 @@ try {
     writeFileSync(`${dir}/other.pem`, run('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-keyout', `${dir}/o.key`, '-subj', '/CN=Other']));
     const bad = startWorker({ DATABASE_CA_FILE: `${dir}/other.pem`, NODE_EXTRA_CA_CERTS: '' }); assert.notEqual(await bad.gone, 0); assert.match(bad.log, /self-signed|unable to verify|certificate/i);
   });
-  await check('migrations run as their own step and set both logins’ permissions', async () => {
+  await check('migrations run as their own step and set each login’s permissions', async () => {
     const m = start('migrate', 'node', ['server/src/migrate.ts'], { NODE_ENV: 'production', DATABASE_CA_FILE: `${dir}/ca.pem`, MIGRATE_DATABASE_URL: dbUrl('owner') });
     assert.equal(await m.gone, 0, m.log); assert.match(m.log, /Permissions set/);
   });
@@ -180,35 +186,46 @@ try {
     }
     const files = run('docker', ['run', '--rm', '--entrypoint', 'ls', image, '-A', '/app', '/app/server']); assert.doesNotMatch(files, /\.env|web|e2e|test|keys/, files);
     const same = (f) => sha(run('docker', ['run', '--rm', '--entrypoint', 'cat', image, `/app/${f}`])) === sha(readFileSync(join(root, f), 'utf8'));
-    for (const f of ['server/src/db/migrations/004_hardening.sql', 'server/src/services/mailboxes.ts', 'server/src/services/scanning.ts', 'server/src/lib/storage.ts']) assert.ok(same(f), `${f} is the current version`);
+    for (const f of ['server/src/db/migrations/005_public.sql', 'server/src/services/operations.ts', 'server/src/services/scanning.ts', 'server/src/lib/storage.ts']) assert.ok(same(f), `${f} is the current version`);
   });
 
   const ada = new Person(), ben = new Person();
   const recoveryLink = (path, after = 0) => relayed.slice(after).map((m) => m.raw.match(new RegExp(`/${path}#token=([\\w-]+)`))?.[1]).find(Boolean);
-  await check('mailboxes are created from the shell; each holder gets an emailed link, sets a password and two-step sign-in', async () => {
-    assert.equal((await ada.post('/auth/register', { firstName: 'A', lastName: 'B', username: 'walk.in', password: PASSWORD, acceptTerms: true })).status, 403);
-    for (const [p, name, role] of [[ada, 'ada', 'owner'], [ben, 'ben', 'member']]) {
-      const n = relayed.length;
-      const made = start('admin', 'node', ['server/src/admin-cli.ts', 'create', name, '--holder', `${name} Test`, '--contact', `${name}@friend.example`, '--purpose', 'Checking the two halves', '--role', role], { ...webEnv, NODE_ENV: 'production' });
-      assert.equal(await made.gone, 0, made.log); assert.match(made.log, /A setup link is on its way/); assert.doesNotMatch(made.log, /token=/, 'the shell never sees the link');
-      const token = await until('the setup link', () => recoveryLink('setup', n));
-      const done = await p.post('/auth/setup', { token, password: PASSWORD }); assert.equal(done.status, 200, JSON.stringify(done.body));
-      assert.equal((await p.get('/mail/counts')).body.error.code, 'two_step_required');
-      p.name = name; p.secret = (await p.post('/account/two-step/begin')).body.secret;
-      assert.equal((await p.post('/account/two-step/enable', { code: totp(p.secret) })).status, 200);
-      assert.equal((await p.get('/me')).body.recoveryEmailVerified, true, 'opening the emailed link proves the address');
-      assert.equal((await new Person().post('/auth/setup', { token, password: PASSWORD })).status, 400, 'a link works once');
+  /** The operator's shell, with its own login and none of the web app's secrets. */
+  const ops = async (...args) => { const c = start('ops', 'node', ['server/src/ops.ts', ...args], { ...both, NODE_ENV: 'production', DATABASE_URL: dbUrl('tomex_ops', secrets.ops) }); const code = await c.gone; return { code, log: c.log }; };
+  const does = async (...args) => { const r = await ops(...args, '--by', 'Test Operator', '--reason', 'Checking the tools'); assert.equal(r.code, 0, r.log); return r.log; };
+  await check('anyone can sign up; a recovery email is confirmed by a link that leaves through the relay', async () => {
+    assert.equal((await ada.post('/auth/register', { firstName: 'A', lastName: 'B', username: 'no.sum', password: PASSWORD, acceptTerms: true })).status, 400, 'not without the sum');
+    for (const [p, name] of [[ada, 'ada'], [ben, 'ben']]) {
+      const n = relayed.length, made = await p.register(name, `${name}@friend.example`); assert.equal(made.status, 200, JSON.stringify(made.body));
+      assert.equal((await p.get('/mail/counts')).status, 200, 'the mailbox is open at once');
+      const token = await until('the confirmation link', () => recoveryLink('verify', n));
+      assert.equal((await new Person().post('/auth/verify-recovery', { token })).status, 200);
+      assert.equal((await p.get('/me')).body.recoveryEmailVerified, true);
+      assert.equal((await new Person().post('/auth/verify-recovery', { token })).status, 400, 'a link works once');
     }
-    const owners = start('admin', 'node', ['server/src/admin-cli.ts', 'owners'], { ...webEnv, NODE_ENV: 'production' }); await owners.gone; assert.match(owners.log, /ada@tomex\.com: ready\n1 of the 2 owners you need are ready/);
+    ada.secret = (await ada.post('/account/two-step/begin', { currentPassword: PASSWORD })).body.secret;
+    assert.equal((await ada.post('/account/two-step/enable', { code: totp(ada.secret) })).status, 200);
+  });
+  await check('operator tools: work with their own login, need a name and a reason, and can stop sign-ups', async () => {
+    const bare = await ops('registration', 'close'); assert.equal(bare.code, 1); assert.match(bare.log, /--by/);
+    await does('registration', 'close'); assert.equal((await new Person().register('too.late')).body.error.code, 'registration_closed');
+    assert.equal((await ada.get('/mail/counts')).status, 200, 'everyone else carries on');
+    await does('registration', 'open'); await does('operations-mailbox', 'ada'); await does('trust', 'bank.example');
+    const { log } = await ops('status'); assert.match(log, /worker on, incoming server on|worker \S+, incoming server \S+/); assert.match(log, /relay configured/); assert.match(log, /goes to ada/);
+    for (const look of [['suspects'], ['reports'], ['trusted'], ['account', 'ada'], ['trace', 'ada'], ['log']]) { const r = await ops(...look); assert.equal(r.code, 0, r.log); assert.doesNotMatch(r.log, /friend\.example.*token|scrypt/); }
+    assert.match((await ops('log')).log, /Test Operator/);
   });
 
   await check('each login reaches only what its half needs', async () => {
     const w = await connect('tomex_web', secrets.web), m = await connect('tomex_mail', secrets.mail);
     const denied = async (c, sql) => assert.rejects(c.query(sql), (e) => e.code === '42501', sql);
     for (const column of ['password_hash', 'totp_secret_enc', 'recovery_key_hash', '*']) await denied(m, `select ${column} from users`);
-    for (const sql of ['select token_hash from sessions', 'select code_hash from backup_codes', 'select token_hash from tokens', 'select 1 from security_events', 'select 1 from mailbox_assignments', 'select 1 from audit_log', 'insert into trusted_senders (pattern, added_by) values (null, null)', "update users set role = 'owner'", 'insert into sessions default values', 'create table x (a int)', 'alter table users add x int']) await denied(m, sql);
-    for (const sql of ["update service_status set info = '{}'", 'delete from users', 'delete from quarantine', 'delete from audit_log', "update audit_log set detail = ''", 'delete from mailbox_assignments', 'update inbound_queue set status = null', 'create table x (a int)', 'drop table messages']) await denied(w, sql);
-    await w.end(); await m.end();
+    for (const sql of ['select token_hash from sessions', 'select code_hash from backup_codes', 'select token_hash from tokens', 'select 1 from security_events', 'update recovery_requests set ready_at = now()', 'insert into recovery_requests default values', 'select 1 from audit_log', 'insert into trusted_senders (pattern) values (null)', "update users set password_hash = 'x'", 'insert into sessions default values', 'create table x (a int)', 'alter table users add x int']) await denied(m, sql);
+    for (const sql of ["update service_status set info = '{}'", 'delete from users', 'delete from quarantine', 'select 1 from audit_log', 'insert into trusted_senders (pattern) values (null)', 'update settings set value = null', 'update inbound_queue set status = null', 'create table x (a int)', 'drop table messages']) await denied(w, sql);
+    const o = await connect('tomex_ops', secrets.ops);
+    for (const sql of ['select password_hash from users', 'select recovery_email from users', 'select totp_secret_enc from users', 'select subject from messages', 'select body_text from messages', 'select token_hash from sessions', 'insert into sessions default values', 'select 1 from backup_codes', 'select 1 from security_events', 'select storage_key from attachments', 'update audit_log set detail = null', 'delete from audit_log', 'delete from users', 'delete from messages', 'create table x (a int)']) await denied(o, sql);
+    await w.end(); await m.end(); await o.end();
   });
   await check('storage is private, and the web app’s key can’t reach raw or quarantined mail', async () => {
     const draft = await ada.write('ben@tomex.com', 'Storage rules');
@@ -252,14 +269,14 @@ try {
     const [saved] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download survey.pdf' }).click()]);
     assert.equal(saved.suggestedFilename(), 'survey.pdf'); assert.equal(sha(readFileSync(await saved.path())), sha(big));
   });
-  await check('a file replaced in storage: refused in the browser, owners told, and unlocked once the right bytes are back', async () => {
+  await check('a file replaced in storage: refused in the browser, operators told, and unlocked once the right bytes are back', async () => {
     const got = await ben.find('Big file'), id = got.attachments[0].id, [{ storage_key: key }] = (await owner.query('select storage_key from attachments where id = $1', [id])).rows;
     mc('cp', `t/tomex-files/${key}`, `${dir}/kept`); writeFileSync(`${dir}/swapped`, Buffer.alloc(big.length, 'x')); mc('cp', `${dir}/swapped`, `t/tomex-files/${key}`);
     await page.getByRole('button', { name: 'Download survey.pdf' }).click();
     await page.getByText('Locked: it no longer matches the file that was checked', { exact: false }).or(page.getByText('it no longer matches the file that was checked')).first().waitFor(); await page.screenshot({ path: join(shots, 'split-damaged.png') });
     const refused = await ben.download(id); assert.equal(refused.status, 409); assert.ok(refused.data.length < 500);
-    assert.ok(await ada.find('A stored file was changed or damaged'));
-    assert.match((await ada.get('/admin/audit?q=damaged')).body.entries[0].detail, /no longer matches/);
+    assert.ok(await until('the notice', () => ada.find('A stored file was changed or damaged')));
+    assert.match((await ops('status')).log, /[1-9] damaged/);
     await owner.query('update attachments set next_scan_at = now()'); await sleep(4000); assert.equal((await ben.download(id)).status, 409, 'the scanner doesn’t accept the replacement either');
     mc('cp', `${dir}/kept`, `t/tomex-files/${key}`); await owner.query('update attachments set next_scan_at = now()');
     await until('the file coming back', async () => (await ben.download(id)).status === 200);
@@ -327,58 +344,49 @@ try {
     assert.deepEqual([bad.count, bad.attachments[0].scan], [1, 'infected']);
     await until('the message written while down', () => ben.find('Written while down'));
   });
-  await check('browser: the reader and control panel show what happened to infected and waiting files', async () => {
+  await check('browser: the reader shows what happened to infected and waiting files', async () => {
     await page.goto(`http://localhost:${P.web}/login`);
     await page.getByLabel('Tomex address').fill('ada'); await page.getByLabel('Password', { exact: true }).fill('orange-bicycle-lamp'); await page.getByRole('button', { name: 'Sign in' }).click(); await page.getByLabel('Code').fill(totp(ada.secret)); await page.getByRole('button', { name: 'Sign in' }).click(); await page.waitForURL('**/mail/inbox');
     await page.goto(`http://localhost:${P.web}/mail/spam`); await page.getByText('Accepted, not filed').first().click();
     await page.getByText('Removed: it contained a virus').waitFor(); await page.screenshot({ path: join(shots, 'split-incoming-infected.png') });
-    await page.goto(`http://localhost:${P.web}/admin/delivery`); await page.getByText('Eicar.Test.UNOFFICIAL').first().waitFor(); await page.screenshot({ path: join(shots, 'split-admin-delivery.png'), fullPage: true });
-    await page.goto(`http://localhost:${P.web}/admin/domain`); await page.getByText('Reporting every 15 seconds.').waitFor(); await page.getByText(/ClamAV 1\.\d/).waitFor(); await page.screenshot({ path: join(shots, 'split-admin-domain.png') });
+    const { log } = await ops('status'); assert.match(log, /1 set aside|0 set aside/); assert.match(log, /[1-9] in quarantine/); assert.match(log, /ClamAV 1\.\d/);
   });
-  await check('suspended mailbox: outside mail is still kept; deactivated without grace: the sender is told, and it’s logged', async () => {
-    const { id } = (await ada.get('/admin/users?q=ben')).body.users[0];
-    const to = async (status) => { const r = await ada.post(`/admin/users/${id}/status`, { status, reason: 'Checking the states' }); assert.equal(r.status, 200, JSON.stringify(r.body)); };
-    await to('suspended'); assert.equal((await ben.get('/me')).status, 401);
+  await check('browser: signing up from the packed pages, with the sum done under the real content rules', async () => {
+    const p = await (await browser.newContext({ viewport: { width: 1280, height: 860 } })).newPage(), wrong = []; p.setDefaultTimeout(20_000);
+    p.on('console', (m) => { if (m.type() === 'error' && !/status of 4\d\d/.test(m.text())) wrong.push(m.text()); }); p.on('pageerror', (e) => wrong.push(e.message));
+    const workers = []; p.on('worker', (w) => workers.push(w.url()));
+    await p.goto(`http://localhost:${P.web}/register?u=cleo`); await p.getByLabel('First name').fill('Cleo'); await p.getByLabel('Last name').fill('Ray'); await p.getByRole('button', { name: 'Continue' }).click();
+    await p.getByText('cleo@tomex.com is available.').waitFor(); await p.getByRole('button', { name: 'Continue' }).click();
+    await p.getByLabel('Password', { exact: true }).fill(PASSWORD); await p.getByLabel('Type it again').fill(PASSWORD); await p.getByRole('button', { name: 'Continue' }).click();
+    await p.getByRole('checkbox').check(); await p.getByRole('button', { name: 'Create account' }).click(); await p.getByText('cleo@tomex.com is yours').waitFor();
+    await p.getByRole('checkbox').check(); await p.getByRole('button', { name: 'Open my inbox' }).click(); await p.getByText('Welcome to Tomex, Cleo').first().waitFor();
+    assert.equal(workers.length, 1, 'the sum ran in the background'); assert.deepEqual(wrong, []);
+  });
+  await check('suspended account: signed out, outside mail is still kept, and it all comes back. Unknown addresses and relaying are refused and logged', async () => {
+    const [{ id }] = (await owner.query(`select id from users where username = 'ben'`)).rows;
+    await does('suspend', 'ben'); assert.equal((await ben.get('/me')).status, 401);
     outside('While suspended', 'kept', 'ben@tomex.com');
     await until('it being filed', async () => (await owner.query(`select 1 from messages where subject = 'While suspended' and user_id = $1`, [id])).rowCount === 1);
-    await to('active');
-    const { ticket } = (await ben.post('/auth/login', { address: 'ben', password: PASSWORD })).body; await until('a sign-in', async () => (await ben.post('/auth/login/code', { ticket, code: totp(ben.secret) })).status === 200, 5);
+    await does('restore', 'ben'); assert.equal((await ben.post('/auth/login', { address: 'ben', password: PASSWORD })).status, 200);
     assert.equal((await ben.download((await ben.find('While suspended')).attachments[0].id)).data.toString(), 'kept');
-    const { settings } = (await ada.get('/admin/settings')).body; assert.equal((await ada.call('PUT', '/admin/settings', { ...settings, deactivated_grace_days: 0 })).status, 200);
-    await to('deactivated'); outside('After it closed', 'x', 'ben@tomex.com');
-    await until('the refusal', async () => (await ada.get(`/admin/users/${id}`)).body.refused.length === 1);
-    assert.match((await ada.get('/admin/audit?q=Checking the states')).body.entries.map((e) => e.action).join(), /Deactivated.*Restored.*Suspended/);
+    outside('To nobody', 'x', 'nobody.here@tomex.com');
     // Postfix then tries to return its bounce to zoe through us, its only route here. That is relaying, and is refused and logged too.
-    await until('both refusals', async () => (await owner.query(`select 1 from inbound_log where outcome = 'rejected'`)).rowCount === 2);
-    const refused = (await owner.query(`select recipient, detail, times from inbound_log where outcome = 'rejected' order by recipient`)).rows;
-    assert.deepEqual(refused.map((r) => [r.recipient, r.times]), [['ben@tomex.com', 1], ['zoe@friend.example', 1]], JSON.stringify(refused));
-    const { mailboxes, inbound } = (await ada.get('/admin/overview')).body;
-    assert.deepEqual([mailboxes.total, mailboxes.active, mailboxes.deactivated, inbound.rejected], [2, 1, 1, 2]);
+    const refused = () => owner.query(`select recipient, times from inbound_log where outcome = 'rejected' order by recipient`).then((r) => r.rows);
+    await until('both refusals', async () => (await refused()).length === 2);
+    assert.deepEqual((await refused()).map((r) => [r.recipient, r.times]), [['nobody.here@tomex.com', 1], ['zoe@friend.example', 1]]);
+    assert.match((await ops('trace', 'nobody.here@tomex.com')).log, /rejected/);
   });
-  await check('address given to a new holder while mail for the old one is waiting: it goes to the archive, and never to the new holder', async () => {
-    const cleo = new Person(), heir = new Person(), setUp = async (p, n) => {
-      const token = await until('the setup link', () => recoveryLink('setup', n)); assert.equal((await p.post('/auth/setup', { token, password: PASSWORD })).status, 200);
-      p.secret = (await p.post('/account/two-step/begin')).body.secret; assert.equal((await p.post('/account/two-step/enable', { code: totp(p.secret) })).status, 200);
-    };
-    let n = relayed.length;
-    const made = await ada.post('/admin/users', { username: 'cleo', holderName: 'Cleo Ray', holderContact: 'cleo@friend.example', purpose: 'Checking a handover' });
-    assert.deepEqual(made.body.handoff, { via: 'email', hours: 24 }, 'production never shows an administrator the link'); await setUp(cleo, n);
-    await stop(worker);
-    outside('For Cleo only', 'private', 'cleo@tomex.com');
-    await until('acceptance', async () => (await owner.query('select 1 from inbound_queue')).rowCount === 1);
-    n = relayed.length;
-    const ask = { holderName: 'Hal Moss', holderContact: 'hal@friend.example', purpose: 'Next holder', reason: 'Cleo left', history: 'fresh' };
-    assert.equal((await ada.post(`/admin/users/${made.body.id}/reassign`, ask)).status, 403, 'a session alone isn’t enough');
-    const moved = await ada.post(`/admin/users/${made.body.id}/reassign`, { ...ask, currentPassword: 'orange-bicycle-lamp' }); assert.equal(moved.status, 200, JSON.stringify(moved.body));
-    assert.equal((await cleo.get('/me')).status, 401);
-    worker = startWorker(); await setUp(heir, n);
-    await until('it being filed', async () => (await owner.query('select 1 from inbound_queue')).rowCount === 0);
-    assert.equal(await heir.find('For Cleo only'), null);
-    assert.equal((await owner.query(`select 1 from messages where subject = 'For Cleo only' and user_id = $1`, [made.body.id])).rowCount, 1, 'kept in the archive');
-    await until('the notice to Cleo', () => relayed.some((m) => m.to.includes('cleo@friend.example') && /has a new holder/.test(m.raw)));
-    outside('For whoever has it now', 'x', 'cleo@tomex.com'); await until('new mail', () => heir.find('For whoever has it now'), 40);
+  await check('a real mail server’s own bounce comes back to the signed return address and reaches the person who wrote', async () => {
+    const n = relayed.length; await ada.send('lost@gone.example', 'Are you there?');
+    const left = await until('it leaving', () => relayed.slice(n).find((m) => m.to.includes('lost@gone.example'))); assert.match(left.from, /^bounces\+[0-9a-f]{32}-[0-9a-f]{16}@tomex\.com$/);
+    const status = async () => (await owner.query(`select status, detail from deliveries where recipient = 'lost@gone.example'`)).rows[0]; assert.equal((await status()).status, 'accepted');
+    post(['sendmail', '-f', left.from, 'lost@gone.example'], left.raw); // the next provider along, which has no such person
+    await until('the bounce', async () => (await status()).status === 'bounced', 40); assert.match((await status()).detail, /No such person here/);
+    assert.ok((await ada.get('/mail/messages?folder=inbox')).body.items.some((m) => /lost@gone\.example/.test(m.subject + m.preview) || /deliver/i.test(m.subject)));
+    post(['sendmail', '-f', left.from.replace(/.@/, (c) => (c[0] === '0' ? '1@' : '0@')), 'lost@gone.example'], left.raw); // a made-up return address
+    await until('its refusal', async () => (await owner.query(`select 1 from inbound_log where outcome = 'rejected' and recipient like 'bounces+%'`)).rowCount === 1);
   });
-  await check('no setup or reset link appears in the output of either half', async () => {
+  await check('no confirmation or reset link appears in the output of either half', async () => {
     for (const c of [web, worker, smtp]) assert.doesNotMatch(c.log, /token=|#token|setup\?/, c.label);
   });
   await check('database gone: the web answers 5xx and incoming mail is asked to come back; both recover', async () => {
@@ -398,7 +406,7 @@ try {
     await owner.query('create database restored');
     run(`${bin}/pg_restore`, ['--exit-on-error', '-d', dbUrl('owner', '', 'restored'), `${dir}/backup.dump`], { env });
     const copy = await connect('owner', '', 'restored');
-    for (const table of ['users', 'messages', 'attachments', 'deliveries', 'mailbox_assignments', 'audit_log', 'trusted_senders', 'inbound_log', 'settings']) assert.deepEqual((await copy.query(`select count(*), md5(string_agg(t::text, '' order by t::text)) from (select * from ${table}) t`)).rows, (await owner.query(`select count(*), md5(string_agg(t::text, '' order by t::text)) from (select * from ${table}) t`)).rows, table);
+    for (const table of ['users', 'messages', 'attachments', 'deliveries', 'labels', 'category_choices', 'recovery_requests', 'security_events', 'audit_log', 'trusted_senders', 'inbound_log', 'settings']) assert.deepEqual((await copy.query(`select count(*), md5(string_agg(t::text, '' order by t::text)) from (select * from ${table}) t`)).rows, (await owner.query(`select count(*), md5(string_agg(t::text, '' order by t::text)) from (select * from ${table}) t`)).rows, table);
     const [file] = (await copy.query(`select storage_key from attachments where filename = 'survey.pdf' limit 1`)).rows;
     assert.equal(sha(readFileSync(join(dir, 'files-backup', file.storage_key))), sha(big));
     const orphans = (await copy.query('select storage_key from attachments where storage_key is not null')).rows.filter((r) => !existsSync(join(dir, 'files-backup', r.storage_key)) && !r.storage_key.startsWith('up/'));

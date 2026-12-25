@@ -25,7 +25,7 @@ The two halves never connect to each other. They share the database and storage,
 
 ## 2. How the halves trust each other
 
-- **Database:** separate logins, set in `server/src/db/grants.sql`. The mail host can't read password hashes, two-step secrets, recovery keys or session tokens. The web app can't alter mail host reports or quarantine records. Neither can change tables.
+- **Database:** separate logins, set in `server/src/db/grants.sql`. The mail host can't read password hashes, two-step secrets, recovery keys or session tokens. The web app can't alter mail host reports, quarantine records or the operators' log. The operator tools have a third login, `tomex_ops`, that can't read mail, recovery details or secrets, and can't open a session. None can change tables.
 - **Encryption:** production connections to PostgreSQL are encrypted and the certificate is checked.
 - **Status notes:** the mail host reports every 15 seconds, signed with `INTERNAL_SECRET`. The web app ignores unsigned or altered notes, and treats one older than 90 seconds as an outage.
 - **ClamAV** has no password, so it is reachable only from the mail host's own containers.
@@ -43,11 +43,7 @@ The two halves never connect to each other. They share the database and storage,
 
 For outages longer than a few days, run a second `smtp` on another machine and publish it as a second MX record. It needs only the same settings and its own `MAIL_HOST`.
 
-If accepted mail fails 100 times, it is set aside, never deleted, and shown in the control panel. After fixing the cause, run this on the mail host:
-
-```bash
-docker compose --env-file mail.env run --rm worker node server/src/requeue.ts
-```
+If accepted mail fails 100 times, it is set aside, never deleted, and shown by `npm run ops -- status`. After fixing the cause, `npm run ops -- retry` tries it again.
 
 ## 4. Virus checks
 
@@ -59,27 +55,18 @@ docker compose --env-file mail.env run --rm worker node server/src/requeue.ts
 | Clean | Yes | Yes | "Virus-checked" |
 | No longer the file that was checked | No | Returns to Drafts with a notice | "Locked: it no longer matches the file that was checked" |
 
-The holder gets a notice in their inbox when incoming files are late, when they become ready, and when one is removed. Infected files move to the private bucket, which the web app can't open, and are erased after 30 days. The scanner saves the exact bytes it checked under a new name, so replacing an upload afterwards has no effect. Replacing the saved copy, which takes a storage key, locks the file instead (section 10). Incoming mail with an infected file goes to Spam, without the file.
+The person gets a notice in their inbox when incoming files are late, when they become ready, and when one is removed. Infected files move to the private bucket, which the web app can't open, and are erased after 30 days. The scanner saves the exact bytes it checked under a new name, so replacing an upload afterwards has no effect. Replacing the saved copy, which takes a storage key, locks the file instead (section 10). Incoming mail with an infected file goes to Junk, without the file.
 
 ## 5. Password recovery
 
+What each person can recover is in [Getting back in](1-product.md#getting-back-in).
+
 - The **recovery key** works without the mail host.
-- **Recovery email** is queued by the web app and sent by the mail host. The link is created as it is sent, so the queue never holds one. It goes only to the address confirmed at that moment.
+- A **reset link** is queued by the web app and sent by the mail host. The link is created as it is sent, so the queue never holds one. It goes only to the address confirmed at that moment.
 - Failed sends are retried for up to two hours, starting after one minute. Older requests are dropped.
 - The page says when mail is late or off, in the same words whether or not the account exists.
 
-**Setup links**
-
-| | |
-| --- | --- |
-| Made from | 32 random bytes. Only a hash is stored |
-| Works | Once, for 24 hours. Owners and operators can choose 1 to 72 under **Settings** |
-| Stops working | When used, when a newer one is made, and when the mailbox is reassigned, suspended, deactivated or archived |
-| In production | Emailed to the holder only. The mail host makes the link as it sends it, so it is never in the queue, the logs or the control panel |
-| Before the relay works | The control panel refuses to make mailboxes. Only the server's shell can show a link, for the first owner |
-| In development | Shown once in the control panel. Mail that would leave is written to `.data/dev-mail.txt`, which only you can read |
-
-A link is as safe as the inbox it goes to. Use an address the holder already protects with two-step sign-in.
+Links hold 32 random bytes, and only a hash is stored. They work once and expire: password resets after 30 minutes, the lost-phone link after an hour, confirming an address after three days. The mail host makes each link as it sends it, so it is never in the queue or the logs. Outside recovery inboxes can't be confirmed until the relay works.
 
 ## 6. Settings
 
@@ -92,13 +79,13 @@ A link is as safe as the inbox it goes to. Use an address the holder already pro
 | `DATABASE_URL` | `tomex_web`, pooled | `tomex_mail`, direct | S |
 | `DATABASE_CA` (text) or `DATABASE_CA_FILE` | If the provider has its own authority | Same | |
 | `APP_ORIGIN`, `MAIL_DOMAIN`, `MAIL_HOST` | Yes | Yes | |
-| `PUBLIC_SERVICE` | Leave out, or `false` | Same | |
+| `SIGNUP_WORK` | Leave out (16) | No | |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET` | Yes, also while building | Yes | |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Files bucket only | Separate key, both buckets | S |
 | `S3_MAIL_BUCKET` | **No** | Yes | |
 | `OUTBOUND_SMTP_URL`, `DKIM_*`, `INBOUND_TLS_*` | **No** | Yes | S |
 
-The mail host's list is in `mailhost/mail.env.example`. Previews must never use the production database.
+The `tomex_ops` database password belongs on the operator's own machine, in neither half. The mail host's list is in `mailhost/mail.env.example`. Previews must never use the production database.
 
 ### Secrets to set before the first deployment
 
@@ -119,26 +106,27 @@ openssl rand -hex 32 | vercel env add APP_SECRET production --sensitive
 
 Put the value from `internal-secret.txt` into the mail host's `mail.env`, then delete the file. `APP_SECRET` can't be read back from Vercel. To keep a copy, which section 9 recommends, generate it in your password manager and paste it into Vercel instead.
 
-**Changing them later:** `INTERNAL_SECRET` can change at any time; update both halves, and the control panel shows the mail host as silent in between. `APP_SECRET` must not change once people use two-step sign-in, or their codes stop working. Database and storage keys: create the new one, switch, then revoke the old one.
+**Changing them later:** `INTERNAL_SECRET` can change at any time; update both halves, and `ops -- status` shows the mail host as silent in between. `APP_SECRET` must not change once people use two-step sign-in, or their codes stop working. Database and storage keys: create the new one, switch, then revoke the old one.
 
 ## 7. Outside services needed
 
 | Service | Requirements |
 | --- | --- |
-| Domain | Bought by the company, with DNS control. `tomex.com` has not been bought |
+| Domain | Bought by you, with DNS control. `tomex.com` has not been bought |
 | PostgreSQL 16 or newer | Encrypted connections, pooling, point-in-time recovery, near the Vercel region |
 | Object storage | S3-compatible, two private buckets, versioning, keys limited per bucket |
 | Mail host | Always-on Linux with Docker, about 4 GB memory, fixed IP, reverse DNS, **port 25 open inbound**. Confirm before paying |
-| Sending relay | Permits ordinary mail between people, not only automated mail |
+| Sending relay | Permits ordinary mail between members of the public, and keeps Tomex's return address |
+| Lawyer | Reviews the draft terms and privacy pages before strangers sign up |
 | Uptime monitor | Alerts by a route that doesn't depend on Tomex mail |
 
-Vercel's Hobby plan is for personal, non-commercial use, so company email needs a paid plan. Check its terms.
+Vercel's Hobby plan is for personal, non-commercial use, so a public service needs a paid plan. Check its terms.
 
 **Storage rules for the files bucket:** allow only `PUT` from the app's address with the `content-type` header, and expire anything under `up/` after 7 days.
 
 ## 8. First deployment
 
-1. Create the database. As its owner, run `server/src/db/roles.sql` with two new passwords.
+1. Create the database. As its owner, run `server/src/db/roles.sql` with three new passwords.
 2. Create the tables and permissions, using the owner's address:
 
    ```bash
@@ -152,20 +140,8 @@ Vercel's Hobby plan is for personal, non-commercial use, so company email needs 
    ```
 5. Put the web settings into Vercel and deploy.
 6. Check `/api/health` and `/api/health/mail`, then point the uptime monitor at both.
-7. Create the first owner. Run this where the web settings are available, with the web login's database address:
-
-   ```bash
-   DATABASE_URL='<tomex_web address>' NODE_ENV=production npm run admin -- create your.name --holder "Your Name" --contact you@elsewhere.example --purpose "Running Tomex" --role owner
-   ```
-
-   The holder gets the setup link by email once the relay works. Until then it is printed, so run this somewhere that doesn't record its output.
-
-   Then make the second owner: create their mailbox in the control panel, let them finish setup, and change their role to Owner. Check both:
-
-   ```bash
-   DATABASE_URL='<tomex_web address>' NODE_ENV=production npm run admin -- owners
-   ```
-8. Send a 20 MB file between two mailboxes. Attach the harmless [EICAR file](https://www.eicar.org/download-anti-malware-testfile/) and see it caught. Stop the worker, see the alert, restart it.
+7. Sign up for an ordinary account on the site, turn on its two-step sign-in, and make it the operations mailbox (section 12). To let only a small group in at first, close registration once they have signed up.
+8. Send a 20 MB file between two accounts. Attach the harmless [EICAR file](https://www.eicar.org/download-anti-malware-testfile/) and see it caught. Stop the worker, see the alert, restart it.
 9. Restore a backup (section 9) before inviting anyone.
 10. Follow [the infrastructure plan](4-email-infrastructure.md) for outside mail, publishing MX last.
 
@@ -180,7 +156,7 @@ Vercel's Hobby plan is for personal, non-commercial use, so company email needs 
 | Private bucket | Versioning. Holds mail not yet filed, and quarantine | 7 days |
 | `APP_SECRET`, `INTERNAL_SECRET`, DKIM key, `mail.env` | Password manager, held by two people | Always |
 
-**A database backup without `APP_SECRET` locks out everyone with two-step sign-in.** Take the database first and files second: files are never changed in place, so a later copy contains everything the database mentions. Keep deleted file versions for as long as database backups, or old backups will point at missing files. Backups contain private mail, so encrypt them. They also hold the holder history and activity log.
+**A database backup without `APP_SECRET` locks out everyone with two-step sign-in.** Take the database first and files second: files are never changed in place, so a later copy contains everything the database mentions. Keep deleted file versions for as long as database backups, or old backups will point at missing files. Backups contain private mail, so encrypt them. They also hold the operators' log.
 
 ```bash
 pg_dump --format=custom --file="tomex-$(date +%F).dump" '<owner address>'
@@ -208,21 +184,9 @@ pg_dump --format=custom --file="tomex-$(date +%F).dump" '<owner address>'
 
 **Losing the mail host:** nothing on it is unique except `mail.env` and the keys. Start a new one from the backup copies, update the A record and reverse DNS, and stop the old one.
 
-**A locked-out owner**
+**A damaged or replaced file:** `ops -- status` and the operations mailbox say so. Copy that file back from the storage backup under the same name. It is checked again within six hours and unlocks. If nobody expected it, replace the storage keys and check who used them.
 
-| Lost | Way back |
-| --- | --- |
-| Password | Recovery key, or a link to their outside recovery email. Their two-step code is still needed |
-| Phone | A backup code. Otherwise another owner resets access, including two-step sign-in |
-| Password, phone and codes | Another owner resets access. The link goes to the locked-out owner's outside address |
-| Outside inbox as well | Another owner reassigns the mailbox and makes someone else an owner |
-| Every owner | Someone with the server and the `tomex_web` database login makes a new one with the command in section 8. It is logged as "Server shell". Store that login where two people can reach it without Tomex |
-
-The last row means the database login is as powerful as an owner. Protect it like one.
-
-**A damaged or replaced file:** the Overview and the owners' inboxes say so. Copy that file back from the storage backup under the same name. It is checked again within six hours and unlocks. If nobody expected it, replace the storage keys and check who used them.
-
-**A leaked secret:** replace it (section 6). For `APP_SECRET`, reset access for every mailbox, including two-step sign-in. For a database login, end all sessions too.
+**A leaked secret:** replace it (section 6). For `APP_SECRET`, everyone must turn two-step sign-in off and on again, and changing it locks out those who can't, so get advice before acting. For a database login, end all sessions too.
 
 Practise a restore before launch and every three months.
 
@@ -236,10 +200,37 @@ Practise a restore before launch and every three months.
 | Unwanted outgoing mail | `docker compose stop worker`. Mail waits |
 | Trouble with incoming mail | `docker compose stop smtp`. Other providers hold it. Don't remove the MX record, or mail bounces |
 
-**Mailbox states:** releases before `003_company.sql` know only "suspended". They would let the holder of a deactivated mailbox sign in again and reopen it, and they don't require two-step sign-in. If you must go back past it, suspend every deactivated mailbox first.
-
-**Releases before `004_hardening.sql`** don't read the new form of link, so make new setup links after going back. They also give a new holder the old mail without asking, so don't reassign mailboxes until you are forward again. Locked files stay locked.
-
-**The exception:** never go back to a release from before this split (before `002_split.sql`). It doesn't understand locked files. No such release was ever deployed.
+**Releases before `005_public.sql`** were for company mailboxes. That migration removes their roles, holders and setup links, which is the one exception to "add and never remove" above, made because no earlier release was ever deployed. Going back past it means restoring a backup from before it.
 
 A migration that must remove something does it one release later, after the code stops using it.
+
+## 12. Running the service
+
+There is no administration on the website. These tools run from a shell with the `tomex_ops` database login. They can't read, search or open mail, reset a password, or sign in as anyone.
+
+```bash
+npm run ops -- status
+```
+
+On your own machine, put `DATABASE_URL` (the `tomex_ops` address), `INTERNAL_SECRET` and `MAIL_DOMAIN` in the shell first. Anything that changes something needs your name and a reason, and is logged where it can't be edited:
+
+```bash
+npm run ops -- suspend someone --by "Your Name" --reason "Sending spam, report 41"
+```
+
+| Situation | Command |
+| --- | --- |
+| Is everything working? | `status`, `dns` |
+| A wave of fake accounts | `registration close`. Existing accounts carry on. `registration open` afterwards |
+| Someone may be sending spam | `suspects`, `reports`, `account <address>` |
+| Stop their outside mail for a while | `pause-sending <address> --hours 48`, `resume-sending <address>` |
+| Stop the account | `suspend <address>`. Signs it out everywhere and keeps its mail. New mail still arrives. `restore <address>` undoes it |
+| "My message never arrived" | `trace <address>`: times and outcomes, no contents |
+| After an outage | `retry` |
+| A known sender keeps landing in Junk | `trust <domain>`. Works only for mail whose signature proves the domain |
+| Who receives `abuse@`? | `operations-mailbox <address>` |
+| What have operators done? | `log` |
+
+**Every day at first:** `status`, `suspects` and `reports`, and read the operations mailbox.
+
+The name given with `--by` is a statement, not proof. Whoever holds the `tomex_ops` login can type any name, so give it to few people.

@@ -103,7 +103,7 @@ export const mailRoutes: Routes = (app, ctx) => {
       .type(type)
       .header('content-disposition', disposition)
       .header('content-security-policy', "default-src 'none'; sandbox")
-      // Not kept by the browser, so a mailbox that changes hands leaves nothing behind on the old holder's device.
+      // Not kept by the browser, so signing out leaves nothing behind on a shared computer.
       .header('cache-control', 'private, no-store')
       .header('content-length', file.data.length) // a transfer that is cut short fails instead of looking complete
       .header('repr-digest', `sha-256=:${Buffer.from(file.sha256, 'hex').toString('base64')}:`)

@@ -51,7 +51,7 @@ export function TwoStep() {
   const finish = () => { setStart(null); setCodes(null); refresh(); };
   return (
     <Section title="Two-step sign-in" about="A code from your phone as well as your password. It’s optional, and the best protection your account can have.">
-      {me.twoStepOffAt && <Notice kind="bad"><p><b>Someone asked to turn this off on {fullDate(me.twoStepOffAt)}.</b> They have your password and recovery key. If it wasn’t you, stop it, then change both.</p>
+      {me.twoStepOffAt && <Notice kind="bad"><p><b>This will be turned off on {fullDate(me.twoStepOffAt)}, because someone asked.</b> They had your password and recovery key. If it wasn’t you, stop it, then change both.</p>
         <Button kind="small" style={{ marginTop: 8 }} busy={keep.busy} onClick={() => keep.run(async () => { await post('/account/two-step/keep'); await refresh(); toast('Two-step sign-in stays on'); })}>Keep two-step sign-in on</Button></Notice>}
       <div className="row wrap"><span className={`tag ${me.twoStep ? 'good' : 'warn'}`}>{me.twoStep ? 'On' : 'Off'}</span>{me.twoStep && <span className="small muted">{plural(me.backupCodesLeft, 'backup code')} left</span>}</div>
       {!me.twoStep && <p>Without it, anyone who learns your password can read your mail and reset your accounts elsewhere. You’ll need an authenticator app, such as the one in your phone’s password manager.</p>}

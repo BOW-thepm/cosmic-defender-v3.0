@@ -1,32 +1,30 @@
 # Brand and design system
 
-The idea is the letter itself. Every address gets its own perforated **stamp**, drawn from the address, so people are recognisable without photos. That is the one bold element; everything around it stays quiet.
+Clean white surfaces on a light blue-grey background, with Tomex blue for the brand, the main button and anything unread. Everything else stays quiet.
 
-## Colour
-
-Tokens live in `web/src/styles/base.css`. Dark mode is chosen separately, not inverted.
+This follows the written description of the reference screenshot. **The screenshot itself wasn't available while this was built**, so colours and proportions still need comparing with it. Colours are all in one block at the top of `web/src/styles/base.css`.
 
 | Token | Light | Dark | Used for |
 | --- | --- | --- | --- |
-| `--paper` | `#e4ecf4` | `#0e1628` | Page and folder background |
-| `--sheet` | `#fbfdfe` | `#162036` | Reading surface |
-| `--ink` | `#172243` | `#e5ecf6` | Text |
-| `--action` | `#172243` | `#f2b01e` | The main button |
-| `--mark` | `#f2b01e` | `#f2b01e` | Unread and brand accent |
-| `--link` | `#24479a` | `#9cbcf5` | Links and focus rings |
+| `--brand` | `#1a56c4` | `#3b78e7` | Logo |
+| `--paper` | `#eaf1f8` | `#0d1526` | Page and folder background |
+| `--sheet` | `#ffffff` | `#141e33` | Reading surface |
+| `--ink` | `#14213d` | `#e6edf8` | Text |
+| `--action`, `--mark` | `#1a56c4` | `#7aa9f7` | Main button; unread and selected |
+| `--link` | `#1a56c4` | `#93b9fa` | Links and focus rings |
 | `--danger`, `--ok`, `--warn` | | | Status, always with words |
 
-Premium accents (sea, brick, plum) replace only the action and mark colours.
+Accent colours (sea, brick, plum) replace only the action and mark colours. Dark mode is chosen separately, not inverted.
 
 ## Type, shape and movement
 
 - Schibsted Grotesk, self-hosted, for everything. Body 15px, page titles 28px. Inputs are 16px on phones so iOS doesn't zoom.
-- Corners: 6px small, 10px controls, 16px surfaces.
+- Corners: 8px small, 12px controls, 18px surfaces. People are round initials, coloured from their address.
 - Movement only answers an action, and stops when the system asks for reduced motion.
 
 ## Components
 
-`web/src/ui.tsx` holds buttons, fields, dialogs, notices, meters and empty states; `web/src/stamp.tsx` the stamp and logo.
+`web/src/ui.tsx` holds buttons, fields, dialogs, notices, meters and empty states; `web/src/brand.tsx` the logo and initials.
 
 ## Writing
 
