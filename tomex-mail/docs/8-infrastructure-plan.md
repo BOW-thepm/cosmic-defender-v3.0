@@ -1,5 +1,7 @@
 # Production infrastructure plan
 
+> **Set aside for now.** The first deployment is for one person. Use the [personal deployment plan](9-personal-plan.md). This plan applies only if Tomex is later opened to the public.
+
 Phase B, for review. **Nothing here has been bought, configured, deployed or approved by any provider.** The application and its design stay as they are.
 
 ## 1. The short version
@@ -266,7 +268,7 @@ Each signed-in request runs in a transaction that begins with `select set_config
 
 ## 5. DNS plan for tomexmail.com
 
-I couldn't look the domain up from here, so **ownership and current records are unconfirmed**. "Pending" means the value doesn't exist until that service is set up.
+The domain was registered on 25 December 2026 and its DNS is at Cloudflare, with no records yet. See [what the registry shows](9-personal-plan.md#2-the-domain). "Pending" means the value doesn't exist until that service is set up.
 
 | Step | Type | Name | Value | Source |
 | --- | --- | --- | --- | --- |

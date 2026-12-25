@@ -65,4 +65,5 @@ All in [`.env.example`](.env.example), with the mail host's in [`mailhost/mail.e
 - [Deployment, operation, backup and recovery](docs/6-deployment.md)
 - [Quality report and known limits](docs/5-quality.md)
 - [Production-readiness audit](docs/7-production-readiness.md)
-- [Production infrastructure plan: providers, costs, risks and sequence](docs/8-infrastructure-plan.md)
+- [Personal deployment plan: the current plan](docs/9-personal-plan.md)
+- [Public infrastructure plan: set aside for now](docs/8-infrastructure-plan.md)
