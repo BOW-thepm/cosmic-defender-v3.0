@@ -1,5 +1,6 @@
 import { AlertCircle, Check, Copy, Eye, EyeOff, Info, X, type LucideIcon } from 'lucide-react';
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router';
 import { ApiError } from './api.ts';
 
@@ -54,31 +55,45 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
 }
 
 /** A trigger plus a list of actions. Arrow keys move, Escape closes and returns focus. */
-export function Menu({ trigger, children, align = 'left', up, wide }: { trigger: (props: { onClick: () => void; 'aria-expanded': boolean; 'aria-haspopup': 'menu' }) => ReactNode; children: ReactNode; align?: 'left' | 'right'; up?: boolean; wide?: boolean }) {
+/** `float` puts the menu above the page, for buttons inside something that scrolls or clips. It closes when the page scrolls. */
+export function Menu({ trigger, children, align = 'left', up, wide, float }: { trigger: (props: { onClick: () => void; 'aria-expanded': boolean; 'aria-haspopup': 'menu' }) => ReactNode; children: ReactNode; align?: 'left' | 'right'; up?: boolean; wide?: boolean; float?: boolean }) {
   const [open, setOpen] = useState(false);
+  const [spot, setSpot] = useState<CSSProperties>({});
   const box = useRef<HTMLDivElement>(null);
-  const close = useCallback((refocus = false) => { setOpen(false); if (refocus) box.current?.querySelector<HTMLElement>('button')?.focus(); }, []);
+  const menu = useRef<HTMLDivElement>(null);
+  const close = useCallback((refocus = false) => { setOpen(false); if (refocus) box.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true }); }, []);
+  const toggle = () => {
+    if (float && !open) {
+      const b = box.current!.getBoundingClientRect(), below = innerHeight - b.bottom;
+      setSpot({ position: 'fixed', right: Math.max(8, innerWidth - b.right), ...(below < 320 && b.top > below ? { bottom: innerHeight - b.top + 4 } : { top: b.bottom + 4 }) });
+    }
+    setOpen(!open);
+  };
   useEffect(() => {
     if (!open) return;
-    const items = () => [...(box.current?.querySelectorAll<HTMLElement>('.menu button, .menu a') ?? [])];
+    const items = () => [...(menu.current?.querySelectorAll<HTMLElement>('button, a') ?? [])];
     items()[0]?.focus({ preventScroll: true });
-    const outside = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) close(); };
+    const outside = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node) && !menu.current?.contains(e.target as Node)) close(); };
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.stopPropagation(); close(true); }
+      if (e.key === 'Tab' && float) close(true);
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
         const list = items(), i = list.indexOf(document.activeElement as HTMLElement);
         list[(i + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length]?.focus();
       }
     };
+    const moved = (e: Event) => { if (float && !menu.current?.contains(e.target as Node)) close(); };
     document.addEventListener('pointerdown', outside);
     document.addEventListener('keydown', key, true);
-    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', key, true); };
-  }, [open, close]);
+    addEventListener('scroll', moved, true); addEventListener('resize', moved);
+    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', key, true); removeEventListener('scroll', moved, true); removeEventListener('resize', moved); };
+  }, [open, close, float]);
+  const body = open && <div ref={menu} className={`menu ${wide ? 'wide' : ''}`} style={float ? spot : { [align]: 0, [up ? 'bottom' : 'top']: 'calc(100% + 6px)' }} onClick={() => close(true)}>{children}</div>;
   return (
     <div ref={box} style={{ position: 'relative' }}>
-      {trigger({ onClick: () => setOpen(!open), 'aria-expanded': open, 'aria-haspopup': 'menu' })}
-      {open && <div className={`menu ${wide ? 'wide' : ''}`} style={{ [align]: 0, [up ? 'bottom' : 'top']: 'calc(100% + 6px)' }} onClick={() => close(true)}>{children}</div>}
+      {trigger({ onClick: toggle, 'aria-expanded': open, 'aria-haspopup': 'menu' })}
+      {float ? body && createPortal(body, document.body) : body}
     </div>
   );
 }

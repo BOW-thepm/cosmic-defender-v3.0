@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, CalendarClock, ChevronDown, LoaderCircle, Paperclip, Send, Trash2, X } from 'lucide-react';
+import { ArrowLeft, CalendarClock, ChevronDown, Ellipsis, FileCheck, LoaderCircle, Maximize2, Minimize2, Paperclip, Send, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { api, get, post, useConfig, useMe, type FileInfo, type Message, type Person } from '../api.ts';
 import { bytes, fullDate, isEmail, who } from '../format.ts';
 import { Avatar } from '../brand.tsx';
-import { Button, Dialog, Field, IconButton, LoadError, Menu, Notice, Skeletons, useTitle, useToast } from '../ui.tsx';
+import { keep, recall } from '../session.ts';
+import { Button, Dialog, Field, IconButton, LoadError, Menu, Notice, Skeletons, useToast } from '../ui.tsx';
 import { EditorContent, Toolbar, useRichText } from './editor.tsx';
 import { SCAN, upload, useScans } from './files.tsx';
 import { MessageBody } from './reader.tsx';
@@ -63,15 +64,30 @@ function Recipients({ label, value, onChange, domain, autoFocus, children, inval
   );
 }
 
-export function Compose({ id, box }: { id: string; box: Box }) {
-  const { data, error, isPending, refetch } = useQuery({ queryKey: ['draft', id], queryFn: () => get<Message>(`/mail/messages/${id}`), staleTime: Infinity, gcTime: 0 });
-  if (isPending) return <div className="reader" style={{ padding: 32 }}><Skeletons rows={5} height={40} /></div>;
-  if (error || data.folder !== 'drafts') return <div className="reader"><LoadError error={error ?? new Error('This message has already been sent.')} retry={() => refetch()} /></div>;
-  return <Writer key={id} draft={data} box={box} />;
+const phone = matchMedia('(max-width: 799px)');
+function usePhone() {
+  const [is, setIs] = useState(phone.matches);
+  useEffect(() => { const h = () => setIs(phone.matches); phone.addEventListener('change', h); return () => phone.removeEventListener('change', h); }, []);
+  return is;
 }
 
-function Writer({ draft, box }: { draft: Message; box: Box }) {
-  useTitle(draft.subject || 'New message');
+/** Writing happens in a window over the mail, so the inbox or the message being answered stays in view. On phones it's the whole screen. */
+export function Compose({ id, box }: { id: string; box: Box }) {
+  const { data, error, isPending, refetch } = useQuery({ queryKey: ['draft', id], queryFn: () => get<Message>(`/mail/messages/${id}`), staleTime: Infinity, gcTime: 0 });
+  const [large, setLarge] = useState(recall('compose') === 'large');
+  const size = () => { keep('compose', large ? '' : 'large'); setLarge(!large); };
+  const lost = error || (data && data.folder !== 'drafts');
+  return <>
+    {large && <div className="scrim" />}
+    <div className={`composer ${large ? 'large' : ''}`}>
+      {isPending || lost ? <div className="reader"><div className="reader-bar"><b className="grow">New message</b><IconButton icon={X} label="Close" edge="right" onClick={box.stopWriting} /></div>{lost ? <LoadError error={error ?? new Error('This message has already been sent.')} retry={() => refetch()} /> : <div style={{ padding: 24 }}><Skeletons rows={5} height={36} /></div>}</div>
+      : <Writer key={id} draft={data} box={box} large={large} onSize={size} />}
+    </div>
+  </>;
+}
+
+function Writer({ draft, box, large, onSize }: { draft: Message; box: Box; large: boolean; onSize: () => void }) {
+  const small = usePhone();
   const config = useConfig();
   const me = useMe();
   const client = useQueryClient();
@@ -124,11 +140,13 @@ function Writer({ draft, box }: { draft: Message; box: Box }) {
       setTimeout(() => { if (!mounted.current && !over.current) finish(); });
     };
     function finish() {
-      const v = latest.current;
-      const blank = !v.to.length && !v.cc.length && !v.bcc.length && !v.subject && !filesRef.current.length && !draft.quotedHtml && !v.html.replace(/<[^>]+>/g, '').replace(me.signatureHtml.replace(/<[^>]+>/g, ''), '').trim();
-      (blank ? post('/mail/act', { ids: [draft.id], action: 'delete' }) : save()).catch(() => {}).then(refresh);
+      (blank() ? post('/mail/act', { ids: [draft.id], action: 'delete' }) : save()).catch(() => {}).then(refresh);
     }
   }, []);
+  const blank = () => {
+    const v = latest.current;
+    return !v.to.length && !v.cc.length && !v.bcc.length && !v.subject && !filesRef.current.length && !draft.quotedHtml && !v.html.replace(/<[^>]+>/g, '').replace(me.signatureHtml.replace(/<[^>]+>/g, ''), '').trim();
+  };
 
   const attach = async (list: Iterable<File>) => {
     for (const file of list) {
@@ -176,28 +194,34 @@ function Writer({ draft, box }: { draft: Message; box: Box }) {
   };
   const discard = async () => { await saving.current.catch(() => {}); over.current = true; act([draft.id], 'trash'); box.stopWriting(); };
 
+  const keepDraft = async () => { if (blank()) { toast('Nothing to save yet'); return; } try { await save(); toast('Saved to Drafts'); box.stopWriting(); } catch (e) { setProblem({ message: (e as Error).message }); } };
+  const title = f.subject.trim() || (draft.quotedHtml ? 'Reply' : 'New message');
+
   const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1); tomorrow.setHours(8, 0, 0, 0);
   const monday = new Date(tomorrow); monday.setDate(monday.getDate() + ((8 - monday.getDay()) % 7 || (tomorrow.getDay() === 1 ? 7 : 0)));
   if (!editor) return null;
+  const sender = (
+    <div className="send-split">
+      <Button kind="primary" busy={sending} onClick={() => send()}><Send size={17} />Send</Button>
+      <Menu up={!small} align={small ? 'right' : 'left'} trigger={(p) => <button type="button" className="btn primary" aria-label="Send later" {...p}><ChevronDown size={17} /></button>}>
+        <button type="button" onClick={() => send(tomorrow)}><CalendarClock size={17} />Tomorrow at 8:00</button>
+        <button type="button" onClick={() => send(monday)}><CalendarClock size={17} />Monday at 8:00</button>
+        <button type="button" onClick={() => setScheduling(true)}><CalendarClock size={17} />Choose a time</button>
+      </Menu>
+    </div>
+  );
   return (
     <section className={`reader writer ${dragging ? 'dragging' : ''}`} aria-label="Compose a message"
       onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }}
       onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true); } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }}
       onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); setDragging(false); attach(e.dataTransfer.files); } }}>
-      <div className="reader-bar">
-        <IconButton icon={ArrowLeft} label="Save and close" onClick={box.stopWriting} />
-        <span className="small muted" role="status">{{ saved: 'Saved to drafts', dirty: 'Saving', saving: 'Saving', failed: 'Not saved. Trying again when you type' }[state]}</span>
-        <span className="grow" />
-        <IconButton icon={Trash2} label="Discard draft" edge="right" onClick={discard} />
-        <div className="send-split">
-          <Button kind="primary" busy={sending} onClick={() => send()}><Send size={17} />Send</Button>
-          <Menu align="right" trigger={(p) => <button type="button" className="btn primary" aria-label="Send later" {...p}><ChevronDown size={17} /></button>}>
-              <button type="button" onClick={() => send(tomorrow)}><CalendarClock size={17} />Tomorrow at 8:00</button>
-              <button type="button" onClick={() => send(monday)}><CalendarClock size={17} />Monday at 8:00</button>
-              <button type="button" onClick={() => setScheduling(true)}><CalendarClock size={17} />Choose a time</button>
-          </Menu>
-        </div>
-      </div>
+      <header className="write-bar">
+        {small && <IconButton icon={ArrowLeft} label="Save and close" onClick={box.stopWriting} />}
+        <div className="grow"><h2 className="cut">{title}</h2><span className="small muted" role="status">{{ saved: 'Saved to Drafts', dirty: 'Saving', saving: 'Saving', failed: 'Not saved. Trying again when you type' }[state]}</span></div>
+        {small ? <><IconButton icon={Paperclip} label="Attach files" onClick={() => picker.current!.click()} />{sender}
+          <Menu align="right" trigger={(p) => <IconButton icon={Ellipsis} label="Draft options" edge="right" {...p} />}><button type="button" onClick={keepDraft}><FileCheck size={17} />Save draft</button><button type="button" onClick={discard}><Trash2 size={17} />Discard draft</button></Menu></>
+        : <><IconButton icon={large ? Minimize2 : Maximize2} size={17} label={large ? 'Smaller window' : 'Larger window'} edge="right" onClick={onSize} /><IconButton icon={X} label="Save and close" edge="right" onClick={box.stopWriting} /></>}
+      </header>
       <div className="reader-scroll">
         <div className="write-fields">
           <Recipients label="To" value={f.to} onChange={(to) => update({ to })} domain={domain} autoFocus={!f.to.length} invalid={problem?.field === 'to'}>{!more && <button type="button" className="link-btn small" onClick={() => setMore(true)}>Cc, Bcc</button>}</Recipients>
@@ -223,12 +247,15 @@ function Writer({ draft, box }: { draft: Message; box: Box }) {
         )}
         {files.some((a) => a.scan === 'pending' || a.scan === 'failed') && <p className="small muted pad">You can send now. Your message leaves once its files pass the virus check.</p>}
       </div>
-      <div className="write-foot">
-        <Toolbar editor={editor} />
+      <input ref={picker} type="file" multiple hidden onChange={(e) => { if (e.target.files) attach([...e.target.files]); e.target.value = ''; }} />
+      <div className="write-tools"><Toolbar editor={editor} /></div>
+      {!small && <div className="write-foot">
+        {sender}
+        <Button kind="quiet" onClick={() => picker.current!.click()}><Paperclip size={18} />Attach files</Button>
         <span className="grow" />
-        <input ref={picker} type="file" multiple hidden onChange={(e) => { if (e.target.files) attach([...e.target.files]); e.target.value = ''; }} />
-        <Button kind="quiet small" onClick={() => picker.current!.click()}><Paperclip size={18} />Attach</Button>
-      </div>
+        <Button kind="quiet" onClick={keepDraft}>Save draft</Button>
+        <IconButton icon={Trash2} label="Discard draft" edge="right" onClick={discard} />
+      </div>}
       {dragging && <div className="drop">Drop files to attach them</div>}
       {askSubject && <Dialog title="Send without a subject?" onClose={() => setAskSubject(null)}><p>A subject helps people find your message later.</p><div className="actions"><Button onClick={() => setAskSubject(null)}>Add a subject</Button><Button kind="primary" onClick={() => send(askSubject.at, true)}>Send anyway</Button></div></Dialog>}
       {scheduling && <Schedule onClose={() => setScheduling(false)} onPick={(d) => { setScheduling(false); send(d); }} />}

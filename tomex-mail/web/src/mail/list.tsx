@@ -1,6 +1,6 @@
-import { Archive, ArrowLeft, ArrowRight, Bookmark, ChevronLeft, ChevronRight, Club, Flag, ListFilter, Mail, MailOpen, Paperclip, Search, ShieldCheck, Star, Tag, Trash2, Undo2, UserRound, X, type LucideIcon } from 'lucide-react';
+import { Archive, ArrowLeft, ArrowRight, Bookmark, Check, ChevronLeft, ChevronRight, Club, Ellipsis, Flag, Inbox, ListFilter, Mail, MailOpen, Paperclip, ShieldCheck, SquareCheck, Star, Tag, Trash2, Undo2, UserRound, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { api, useCounts, useMe, type Summary } from '../api.ts';
 import { dayGroup, shortDate, who } from '../format.ts';
 import { Avatar } from '../brand.tsx';
@@ -8,37 +8,6 @@ import { Button, Dialog, Empty, IconButton, LoadError, Menu, useAction } from '.
 import { labelColor, useAct, useList, type Action, type useBox } from './shared.ts';
 
 type Box = ReturnType<typeof useBox>;
-
-/** What's typed in the search box. The box is in the header and its shortcuts are above the results, so they share this. */
-export function useSearch(box: Box) {
-  const navigate = useNavigate();
-  const [text, setText] = useState(box.q);
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => setText(box.q), [box.q]);
-  useEffect(() => { if (box.box === 'search' && !box.q) input.current?.focus(); }, [box.box, box.q]);
-  const go = (q: string) => navigate(q.trim() ? `/mail/search?q=${encodeURIComponent(q.trim())}` : '/mail/inbox');
-  return { text, setText, input, go, add: (op: string) => { setText((t) => `${t.trim()} ${op}`.trim()); input.current?.focus(); } };
-}
-export type SearchState = ReturnType<typeof useSearch>;
-
-export function SearchBar({ box, search: { text, setText, input, go } }: { box: Box; search: SearchState }) {
-  return (
-    <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); go(text); }}>
-      <Search size={19} aria-hidden />
-      <input ref={input} id="mail-search" type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search mail" aria-label="Search mail" autoComplete="off" enterKeyHint="search" />
-      {(text || box.box === 'search') && <IconButton icon={X} label="Clear search" edge="right" size={18} onClick={() => { setText(''); go(''); }} />}
-      <button type="submit" className="sr">Search</button>
-    </form>
-  );
-}
-
-function SearchOps({ search: { text, go, add } }: { search: SearchState }) {
-  return (
-    <div className="search-ops" role="group" aria-label="Narrow the search">
-      {[['Sender', 'from:'], ['Recipient', 'to:'], ['Subject', 'subject:'], ['Has files', 'has:attachment'], ['Unread', 'is:unread'], ['Starred', 'is:starred']].map(([l, op]) => <button key={op} type="button" onClick={() => (op!.endsWith(':') ? add(op!) : go(`${text} ${op}`))}>{l}</button>)}
-    </div>
-  );
-}
 
 const EMPTY: Record<string, [string, string]> = {
   inbox: ['Your inbox is clear', 'New mail lands here. Write to someone with a Tomex address to start a conversation.'],
@@ -84,11 +53,16 @@ function Row({ m, active, picked, picking, onPick, onOpen, box }: { m: Summary; 
   const name = outgoing ? (m.to.length ? `To ${m.to.map(who).join(', ')}` : 'No recipient yet') : m.from.address === me.address ? 'Me' : who(m.from);
   const unread = !m.isRead && !outgoing;
   const canTrash = !['trash', 'outbox'].includes(m.folder);
-  const received = !outgoing && m.from.address !== me.address;
-  const quick: [LucideIcon, string, Action, string][] = m.folder === 'trash' ? [[Undo2, 'Restore', 'restore', '']] : m.folder === 'spam' ? [[ShieldCheck, 'Not junk', 'not_spam', '']] : !received ? [] : [
-    ...(m.folder === 'inbox' ? [m.category === 'social' ? [UserRound, 'Move to Primary', 'primary', 'to-social'] : [Club, 'Move to Social', 'social', 'to-social']] as [LucideIcon, string, Action, string][] : []),
-    [Flag, 'Move to Junk', 'spam', 'to-junk'],
-  ];
+  const received = !outgoing && m.from.address !== me.address, movable = ['inbox', 'archive'].includes(m.folder), gone = ['trash', 'spam'].includes(m.folder);
+  const more = ([
+    [Undo2, 'Restore', 'restore', m.folder === 'trash'], [ShieldCheck, 'Not junk', 'not_spam', m.folder === 'spam'],
+    [Archive, 'Archive', 'archive', m.folder === 'inbox'], [Inbox, 'Move to Inbox', 'inbox', m.folder === 'archive'],
+    [m.isRead ? Mail : MailOpen, m.isRead ? 'Mark as unread' : 'Mark as read', m.isRead ? 'unread' : 'read', !outgoing],
+    [Bookmark, m.isImportant ? 'Not important' : 'Mark as important', m.isImportant ? 'unimportant' : 'important', !gone && m.folder !== 'outbox'],
+    [m.category === 'social' ? UserRound : Club, m.category === 'social' ? 'Move to Primary' : 'Move to Social', m.category === 'social' ? 'primary' : 'social', received && m.folder === 'inbox'],
+    [Flag, 'Move to Junk', 'spam', received && movable],
+    [Trash2, gone ? 'Delete for good' : 'Move to Trash', gone ? 'delete' : 'trash', m.folder !== 'outbox'],
+  ] as [LucideIcon, string, Action, boolean][]).filter((x) => x[3]);
   const swipe = useSwipe(m, canTrash && !picking, () => act([m.id], 'archive'), () => act([m.id], 'trash'));
   return (
     <li className={`mail-row ${unread ? 'unread' : ''} ${active ? 'active' : ''} ${picked ? 'picked' : ''}`} data-id={m.id}>
@@ -102,18 +76,16 @@ function Row({ m, active, picked, picking, onPick, onOpen, box }: { m: Summary; 
           <span className="mail-row-top"><span className="who cut">{unread && <span className="sr">Unread. </span>}{name}</span>{m.isImportant && <Bookmark size={15} fill="currentColor" aria-label="Important" className="imp" />}<time dateTime={m.sendAt ?? m.date}>{m.sendAt ? `Sends ${shortDate(m.sendAt)}` : shortDate(m.date)}</time></span>
           <span className="subject cut">{m.subject || '(no subject)'}</span>
           <span className="preview">{m.preview || 'No text'}</span>
-          {(m.category === 'social' && box.box === 'inbox' && !box.tab || m.labels.length > 0 || m.attachmentCount > 0 || m.undelivered || (box.box === 'search' && m.folder !== 'inbox')) && (
-            <span className="mail-row-tags">
-              {m.category === 'social' && box.box === 'inbox' && !box.tab && <span className="tag"><Club size={13} aria-hidden />Social</span>}
-              {m.undelivered && <span className="tag bad">Not delivered</span>}
-              {box.box === 'search' && m.folder !== 'inbox' && <span className="tag">In {m.folder === 'spam' ? 'junk' : m.folder}</span>}
-              {m.labels.map((id) => labels.find((l) => l.id === id)).filter((l) => l !== undefined).map((l) => <span className="tag" key={l.id}><i className="dot" style={{ background: labelColor(l.color) }} />{l.name}</span>)}
-              {m.attachmentCount > 0 && <span className="tag"><Paperclip size={13} aria-hidden />{m.attachmentCount}<span className="sr"> attachments</span></span>}
-            </span>
-          )}
+          <span className="marks">
+            {m.undelivered && <span className="tag bad">Not delivered</span>}
+            {box.box === 'search' && m.folder !== 'inbox' && <span className="tag">In {m.folder === 'spam' ? 'junk' : m.folder}</span>}
+            {m.category === 'social' && box.box === 'inbox' && !box.tab && <span title="Social"><Club size={15} aria-hidden /><span className="sr">Social</span></span>}
+            {m.labels.map((id) => labels.find((l) => l.id === id)).filter((l) => l !== undefined).map((l) => <span key={l.id} title={l.name}><i className="dot" style={{ background: labelColor(l.color) }} /><span className="sr">{l.name}</span></span>)}
+            {m.attachmentCount > 0 && <span title={`${m.attachmentCount} attached`}><Paperclip size={15} aria-hidden /><span className="sr">{m.attachmentCount} attached</span></span>}
+          </span>
         </button>
         <button type="button" className={`star ${m.isStarred ? 'on' : ''}`} aria-pressed={m.isStarred} aria-label={m.isStarred ? 'Remove star' : 'Add star'} onClick={() => act([m.id], m.isStarred ? 'unstar' : 'star')}><Star size={18} fill={m.isStarred ? 'currentColor' : 'none'} /></button>
-        <span className="quick">{quick.map(([Icon, label, action, tone]) => <button key={action} type="button" className={tone} aria-label={label} title={label} onClick={() => act([m.id], action)}><Icon size={action === 'spam' ? 15 : 17} fill={action === 'spam' ? 'currentColor' : 'none'} aria-hidden /></button>)}</span>
+        {more.length > 0 && <span className="more"><Menu float trigger={(p) => <button type="button" className="icon-btn" aria-label={`More for ${m.subject || 'this message'}`} title="More" {...p}><Ellipsis size={19} aria-hidden /></button>}>{more.map(([Icon, label, action]) => <button key={action} type="button" onClick={() => act([m.id], action)}><Icon size={17} aria-hidden />{label}</button>)}</Menu></span>}
       </div>
     </li>
   );
@@ -128,7 +100,7 @@ export function LabelMenuItems({ current, onToggle }: { current: (id: string) =>
   </>;
 }
 
-export function List({ box, search }: { box: Box; search: SearchState }) {
+export function List({ box }: { box: Box }) {
   const list = useList(box.query, box.box !== 'search' || Boolean(box.q));
   const { act, refresh } = useAct();
   const counts = useCounts();
@@ -149,8 +121,14 @@ export function List({ box, search }: { box: Box; search: SearchState }) {
   // J, K and "next after archiving" can walk onto another page.
   const onPage = box.id ? pages.findIndex((p) => p.items.some((m) => m.id === box.id)) : -1;
   useEffect(() => { if (onPage >= 0 && onPage !== page) goTo(onPage); }, [box.id, onPage]);
-  // The narrow and wide lists scroll differently, so bring the open message back into view.
-  useEffect(() => { if (box.id) scroller.current?.querySelector(`[data-id="${box.id}"]`)?.scrollIntoView({ block: 'nearest' }); }, [Boolean(box.id)]);
+  // The list waits behind an open message, where it was. Closing gives focus back to that message; it only scrolls if J or K went further.
+  const last = useRef('');
+  useEffect(() => {
+    if (box.id) { last.current = box.id; return; }
+    const row = last.current && scroller.current?.querySelector<HTMLElement>(`[data-id="${last.current}"]`);
+    last.current = '';
+    if (row) { row.scrollIntoView({ block: 'nearest' }); if (!box.compose) row.querySelector<HTMLElement>('.mail-row-body')?.focus({ preventScroll: true }); }
+  }, [box.id]);
 
   const first = pages.slice(0, page).reduce((n, p) => n + p.items.length, 0) + 1;
   const known = box.filter || box.tab ? undefined : box.box === 'starred' || box.box === 'important' ? counts?.[box.box] : counts?.folders[box.box]?.total;
@@ -186,7 +164,7 @@ export function List({ box, search }: { box: Box; search: SearchState }) {
   let group = '';
 
   return (
-    <section className="list" aria-label={box.name}>
+    <section className={`list ${picked.size ? 'picking' : ''}`} aria-label={box.name}>
       <div className="list-head">
         {picked.size ? (
           <div className="bulk" role="toolbar" aria-label="Actions for selected messages">
@@ -198,10 +176,11 @@ export function List({ box, search }: { box: Box; search: SearchState }) {
         ) : (
           <div className="list-title">
             <div className="grow"><h1 className="cut">{box.name}</h1><p className="cut">{box.about}</p></div>
-            {items.length > 0 && <Button kind="quiet small" className="select-all" onClick={() => setPicked(new Set(items.map((m) => m.id)))}>Select all</Button>}
             {(inTrash || inSpam) && items.length > 0 && <Button kind="quiet small" onClick={() => setEmptying(true)}>Empty {called}</Button>}
-            {f !== 'search' && <Menu align="right" trigger={(p) => <IconButton icon={ListFilter} label="Filter" edge="right" aria-pressed={Boolean(box.filter)} {...p} />}>
-              {[['', 'All messages'], ['unread', 'Unread'], ['attachments', 'With files']].map(([v, l]) => <button key={v} type="button" role="menuitemradio" aria-checked={box.filter === v} onClick={() => box.setFilter(v!)}>{l}</button>)}
+            {(f !== 'search' || items.length > 0) && <Menu align="right" trigger={(p) => <IconButton icon={ListFilter} label="Filter and select" edge="right" aria-pressed={Boolean(box.filter)} {...p} />}>
+              {f !== 'search' && [['', 'All messages'], ['unread', 'Unread'], ['attachments', 'With files']].map(([v, l]) => <button key={v} type="button" role="menuitemradio" aria-checked={box.filter === v} onClick={() => box.setFilter(v!)}><Check size={17} aria-hidden style={{ opacity: box.filter === v ? 1 : 0 }} />{l}</button>)}
+              {f !== 'search' && items.length > 0 && <hr />}
+              {items.length > 0 && <button type="button" onClick={() => setPicked(new Set(items.map((m) => m.id)))}><SquareCheck size={17} aria-hidden />Select all</button>}
             </Menu>}
             {items.length > 0 && <div className="pager"><span className="num">{range}</span><IconButton icon={ChevronLeft} label="Newer messages" edge="right" disabled={page === 0} onClick={newer} /><IconButton icon={ChevronRight} label="Older messages" edge="right" disabled={!canGo || list.isFetchingNextPage} onClick={older} /></div>}
           </div>
@@ -209,17 +188,16 @@ export function List({ box, search }: { box: Box; search: SearchState }) {
         {f === 'inbox' && !picked.size && <div className="cats" role="tablist" aria-label="Inbox categories">
           {[['', 'All'], ['primary', 'Primary'], ['social', 'Social']].map(([v, l]) => <button key={v} type="button" role="tab" aria-selected={box.tab === v} onClick={() => box.setTab(v!)}>{l}{v === 'social' && socialUnread ? <span className="num">{socialUnread}<span className="sr"> unread</span></span> : null}</button>)}
         </div>}
-        {f === 'search' && <SearchOps search={search} />}
         {filterName && <div className="filter-on"><span>Showing: {filterName.toLowerCase()}</span><button type="button" className="link-btn" onClick={() => box.setFilter('')}>Show all</button></div>}
       </div>
       <div className="list-scroll" id="mail-list" ref={scroller}>
         {f === 'search' && !box.q ? (
-          <Empty title="Search your mail">Try a name, a word from the message, or combine them: from:sarah subject:“lake” has:attachment</Empty>
+          <Empty title="Search your mail">Type a name or a word from the message. Use the button in the search box to look by sender, date or folder.</Empty>
         ) : list.isPending || (!items.length && list.hasNextPage) ? (
           <ul role="status" aria-label="Loading messages">{Array.from({ length: 7 }, (_, i) => <li key={i} className="mail-row"><div className="mail-row-in"><div className="skeleton" style={{ width: 40, height: 40, borderRadius: 99 }} /><div className="grow stack tight"><div className="skeleton" style={{ height: 14, width: '45%' }} /><div className="skeleton" style={{ height: 14, width: '80%' }} /><div className="skeleton" style={{ height: 14 }} /></div></div></li>)}</ul>
         ) : list.isError && !items.length ? <LoadError error={list.error} retry={() => list.refetch()} />
         : !items.length ? (
-          f === 'search' ? <Empty title={`Nothing matches “${box.q}”`}>Check the spelling or use fewer words. Junk and Trash are only searched when you add in:junk or in:trash.</Empty>
+          f === 'search' ? <Empty title={`Nothing matches “${box.q}”`}>Check the spelling or use fewer words. Junk and Trash are only searched when you choose them in the search options.</Empty>
           : box.filter ? <Empty title="Nothing here matches the filter" action={<Button onClick={() => box.setFilter('')}>Show all messages</Button>} />
           : <Empty title={box.labelId ? `Nothing labelled ${box.name}` : EMPTY[box.tab === 'social' ? 'social' : f]?.[0] ?? 'Nothing here'}>{box.labelId ? 'Add this label from any message, or let a rule do it.' : EMPTY[box.tab === 'social' ? 'social' : f]?.[1]}</Empty>
         ) : (

@@ -1,3 +1,4 @@
+import '@fontsource-variable/inter';
 import './styles/base.css';
 import './styles/pages.css';
 import './styles/mail.css';

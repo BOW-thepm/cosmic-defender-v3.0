@@ -54,7 +54,7 @@
 
 /* --- Account --- */
 .settings { display: grid; grid-template-columns: 280px minmax(0, 1fr); min-height: 100dvh; }
-.settings > aside { position: sticky; top: 0; align-self: start; display: flex; flex-direction: column; gap: 20px; height: 100dvh; padding: 24px 16px 24px 24px; overflow-y: auto; scrollbar-width: thin; } .settings > aside .logo { margin-top: auto; }
+.settings > aside { position: sticky; top: 0; align-self: start; display: flex; flex-direction: column; gap: 20px; height: 100dvh; padding: 12px 16px 24px; overflow-y: auto; scrollbar-width: thin; } .side-logo { display: flex; text-decoration: none; }
 .switcher { padding-top: 16px; border-top: 1px solid var(--line); } .switcher h2 { padding: 0 12px 6px; font-size: 14px; color: var(--ink-3); letter-spacing: 0; } .switcher :is(a, button) { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 6px 12px; border: 0; border-radius: var(--r-m); background: none; color: var(--ink-2); font-weight: 500; text-align: left; text-decoration: none; } .switcher :is(a, button):hover { background: var(--picked); color: var(--ink); } .switcher hr { height: 1px; margin: 6px 12px; border: 0; background: var(--line); }
 .back-mail, .back-index { color: var(--ink-2); font-weight: 600; text-decoration: none; min-height: 32px; } .back-index, .chev { display: none; }
 .settings > main { margin: 20px 11px 20px 0; padding: 32px 48px 80px; border-radius: var(--r-l); background: var(--sheet); box-shadow: var(--shadow-s); } .settings > main > * { max-width: 920px; } .settings > main > h1 { margin-bottom: 12px; }

@@ -198,7 +198,7 @@ try {
     const title = await mail.locator('.reader h1').innerText();
     await mail.keyboard.press('j'); await mail.waitForFunction((t) => document.querySelector('.reader h1')?.textContent !== t, title);
     await mail.keyboard.press('c'); await seen(mail.getByLabel('Subject'));
-    await mail.getByRole('button', { name: 'Save and close' }).click(); await seen(mail.locator('.letter h1'));
+    await mail.getByRole('button', { name: 'Save and close' }).click(); await mail.locator('.composer').waitFor({ state: 'detached' }); await seen(mail.locator('.letter h1'));
     await mail.keyboard.press('Escape'); await mail.locator('.pane').waitFor({ state: 'detached' });
   });
   await check('remote images stay blocked until asked for', async () => {
@@ -218,15 +218,15 @@ try {
     await mail.getByRole('tab', { name: 'Primary' }).click(); await rows('LinkedIn').waitFor({ state: 'detached' }); await seen(rows('Harbour Dental'));
     await mail.getByRole('tab', { name: /^Social/ }).click(); await rows('Harbour Dental').waitFor({ state: 'detached' }); await seen(rows('LinkedIn')); assert.equal((await subjects()).length, 3);
     await mail.screenshot({ path: join(shots, 'inbox-social.png') });
-    await rows('Reddit').click(); await mail.getByRole('button', { name: 'More' }).click(); await mail.getByRole('button', { name: 'Move to Primary' }).click();
+    await rows('Reddit').click(); await mail.locator('.reader').getByRole('button', { name: 'More', exact: true }).click(); await mail.getByRole('button', { name: 'Move to Primary' }).click();
     await seen(mail.getByText('Moved to Primary. New mail from this sender will go there too')); await rows('r/film').waitFor({ state: 'detached' });
-    await mail.getByRole('button', { name: 'Undo' }).click(); await seen(rows('r/film'));
+    await mail.getByRole('button', { name: 'Undo' }).click(); await rows('r/film').waitFor({ state: 'attached' });
     await mail.getByRole('navigation', { name: 'Mailboxes' }).getByRole('link', { name: 'Social' }).click(); await mail.waitForURL('**/mail/social'); await seen(rows('LinkedIn'));
     await mail.getByRole('navigation', { name: 'Mailboxes' }).getByRole('link', { name: 'Junk' }).click(); await seen(rows('CONGRATULATIONS')); assert.equal(await rows('LinkedIn').count(), 0);
   });
   await check('each row: move to Social or Junk and back; Refresh; folding the folders away', async () => {
-    const rows = (t) => mail.locator('.mail-row', { hasText: t }), act = (t, name) => rows(t).getByRole('button', { name, exact: true }).click();
-    await at(mail, '/mail/inbox'); await act('City Library', 'Move to Social'); await seen(rows('City Library').getByText('Social', { exact: true })); await act('City Library', 'Move to Primary'); await seen(rows('City Library').getByRole('button', { name: 'Move to Social' }));
+    const rows = (t) => mail.locator('.mail-row', { hasText: t }), act = async (t, name) => { await rows(t).hover(); await rows(t).getByRole('button', { name: /^More for/ }).click(); await mail.locator('.menu').getByRole('button', { name, exact: true }).click(); };
+    await at(mail, '/mail/inbox'); await act('City Library', 'Move to Social'); await seen(rows('City Library').getByText('Social', { exact: true })); await act('City Library', 'Move to Primary'); await rows('City Library').getByText('Social', { exact: true }).waitFor({ state: 'detached' });
     await act('City Library', 'Move to Junk'); await rows('City Library').waitFor({ state: 'detached' }); await at(mail, '/mail/spam'); await act('City Library', 'Not junk'); await rows('City Library').waitFor({ state: 'detached' }); await at(mail, '/mail/inbox'); await seen(rows('City Library'));
     const asked = mail.waitForResponse((r) => r.url().includes('/mail/messages?')); await mail.getByRole('button', { name: 'Refresh' }).click(); await asked;
     const wide = async () => (await mail.locator('.side').boundingBox()).width, before = await wide();
@@ -245,8 +245,33 @@ try {
     await seen(mail.getByText('Letter 40', { exact: true })); assert.equal(await mail.locator('.mail-row').count(), 40); assert.ok(await foot.getByRole('button', { name: 'Back' }).isDisabled());
     await foot.getByRole('button', { name: 'Forward' }).click(); await seen(mail.getByText('Letter 41', { exact: true })); assert.equal(await mail.locator('.mail-row').count(), 3); assert.match(await foot.innerText(), /41–43 of 43 messages/); assert.ok(await foot.getByRole('button', { name: 'Forward' }).isDisabled());
     await mail.getByRole('button', { name: 'Newer messages' }).click(); await seen(mail.getByText('Letter 40', { exact: true })); assert.equal(await first.innerText(), 'Letter 1');
-    await mail.locator('.mail-row-body').last().click(); await seen(mail.locator('.active .subject', { hasText: 'Letter 40' })); await mail.keyboard.press('j'); await seen(mail.locator('.active .subject', { hasText: 'Letter 41' }));
-    await mail.keyboard.press('k'); await seen(mail.locator('.active .subject', { hasText: 'Letter 40' })); await mail.unrouteAll({ behavior: 'wait' });
+    await mail.locator('.mail-row-body').last().click(); await mail.locator('.active .subject', { hasText: 'Letter 40' }).waitFor({ state: 'attached' }); await mail.keyboard.press('j'); await mail.locator('.active .subject', { hasText: 'Letter 41' }).waitFor({ state: 'attached' });
+    await mail.keyboard.press('k'); await mail.locator('.active .subject', { hasText: 'Letter 40' }).waitFor({ state: 'attached' }); 
+    // Back returns to the same page and the same place in it.
+    await mail.getByRole('button', { name: 'Back to Archive' }).click(); await foot.getByRole('button', { name: 'Back' }).waitFor(); const scroller = mail.locator('.list-scroll'), top = () => scroller.evaluate((e) => e.scrollTop);
+    await scroller.evaluate((e) => e.scrollTo(0, 900)); const was = await top(); assert.ok(was > 500); await mail.locator('.mail-row-body', { hasText: 'Letter 18' }).click(); await seen(mail.locator('.letter h1')); await mail.getByRole('button', { name: 'Back to Archive' }).click(); await seen(foot); assert.equal(await top(), was, 'same place');
+    await foot.getByRole('button', { name: 'Forward' }).click(); await mail.locator('.mail-row-body', { hasText: 'Letter 42' }).click(); await seen(mail.locator('.letter h1')); await mail.goBack(); await seen(mail.locator('.list .subject', { hasText: 'Letter 42' })); assert.match(await foot.innerText(), /41–43/, 'same page, with the browser’s own Back');
+    await mail.unrouteAll({ behavior: 'wait' });
+  });
+  await check('search options: fields become a search and come back as fields', async () => {
+    await at(mail, '/mail/inbox'); const open = () => mail.getByRole('button', { name: 'Search options' }).click(), panel = mail.getByRole('form', { name: 'Search options' });
+    await open(); await panel.getByLabel('From', { exact: true }).fill('sarah lindqvist'); await panel.getByLabel('Has the words').fill('lake'); await panel.getByRole('button', { name: 'Search' }).click(); await panel.waitFor({ state: 'detached' });
+    await mail.waitForFunction(() => document.querySelector('#mail-search').value); assert.equal(await mail.getByLabel('Search mail').inputValue(), 'lake from:"sarah lindqvist"'); await mail.waitForFunction(() => document.querySelectorAll('.mail-row').length === 2);
+    await open(); assert.equal(await panel.getByLabel('From', { exact: true }).inputValue(), 'sarah lindqvist'); await panel.getByRole('button', { name: 'Clear' }).click(); await panel.getByLabel('Look in').selectOption('junk'); await panel.getByRole('button', { name: 'Search' }).click(); await seen(mail.locator('.mail-row', { hasText: 'CONGRATULATIONS' }));
+  });
+  await check('compose window: stays open beside the mail; Save draft, larger window, Discard with undo', async () => {
+    await at(mail, '/mail/inbox'); await mail.locator('.fab').click(); const w = mail.locator('.composer'); await w.getByLabel('Subject').fill('Window test'); await w.getByRole('button', { name: 'Cc, Bcc' }).click(); await seen(w.getByLabel('Bcc', { exact: true }));
+    await mail.locator('.mail-row-body').first().click({ position: { x: 20, y: 30 } }); await seen(mail.locator('.letter h1')); assert.equal(await w.getByLabel('Subject').inputValue(), 'Window test', 'still writing while reading');
+    await w.getByRole('button', { name: 'Larger window' }).click(); assert.ok((await w.boundingBox()).width > 900); await w.getByRole('button', { name: 'Smaller window' }).click();
+    await w.getByRole('button', { name: 'Save draft' }).click(); await w.waitFor({ state: 'detached' }); await seen(mail.getByText('Saved to Drafts')); await at(mail, '/mail/drafts'); await mail.locator('.mail-row', { hasText: 'Window test' }).click(); await w.getByRole('button', { name: 'Discard draft' }).click(); await mail.locator('.mail-row', { hasText: 'Window test' }).waitFor({ state: 'detached' });
+    await mail.getByRole('button', { name: 'Undo' }).click(); await seen(mail.locator('.mail-row', { hasText: 'Window test' }));
+  });
+  await check('phone: reading and writing fill the screen, and Back returns to the same place', async () => {
+    const m = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, storageState: await ab.storageState() })).newPage(); watch(m, 'phone'); m.setDefaultTimeout(8000);
+    const full = async (q) => { await m.waitForTimeout(250); const b = await m.locator(q).boundingBox(); assert.deepEqual([b.x, b.y, b.width, b.height].map(Math.round), [0, 0, 390, 844], q); };
+    await m.goto(mail.url().replace(/\/mail\/.*/, '/mail/inbox')); await seen(m.locator('.mail-row')); const sc = m.locator('.list-scroll'); await sc.evaluate((e) => e.scrollTo(0, 700)); const was = await sc.evaluate((e) => e.scrollTop);
+    await m.locator('.mail-row-body', { hasText: 'Harbour Dental' }).click(); await seen(m.locator('.letter h1')); await full('.pane'); await m.getByRole('button', { name: 'Back to Inbox' }).click(); await seen(m.locator('.fab')); assert.equal(await sc.evaluate((e) => e.scrollTop), was);
+    await m.locator('.fab').click(); await seen(m.getByLabel('Subject')); await full('.composer'); await m.getByRole('button', { name: 'Draft options' }).click(); await seen(m.getByRole('button', { name: 'Save draft' })); await m.getByRole('button', { name: 'Discard draft' }).click(); await m.locator('.composer').waitFor({ state: 'detached' }); await m.context().close();
   });
   await check('Logout in the header signs out', async () => { await at(mail, '/mail/inbox'); await mail.getByRole('button', { name: 'Logout' }).click(); await mail.waitForURL('**/login'); await seen(mail.getByLabel('Password', { exact: true })); });
   })()]);
@@ -372,7 +397,7 @@ try {
           return `${over}px: ${bad.join(', ')}`;
         });
         if (wide) problems.push(`${id} scrolls sideways by ${wide}`);
-        const unnamed = await p.evaluate(() => [...document.querySelectorAll('button, a, input:not([type=hidden]):not([hidden]), select, textarea')].filter((e) => e.checkVisibility() && !(e.innerText?.trim() || e.getAttribute('aria-label') || e.labels?.length || e.title)).map((e) => e.outerHTML.slice(0, 120)));
+        const unnamed = await p.evaluate(() => [...document.querySelectorAll('button, a, input:not([type=hidden]):not([hidden]), select, textarea')].filter((e) => e.checkVisibility({ visibilityProperty: true }) && !(e.innerText?.trim() || e.getAttribute('aria-label') || e.labels?.length || e.title)).map((e) => e.outerHTML.slice(0, 120)));
         if (unnamed.length) problems.push(`${id} has unnamed controls: ${unnamed[0]}`);
         await p.screenshot({ path: join(shots, `${id}.png`) });
         if (/account-|landing/.test(name) && !dark && ['desktop', 'phone'].includes(size)) await p.screenshot({ path: join(shots, `${id}-full.png`), fullPage: true });

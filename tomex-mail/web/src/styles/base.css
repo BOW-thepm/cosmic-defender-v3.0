@@ -11,7 +11,7 @@
   --l-ink: #1546e6; --l-sky: #3d8fc9; --l-sea: #0f766e; --l-leaf: #5d7f2f; --l-marigold: #c98a05; --l-brick: #b4472f; --l-rose: #c05c7a; --l-plum: #7a4678;
   --r-s: 8px; --r-m: 12px; --r-l: 16px;
   --ease: cubic-bezier(.2, .7, .2, 1);
-  --font: Arial, Helvetica, 'Liberation Sans', sans-serif;
+  --font: 'Inter Variable', Arial, Helvetica, sans-serif;
   color-scheme: light;
 }
 [data-theme='dark'] {
@@ -39,7 +39,8 @@ html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 400 15px/1.5 var(--font); -webkit-font-smoothing: antialiased; }
 h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; }
 ul, ol { padding: 0; list-style: none; }
-h1, h2, h3 { font-weight: 700; line-height: 1.2; letter-spacing: -.015em; text-wrap: balance; }
+h1, h2, h3 { font-weight: 700; line-height: 1.2; letter-spacing: -.02em; text-wrap: balance; }
+b, strong { font-weight: 600; }
 h1 { font-size: 28px; } h2 { font-size: 19px; } h3 { font-size: 15px; letter-spacing: 0; }
 a { color: var(--link); text-underline-offset: 3px; }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -67,7 +68,7 @@ svg { flex: none; }
 .icon-btn[aria-pressed='true'] { background: var(--picked); color: var(--ink); }
 .icon-btn:disabled { opacity: .4; cursor: default; }
 @media (hover: hover) {
-  .icon-btn[data-tip]:is(:hover, :focus-visible)::after { content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 30; padding: 4px 8px; border-radius: var(--r-s); background: var(--ink); color: var(--sheet); font: 500 12px/1.4 var(--font); white-space: nowrap; pointer-events: none; }
+  .icon-btn[data-tip]:not([aria-expanded='true']):is(:hover, :focus-visible)::after { content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 30; padding: 4px 8px; border-radius: var(--r-s); background: var(--ink); color: var(--sheet); font: 500 12px/1.4 var(--font); white-space: nowrap; pointer-events: none; }
   .icon-btn[data-edge='right']:is(:hover, :focus-visible)::after { left: auto; right: 0; transform: none; }
 }
 .link-btn { padding: 0; border: 0; background: none; color: var(--link); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }

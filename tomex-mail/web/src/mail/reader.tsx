@@ -1,7 +1,8 @@
+import letterFont from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url';
 import { useQuery } from '@tanstack/react-query';
-import { Archive, ArrowLeft, Bookmark, Check, Clock, Ellipsis, Flag, Forward, Inbox, MailOpen, Paperclip, Reply, ReplyAll, ShieldAlert, ShieldCheck, ShieldQuestion, Star, Tag, Trash2, Undo2, UserRound, Club, X } from 'lucide-react';
+import { Archive, ArrowLeft, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Ellipsis, Flag, Forward, Inbox, MailOpen, Paperclip, Reply, ReplyAll, ShieldAlert, ShieldCheck, ShieldQuestion, Star, Tag, Trash2, Undo2, UserRound, Club, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { get, post, useMe, type Message, type Person } from '../api.ts';
+import { get, post, useCounts, useMe, type Message, type Person } from '../api.ts';
 import { bytes, fullDate, shortDate, who } from '../format.ts';
 import { Avatar } from '../brand.tsx';
 import { photoUrl } from '../account/switch.tsx';
@@ -9,7 +10,7 @@ import { isDark } from '../theme.ts';
 import { Button, Dialog, IconButton, LoadError, Menu, Notice, Skeletons, useAction, useTitle, useToast } from '../ui.tsx';
 import { LabelMenuItems } from './list.tsx';
 import { FileCard, SCAN, useScans } from './files.tsx';
-import { useAct, useStartDraft, type Action, type useBox } from './shared.ts';
+import { labelColor, useAct, useStartDraft, type Action, type useBox } from './shared.ts';
 
 /**
  * Message HTML is sanitised on the server, then shown in a frame that cannot run scripts, submit forms or
@@ -19,15 +20,23 @@ export function MessageBody({ html, images, title }: { html: string; images: boo
   const ref = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(120);
   // Designed mail brings its own colours, so it keeps a white page. Plain mail follows the theme.
-  const designed = /<table|bgcolor|background/i.test(html);
+  const designed = /<table|<[^>]+(bgcolor=|background(-color)?:)/i.test(html);
   const dark = isDark() && !designed;
   const origin = location.origin;
-  const doc = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${origin}${images ? ' https: http:' : ''}; style-src 'unsafe-inline'"><base target="_blank">
-<style>:root{color-scheme:${dark ? 'dark' : 'light'}}html{overflow-x:auto;overflow-y:hidden}body{margin:0;padding:${designed ? '12px' : '0 0 2px'};font:16px/1.6 Arial,Helvetica,sans-serif;color:${dark ? '#e5ecf6' : '#202327'};background:${designed ? '#fff' : 'transparent'};overflow-wrap:anywhere}p{margin:0 0 1em}a{color:${dark ? '#9cbcf5' : '#1546e6'}}img{max-width:100%;height:auto}blockquote{margin:0 0 1em;padding-left:14px;border-left:2px solid #9db0c6}pre{white-space:pre-wrap}table{max-width:100%}</style><body>${html}</body>`;
+  const doc = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src ${origin}; img-src ${origin}${images ? ' https: http:' : ''}; style-src 'unsafe-inline'"><base target="_blank">
+<style>@font-face{font-family:'Inter Variable';src:url(${new URL(letterFont, origin)}) format('woff2');font-weight:100 900}:root{color-scheme:${dark ? 'dark' : 'light'}}html{overflow-x:auto;overflow-y:hidden}body{margin:0;padding:${designed ? '0' : '0 0 2px'};font:15.5px/1.65 'Inter Variable',Arial,Helvetica,sans-serif;color:${dark ? '#e5ecf6' : '#202327'};background:${designed ? '#fff' : 'transparent'};overflow-wrap:anywhere}p{margin:0 0 1em}a{color:${dark ? '#9cbcf5' : '#1546e6'}}img{max-width:100%;height:auto}blockquote{margin:0 0 1em;padding-left:14px;border-left:2px solid #9db0c6}pre{white-space:pre-wrap}table{max-width:100%}@media(max-width:600px){table{width:100%!important}td,th{min-width:0!important}}</style><body>${html}</body>`;
   useEffect(() => {
     const frame = ref.current!;
     let watch: ResizeObserver | undefined;
-    const fit = () => { const b = frame.contentDocument?.body; if (b) setHeight(Math.ceil(b.getBoundingClientRect().height) + 4); };
+    // Newsletters are often laid out for 600px and more. On a narrow screen their tables shrink to fit; a letter that still won't is made smaller rather than cut off.
+    const fit = () => {
+      const b = frame.contentDocument?.body;
+      if (!b) return;
+      b.style.zoom = '1';
+      const wide = frame.contentDocument!.documentElement.scrollWidth;
+      if (wide > frame.clientWidth + 1) b.style.zoom = String(Math.max(.5, frame.clientWidth / wide));
+      setHeight(Math.ceil(b.getBoundingClientRect().height) + 4);
+    };
     const loaded = () => { fit(); watch?.disconnect(); if (frame.contentDocument?.body) { watch = new ResizeObserver(fit); watch.observe(frame.contentDocument.body); } };
     frame.addEventListener('load', loaded);
     loaded();
@@ -86,8 +95,9 @@ export function Report({ m, onClose }: { m: Message; onClose: () => void }) {
   );
 }
 
-export function Reader({ box, id, onMove }: { box: ReturnType<typeof useBox>; id: string; onMove: (action: Action) => void }) {
+export function Reader({ box, id, onMove, newer, older }: { box: ReturnType<typeof useBox>; id: string; onMove: (action: Action) => void; newer?: () => void; older?: () => void }) {
   const me = useMe();
+  const labels = useCounts()?.labels ?? [];
   const { data: m, isPending, error, refetch } = useQuery({ queryKey: ['message', id], queryFn: () => get<Message>(`/mail/messages/${id}`) });
   const scans = useScans(id, m?.attachments ?? []);
   const { act, refresh } = useAct();
@@ -97,13 +107,18 @@ export function Reader({ box, id, onMove }: { box: ReturnType<typeof useBox>; id
   const [details, setDetails] = useState(false);
   const [reporting, setReporting] = useState(false);
   const opened = useRef('');
+  const page = useRef<HTMLElement>(null);
   useTitle(m?.subject || box.name);
   useEffect(() => { setImages(false); setDetails(false); }, [id]);
+  // Screen readers and the arrow keys start at the message.
+  useEffect(() => { if (m && !document.querySelector('.composer')) page.current?.querySelector<HTMLElement>('.reader-scroll')?.focus({ preventScroll: true }); }, [m?.id]);
   // Marked as read once on opening, so "Mark as unread" sticks.
   useEffect(() => { if (m && opened.current !== m.id) { opened.current = m.id; if (!m.isRead) act([m.id], 'read'); } }, [m]);
 
-  if (isPending) return <div className="reader" style={{ padding: 32 }}><Skeletons rows={6} height={22} /></div>;
-  if (error) return <div className="reader"><LoadError error={error} retry={() => refetch()} /></div>;
+  const from = box.box === 'search' ? 'results' : box.name;
+  const back = <button type="button" className="btn quiet back" aria-label={`Back to ${from}`} onClick={box.close}><ArrowLeft size={19} aria-hidden />Back<span className="back-to"> to {from}</span></button>;
+  if (isPending) return <div className="reader"><div className="reader-bar">{back}</div><div style={{ padding: 32 }}><Skeletons rows={6} height={22} /></div></div>;
+  if (error) return <div className="reader"><div className="reader-bar">{back}</div><LoadError error={error} retry={() => refetch()} /></div>;
   const mine = m.from.address === me.address;
   const several = m.to.length + m.cc.length > 1;
   const files = scans.filter((a) => !a.inline || SCAN[a.scan].locked);
@@ -112,13 +127,14 @@ export function Reader({ box, id, onMove }: { box: ReturnType<typeof useBox>; id
   const movable = ['inbox', 'archive'].includes(m.folder);
   const showImages = images || Boolean(me.prefs.loadImages);
   const earlier = m.thread.filter((t) => t.id !== m.id);
+  const shown = labels.filter((l) => m.labels.includes(l.id));
   const system = /^(security|hello|mailer-daemon)@/.test(m.from.address) && m.from.address.split('@')[1] === me.address.split('@')[1];
-  const unsend = async () => { try { await post(`/mail/messages/${m.id}/unsend`); refresh(); box.close(); setTimeout(() => box.write(m.id)); } catch (e) { toast((e as Error).message); } };
+  const unsend = async () => { try { await post(`/mail/messages/${m.id}/unsend`); refresh(); box.rewrite(m.id); } catch (e) { toast((e as Error).message); } };
 
   return (
-    <article className="reader" aria-label={m.subject || 'Message'}>
+    <article ref={page} className="reader" aria-label={m.subject || 'Message'}>
       <div className="reader-bar" role="toolbar" aria-label="Message actions">
-        <IconButton icon={ArrowLeft} label="Back to list" className="back" onClick={box.close} />
+        {back}<i className="bar-line" aria-hidden />
         {m.folder === 'inbox' && <IconButton icon={Archive} label="Archive" shortcut="E" onClick={() => onMove('archive')} />}
         {m.folder === 'archive' && <IconButton icon={Inbox} label="Move to Inbox" onClick={() => onMove('inbox')} />}
         {m.folder === 'trash' && <IconButton icon={Undo2} label="Restore" onClick={() => onMove('restore')} />}
@@ -126,27 +142,28 @@ export function Reader({ box, id, onMove }: { box: ReturnType<typeof useBox>; id
         {m.folder !== 'outbox' && <IconButton icon={Trash2} label={['trash', 'spam'].includes(m.folder) ? 'Delete for good' : 'Move to Trash'} shortcut="#" onClick={() => onMove(['trash', 'spam'].includes(m.folder) ? 'delete' : 'trash')} />}
         <Menu trigger={(p) => <IconButton icon={Tag} label="Label" {...p} />}><LabelMenuItems current={(l) => m.labels.includes(l)} onToggle={(l, on) => act([m.id], on ? 'label' : 'unlabel', l)} /></Menu>
         <span className="grow" />
-        <IconButton icon={Bookmark} label={m.isImportant ? 'Not important' : 'Mark as important'} aria-pressed={m.isImportant} onClick={() => act([m.id], m.isImportant ? 'unimportant' : 'important')} />
+        <span className="turns"><IconButton icon={ChevronLeft} label="Newer message" shortcut="K" disabled={!newer} onClick={newer} /><IconButton icon={ChevronRight} label="Older message" shortcut="J" disabled={!older} onClick={older} /></span>
         <IconButton icon={Star} label={m.isStarred ? 'Remove star' : 'Add star'} shortcut="S" aria-pressed={m.isStarred} edge="right" onClick={() => act([m.id], m.isStarred ? 'unstar' : 'star')} />
         <Menu align="right" trigger={(p) => <IconButton icon={Ellipsis} label="More" edge="right" {...p} />}>
           <button type="button" onClick={() => { act([m.id], 'unread'); box.close(); }}><MailOpen size={17} />Mark as unread</button>
+          <button type="button" onClick={() => act([m.id], m.isImportant ? 'unimportant' : 'important')}><Bookmark size={17} fill={m.isImportant ? 'currentColor' : 'none'} />{m.isImportant ? 'Not important' : 'Mark as important'}</button>
           {movable && !mine && <button type="button" onClick={() => onMove('spam')}><Flag size={17} />Move to Junk</button>}
           {movable && !mine && <button type="button" onClick={() => act([m.id], m.category === 'social' ? 'primary' : 'social')}>{m.category === 'social' ? <><UserRound size={17} />Move to Primary</> : <><Club size={17} />Move to Social</>}</button>}
           {!mine && !system && <button type="button" onClick={() => setReporting(true)}><ShieldAlert size={17} />Report abuse</button>}
           <button type="button" onClick={() => setDetails(!details)}><MailOpen size={17} />{details ? 'Hide details' : 'Show details'}</button>
         </Menu>
       </div>
-      <div className="reader-scroll">
+      <div className="reader-scroll" tabIndex={-1}>
         <div className="letter">
           {m.folder === 'outbox' && <Notice><div className="row wrap"><span className="grow">{m.sendAt && new Date(m.sendAt).getTime() - Date.now() > 60_000 ? `Scheduled for ${fullDate(m.sendAt)}.` : held ? 'Waiting for the virus check. It leaves as soon as its files pass.' : 'Sending in a few seconds.'}</span><button type="button" className="link-btn" onClick={unsend}>Return to drafts</button></div></Notice>}
           {infected && !mine && <Notice kind="bad">A file was removed from this message because it contained a virus. Don’t reply or open links in it unless you’re sure who sent it.</Notice>}
           {m.folder === 'spam' && !infected && <Notice kind="bad">This is in Junk because it looks suspicious or you moved this sender’s mail here. Don’t open links unless you’re sure.</Notice>}
-          <h1>{m.subject || '(no subject)'}</h1>
+          <div className="letter-title"><h1>{m.subject || '(no subject)'}</h1>{(m.isImportant || m.category === 'social' || shown.length > 0) && <p className="row wrap">{m.isImportant && <span className="tag"><Bookmark size={13} fill="currentColor" className="imp" aria-hidden />Important</span>}{m.category === 'social' && <span className="tag"><Club size={13} aria-hidden />Social</span>}{shown.map((l) => <span className="tag" key={l.id}><i className="dot" style={{ background: labelColor(l.color) }} />{l.name}</span>)}</p>}</div>
           <header className="letter-head">
             <Avatar address={m.from.address} name={who(m.from)} size={48} photo={mine ? photoUrl(me) : null} />
             <div className="grow">
               <p className="row wrap" style={{ columnGap: 8, rowGap: 0 }}><b>{who(m.from)}</b>{m.from.name && <span className="muted small">{m.from.address}</span>}</p>
-              <button type="button" className="to-line cut" aria-expanded={details} onClick={() => setDetails(!details)}>to {people(m.to, me.address) || 'nobody'}{m.cc.length > 0 && `, cc ${people(m.cc, me.address)}`}</button>
+              <button type="button" className="to-line" aria-expanded={details} onClick={() => setDetails(!details)}><span className="cut">to {people(m.to, me.address) || 'nobody'}{m.cc.length > 0 && `, cc ${people(m.cc, me.address)}`}</span><ChevronDown size={15} aria-hidden /></button>
             </div>
             <time className="small muted nowrap" dateTime={m.date} title={fullDate(m.date)}>{fullDate(m.date)}</time>
           </header>
@@ -173,15 +190,15 @@ export function Reader({ box, id, onMove }: { box: ReturnType<typeof useBox>; id
               <ul>{earlier.map((t) => <li key={t.id}><button type="button" onClick={() => box.open(t.id)}><Avatar address={t.from.address} name={who(t.from)} size={34} /><span className="grow"><span className="row"><b className="grow cut">{t.from.address === me.address ? 'Me' : who(t.from)}</b><time className="small muted">{shortDate(t.date)}</time></span><span className="small muted cut" style={{ display: 'block' }}>{t.preview}</span></span></button></li>)}</ul>
             </section>
           )}
-          {m.folder !== 'outbox' && !system && (
-            <div className="reply-bar">
-              <Button kind="primary" onClick={() => start('reply', m.id)}><Reply size={18} />Reply</Button>
-              {several && <Button onClick={() => start('reply_all', m.id)}><ReplyAll size={18} />Reply all</Button>}
-              <Button onClick={() => start('forward', m.id)}><Forward size={18} />Forward</Button>
-            </div>
-          )}
         </div>
       </div>
+      {m.folder !== 'outbox' && !system && (
+        <div className="reply-bar">
+          <Button kind="primary" onClick={() => start('reply', m.id)}><Reply size={18} />Reply</Button>
+          {several && <Button onClick={() => start('reply_all', m.id)}><ReplyAll size={18} />Reply all</Button>}
+          <Button onClick={() => start('forward', m.id)}><Forward size={18} />Forward</Button>
+        </div>
+      )}
       {reporting && <Report m={m} onClose={() => setReporting(false)} />}
     </article>
   );

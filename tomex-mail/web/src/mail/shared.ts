@@ -38,11 +38,15 @@ export function useBox() {
     box, id, q, filter, tab, compose, labelId, query: query.toString(),
     name: labelId ? counts?.labels.find((l) => l.id === labelId)?.name ?? 'Label' : box === 'search' ? 'Search' : BOXES.find((b) => b.id === box)?.name ?? 'Mail',
     about: labelId ? 'Messages with this label' : box === 'search' ? (q ? `Results for “${q}”` : 'Every folder except Junk and Trash') : BOXES.find((b) => b.id === box)?.about ?? '',
-    open: (messageId: string) => navigate(`/mail/${box}/${messageId}${keep(['compose'])}`, { replace: Boolean(id) }),
-    close: () => navigate(`/mail/${box}${keep(['compose'])}`),
+    open: (messageId: string) => navigate(`/mail/${box}/${messageId}${keep()}`, { replace: Boolean(id) }),
+    close: () => navigate(`/mail/${box}${keep()}`),
+    /** Where a folder link goes: the draft being written comes along. */
+    folder: (to: string) => `/mail/${to}${compose ? `?compose=${compose}` : ''}`,
+    /** Closes the open message and edits it as a draft. */
+    rewrite: (draftId: string) => navigate(`/mail/${box}?compose=${draftId}`),
     write: (draftId: string) => { const p = new URLSearchParams(params); p.set('compose', draftId); navigate(`${location.pathname}?${p}`, { replace: Boolean(compose) }); },
     stopWriting: () => navigate(`${location.pathname}${keep(['compose'])}`, { replace: true }),
-    setTab: (t: string) => { const p = new URLSearchParams(params); if (t) p.set('tab', t); else p.delete('tab'); p.delete('compose'); const s = p.toString(); navigate(`/mail/inbox${s && `?${s}`}`); },
+    setTab: (t: string) => { const p = new URLSearchParams(params); if (t) p.set('tab', t); else p.delete('tab'); const s = p.toString(); navigate(`/mail/inbox${s && `?${s}`}`); },
     setFilter: (f: string) => { const p = new URLSearchParams(params); if (f) p.set('filter', f); else p.delete('filter'); navigate(`/mail/${box}?${p}`, { replace: true }); },
   };
 }

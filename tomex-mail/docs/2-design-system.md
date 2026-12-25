@@ -28,15 +28,17 @@ This follows the original Tomex Mail screenshot. It is a 1176 × 712 window capt
 | Mail card | 20px below the header, 11px from the right, 16px corners; 80px heading |
 | Message | One 69px line when the card is 680px or wider, stacked when narrower |
 
-The list fills the card. Opening or writing a message splits the card in two. Under 1100px the folders start as icons; the menu button folds and unfolds them. Under 800px there is one thing at a time, with a bottom bar and the floating Compose.
+The list fills the card. An open message covers it, and the list waits underneath with its page and scroll position, so Back returns to the same place. Reply, Reply all and Forward stay at the foot of the message. Writing happens in a 640 × 680px window at the bottom right, or a larger centred one, so the mail being answered stays in view. Under 1100px the folders start as icons; the menu button folds and unfolds them. Under 800px reading and writing each fill the screen, with a bottom bar and the floating Compose around the list.
 
-Kept from the working app, though the screenshot doesn't show them: All, Primary and Social tabs, checkboxes, filter, labels, Starred, Archive, Outbox, storage, and the account menu on the profile card. Two things in the screenshot are faults and weren't copied: the white box inside search, and `<p>` tags showing in previews.
+A row shows the star, sender, subject, preview and date. Labels are dots; files and Social are small icons. The checkbox and the ⋯ menu, which holds every other action, appear on hover or keyboard focus, and always on touch screens. On phones, tap the round initial to select, and open the message for its actions. Select all and the filters share one menu. Search options (sender, dates, folder and so on) open from the search box and only write the same `from:` style search people can type. Starred, Archive and labels are under More; storage, shortcuts and the two-step reminder are in the account menu. The storage meter returns beside the folders above 80%.
+
+Kept from the working app, though the screenshot doesn't show them: All, Primary and Social tabs, checkboxes, filter, labels, Starred, Archive, Outbox and the account menu on the profile card. Two things in the screenshot are faults and weren't copied: the white box inside search, and `<p>` tags showing in previews.
 
 Accent colours (sea, brick, plum) replace the action, mark, Compose and selected colours. Dark mode is chosen separately, not inverted.
 
 ## Type, shape and movement
 
-- Arial, then Helvetica, for everything; nothing to download. Body 15px, page titles 28px. Inputs are 16px on phones so iOS doesn't zoom.
+- Inter for everything, including messages that don't bring their own font, served from Tomex itself (48 KB for Latin text). Compared with Arial at the same sizes it has a taller lowercase and clearer small text, with the same plain shapes as the screenshot. Emphasis is 600, titles 700. Arial is the fallback. Body 15px, page titles 28px. Inputs are 16px on phones so iOS doesn't zoom.
 - Corners: 8px small, 12px controls, 16px surfaces, full pills for buttons and folders. People are round initials, coloured from their address.
 - Movement only answers an action, and stops when the system asks for reduced motion.
 

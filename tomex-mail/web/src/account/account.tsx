@@ -28,13 +28,13 @@ export function Account() {
   return (
     <div className={`settings ${current ? 'on-section' : 'on-index'}`}>
       <aside>
+        <Link to="/mail/inbox" className="side-logo" aria-label="Tomex inbox"><Logo size={40} /></Link>
         <Link to="/mail/inbox" className="row back-mail"><ArrowLeft size={18} aria-hidden />Back to mail</Link>
         <div className="row me-card"><Avatar address={me.address} name={me.firstName} size={52} photo={photo(me)} /><div className="grow"><b className="cut" style={{ display: 'block' }}>{me.firstName} {me.lastName}</b><span className="small muted cut" style={{ display: 'block' }}>{me.address}</span></div></div>
         <nav aria-label="Account"><ul className="nav-list">
           {SECTIONS.map(({ id, name, icon: Icon }) => <li key={id}><NavLink to={`/account/${id}`} className={({ isActive }) => (isActive || (!section && id === 'profile') ? 'active' : '')}><Icon size={19} strokeWidth={1.9} aria-hidden /><span className="grow">{name}</span><ChevronRight size={17} className="chev" aria-hidden /></NavLink></li>)}
         </ul></nav>
         <nav className="switcher" aria-label="Your accounts"><h2>Accounts on this browser</h2><SwitchAccount /></nav>
-        <Logo size={22} />
       </aside>
       <main>
         <Link to="/account" className="row back-index"><ArrowLeft size={18} aria-hidden />Account</Link>
