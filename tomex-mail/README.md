@@ -64,3 +64,4 @@ All in [`.env.example`](.env.example), with the mail host's in [`mailhost/mail.e
 - [Email infrastructure: what works, what needs setup, how to go live](docs/4-email-infrastructure.md)
 - [Deployment, operation, backup and recovery](docs/6-deployment.md)
 - [Quality report and known limits](docs/5-quality.md)
+- [Production-readiness audit](docs/7-production-readiness.md)
