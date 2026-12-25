@@ -30,7 +30,7 @@ assert.equal(seeded.status, 0, seeded.stderr);
 // The embedded database allows one process at a time, so the command line goes first.
 const made = part === 'public' ? null : spawnSync('node', ['server/src/admin-cli.ts', 'create', 'from.shell', '--holder', 'Shell Holder', '--contact', 'shell@staff.example', '--purpose', 'Checking the command line', '--role', 'member'], { cwd: root, env, encoding: 'utf8' });
 if (made) assert.equal(made.status, 0, made.stderr);
-const setupLink = made?.stdout.match(/http\S+\/setup\?token=\S+/)?.[0];
+const setupLink = made?.stdout.match(/http\S+\/setup#token=\S+/)?.[0];
 const server = spawn('node', ['server/src/main.ts'], { cwd: root, env, stdio: 'inherit' });
 for (let i = 0; i < 50; i++) { if (await fetch(`${base}/api/health`).then((r) => r.ok, () => false)) break; await new Promise((r) => setTimeout(r, 200)); }
 
@@ -264,8 +264,14 @@ try {
   await check('owner: reassigns a mailbox and its whole history is on record', async () => {
     await openPanel('mei');
     await admin.getByRole('button', { name: 'Reassign' }).click();
-    await admin.getByLabel('Holder’s full name').fill('Hana Mori'); await admin.getByLabel('Holder’s own email').fill('hana@staff.example'); await admin.getByLabel('Reason').fill('Mei moved to sales');
+    await admin.getByRole('button', { name: 'Reassign mailbox' }).click(); await seen(admin.getByText('Choose what happens to the mail already in this mailbox.'));
+    await admin.getByLabel(/^Hand it over/).check();
+    await admin.getByLabel('Your own password').fill('not-the-password'); await admin.getByLabel('Holder’s full name').fill('Hana Mori'); await admin.getByLabel('Holder’s own email').fill('hana@staff.example'); await admin.getByLabel('Reason').fill('Mei moved to sales');
     await admin.screenshot({ path: join(shots, 'admin-reassign.png') });
+    await admin.getByRole('button', { name: 'Reassign mailbox' }).click(); await seen(admin.getByText('That isn’t your current password.').or(admin.getByText("That isn't your current password.")));
+    await admin.getByLabel('Your own password').fill(PASSWORD);
+    await admin.getByRole('button', { name: 'Reassign mailbox' }).click(); await seen(admin.getByText('To hand over the existing mail, type mei@tomex.com.'));
+    await admin.getByLabel('Type mei@tomex.com to confirm').fill('mei@tomex.com');
     await admin.getByRole('button', { name: 'Reassign mailbox' }).click(); await seen(admin.getByText('tell them yourself that their access has ended'));
     const link = await admin.getByLabel('Setup link').innerText();
     await admin.getByRole('button', { name: 'Done' }).click();
@@ -273,6 +279,31 @@ try {
     await seen(admin.getByText('Ines Duarte')); await seen(admin.getByText(/Ended by amara@tomex.com: Mei moved to sales/));
     await admin.screenshot({ path: join(shots, 'admin-history.png') });
     const hana = await (await browser.newContext()).newPage(); watch(hana, 'hana'); await setUp(hana, link, 'lantern-bicycle-rain');
+  });
+  await check('owner: gives an address a fresh start, and the old mail is archived where the new holder can’t see it', async () => {
+    await openPanel('kwame');
+    await admin.getByRole('button', { name: 'Reassign' }).click(); await admin.getByLabel(/^Archive it and start empty/).check();
+    await admin.getByLabel('Holder’s full name').fill('Lena Fischer'); await admin.getByLabel('Holder’s own email').fill('lena@staff.example'); await admin.getByLabel('Reason').fill('Kwame left the company'); await admin.getByLabel('Your own password').fill(PASSWORD);
+    await admin.screenshot({ path: join(shots, 'admin-reassign-fresh.png') });
+    await admin.getByRole('button', { name: 'Reassign mailbox' }).click(); await seen(admin.getByText('kwame.archive1@tomex.com'));
+    await admin.screenshot({ path: join(shots, 'admin-fresh-done.png') });
+    const link = await admin.getByLabel('Setup link').innerText(); await admin.getByRole('button', { name: 'Done' }).click();
+    await seen(admin.getByText('Held by Lena Fischer')); await admin.getByRole('link', { name: 'kwame.archive1@tomex.com', exact: true }).click();
+    await seen(admin.getByText('This archive holds the earlier mail of')); await admin.screenshot({ path: join(shots, 'admin-archive.png') });
+    const lena = await (await browser.newContext()).newPage(); watch(lena, 'lena');
+    const asked = []; lena.on('request', (r) => asked.push(r.url()));
+    await setUp(lena, link, 'lantern-bicycle-rain');
+    assert.ok(!asked.some((u) => u.includes('token')), 'the secret is never part of an address the server sees'); assert.ok(!lena.url().includes('token'));
+    await lena.goBack().catch(() => {}); assert.ok(!lena.url().includes('token'), 'nor left in the browser’s history');
+    await lena.goto(`${base}/mail/inbox`); await lena.waitForTimeout(500); assert.equal(await lena.locator('.mail-row').count(), 1, 'only the two-step notice');
+  });
+  await check('owner: is warned while there is only one, and makes a second', async () => {
+    await admin.goto(`${base}/admin`); await seen(admin.getByText(/Only one owner could recover Tomex|No owner is fully set up/)); await admin.screenshot({ path: join(shots, 'admin-one-owner.png') });
+    await openPanel('sarah'); await admin.getByLabel('Role').selectOption('owner'); await seen(admin.getByText(/An owner can reassign any mailbox/));
+    await admin.screenshot({ path: join(shots, 'admin-make-owner.png') });
+    await admin.getByLabel('Your own password').fill(PASSWORD); await admin.getByRole('button', { name: 'Change role' }).click();
+    await admin.getByRole('button', { name: 'Change role' }).waitFor({ state: 'detached' });
+    await admin.goto(`${base}/admin`); await seen(admin.getByText('Owners ready to recover Tomex')); assert.equal(await admin.getByText('Only one owner could recover Tomex').count(), 0);
   });
   await check('owner: the activity log can be searched and exported, and trusted senders managed', async () => {
     await admin.goto(`${base}/admin/audit`); await admin.getByLabel(/^Search by person/).fill('Mei moved to sales');
@@ -349,7 +380,7 @@ try {
   const idOf = (text) => mail.evaluate(async (t) => (await (await fetch(`/api/mail/messages?q=${encodeURIComponent(t)}`)).json()).items[0], text);
   const lake = await idOf('packing list'), news = await idOf('glut'), slides = await idOf('Thursday draft'), held = await idOf('in:sent flat'), draft = await idOf('in:drafts pottery');
   const screens = [
-    ['login', '/login', null], ['recover', '/recover', null], ['setup', setupLink.replace(base, ''), null], ['setup-expired', '/setup?token=nothing', null], ['two-step', '/two-step', 'n'], ['missing', '/nowhere', null],
+    ['login', '/login', null], ['recover', '/recover', null], ['setup', setupLink.replace(base, ''), null], ['setup-expired', '/setup#token=nothing', null], ['two-step', '/two-step', 'n'], ['missing', '/nowhere', null],
     ['inbox', '/mail/inbox', 'm'], ['read', `/mail/inbox/${lake.id}`, 'm'], ['read-newsletter', `/mail/inbox/${news.id}`, 'm'], ['read-files', `/mail/inbox/${slides.id}`, 'm'], ['sent-held', `/mail/sent/${held.id}`, 'm'],
     ['compose', `/mail/drafts?compose=${draft.id}`, 'm'], ['starred', '/mail/starred', 'm'], ['sent', '/mail/sent', 'm'], ['drafts', '/mail/drafts', 'm'], ['archive', '/mail/archive', 'm'], ['spam', '/mail/spam', 'm'], ['trash', '/mail/trash', 'm'],
     ['search', '/mail/search?q=receipt', 'm'], ['search-none', '/mail/search?q=zebra', 'm'],

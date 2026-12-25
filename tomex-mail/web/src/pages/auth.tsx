@@ -5,7 +5,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { meQuery, post, queryClient, useConfig } from '../api.ts';
 import { isEmail } from '../format.ts';
 import { Logo, Stamp } from '../stamp.tsx';
-import { Button, Field, Notice, SecretKey, useAction, useTitle } from '../ui.tsx';
+import { Button, Field, Notice, SecretKey, useAction, useLinkToken, useTitle } from '../ui.tsx';
 import { cleanUsername, useAvailability } from './landing.tsx';
 
 export function Shell({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
@@ -204,8 +204,7 @@ function Welcome({ recoveryKey, address, name }: { recoveryKey: string; address:
 
 export function Recover() {
   useTitle('Recover your account');
-  const [params] = useSearchParams();
-  const token = params.get('token');
+  const token = useLinkToken();
   const [way, setWay] = useState<'key' | 'email'>('key');
   const [f, setF] = useState({ address: '', recoveryKey: '', password: '' });
   const [sent, setSent] = useState<false | 'on' | 'delayed' | 'off'>(false);
@@ -258,8 +257,8 @@ export function Recover() {
 
 export function Verify() {
   useTitle('Confirm recovery email');
-  const [params] = useSearchParams();
-  const confirm = useMutation({ mutationFn: () => post('/auth/verify-recovery', { token: params.get('token') ?? '' }), onSuccess: signedIn });
+  const token = useLinkToken();
+  const confirm = useMutation({ mutationFn: () => post('/auth/verify-recovery', { token }), onSuccess: signedIn });
   return (
     <Shell>
       <div className="stack">

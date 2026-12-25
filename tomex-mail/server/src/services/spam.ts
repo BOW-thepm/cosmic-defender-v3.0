@@ -1,3 +1,4 @@
+import { config } from '../config.ts';
 import { isBlockedFile } from '../lib/clamav.ts';
 
 export interface AuthResults {
@@ -14,13 +15,17 @@ const PHRASES = [
   /\b100% (?:free|guaranteed)\b/i, /\bact now\b/i, /\bcrypto(?:currency)? (?:giveaway|doubl)/i, /\bnext of kin\b/i, /\bno risk\b/i,
 ];
 
+/** Outside mail whose sender name says it is Tomex, or shows one of our addresses. Most mail apps show the name first, so this is the usual disguise. */
+export const posesAsUs = (name: string) => { const shown = name.normalize('NFKC').toLowerCase(); return /^\W*tomex\b/.test(shown) || shown.includes(`@${config.mailDomain}`); };
+
 /**
  * First-pass heuristic score, higher is worse. Good enough to catch the obvious and to exercise the
  * pipeline; at volume, put Rspamd in front and feed its score in here instead.
  */
-export function spamScore(m: { subject: string; text: string; html: string; attachments: { filename: string }[]; auth?: AuthResults }): number {
+export function spamScore(m: { from?: { name: string }; subject: string; text: string; html: string; attachments: { filename: string }[]; auth?: AuthResults }): number {
   let score = 0;
   if (m.auth) {
+    if (m.auth.verified !== config.mailDomain && posesAsUs(m.from?.name ?? '')) score += 5;
     if (m.auth.spf === 'fail') score += 2;
     if (m.auth.dkim === 'fail') score += 1.5;
     if (m.auth.dmarc === 'fail') score += m.auth.policy === 'quarantine' ? 5 : 2.5;

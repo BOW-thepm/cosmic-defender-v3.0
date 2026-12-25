@@ -6,10 +6,11 @@ import type { Ctx } from '../context.ts';
 import type { Queryable, Row } from '../db/index.ts';
 import { localKey, type Address } from '../lib/address.ts';
 import { isBlockedFile } from '../lib/clamav.ts';
+import { brief } from '../lib/errors.ts';
 import { cleanHtml, htmlToText, textToHtml } from '../lib/html.ts';
 import { limit } from '../lib/ratelimit.ts';
 import { readChecked, sha256 } from '../lib/storage.ts';
-import { deliverLocal, lookUp, notifyInside, type IncomingFile } from './delivery.ts';
+import { deliverLocal, lookUp, lookUpAt, notifyInside, type IncomingFile } from './delivery.ts';
 import { inspect } from './scanning.ts';
 import type { AuthResults } from './spam.ts';
 
@@ -97,7 +98,7 @@ export async function processInbound(ctx: Ctx, batch = 5): Promise<number> {
 }
 
 async function file(ctx: Ctx, item: Row) {
-  const mail = await parseMail(await readChecked(ctx.blobs, item.storage_key, item.sha256));
+  const mail = await parseMail(item.sha256 ? await readChecked(ctx.blobs, item.storage_key, item.sha256) : await ctx.blobs.get(item.storage_key)); // accepted before hashes were kept
   const files: IncomingFile[] = [];
   try {
     for (const a of mail.attachments) {
@@ -115,7 +116,7 @@ async function file(ctx: Ctx, item: Row) {
     await ctx.db.tx(async (q) => {
       await q.query('select pg_advisory_xact_lock(hashtext($1))', [messageId]);
       for (const recipient of item.recipients as string[]) {
-        const found = await lookUp(q, recipient);
+        const found = await lookUpAt(q, recipient, item.created_at);
         const result = found.box
           ? await deliverLocal(q, found.box, {
               from: senderOf(mail, item.sender), to: addresses(mail.to), cc: addresses(mail.cc), subject: (mail.subject ?? '').slice(0, 998), html, text,
@@ -188,7 +189,7 @@ export function inboundServer(ctx: Ctx, resolver?: Resolver): SMTPServer {
         receive(ctx, Buffer.concat(chunks), {
           ip: session.remoteAddress, helo: session.clientHostname || (session as any).hostNameAppearsAs || '', from: mailFrom ? mailFrom.address : '', to: rcptTo.map((r) => r.address.toLowerCase()),
         }, resolver).then(() => done(null, 'Accepted'), async (err) => {
-          if (!err.responseCode) { console.error('inbound failure', err); await noteAll('deferred', 'Tomex could not store it. The sender was asked to try again'); }
+          if (!err.responseCode) { console.error('inbound failure', brief(err)); await noteAll('deferred', 'Tomex could not store it. The sender was asked to try again'); }
           done(err.responseCode ? err : later());
         });
       });

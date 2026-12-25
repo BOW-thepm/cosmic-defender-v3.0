@@ -83,6 +83,11 @@ function Overview() {
   const q = useAdmin('overview');
   return <Loaded q={q}>{(d) => { const m = d.mailboxes; const Row = ({ to, label, n }: { to?: string; label: ReactNode; n: ReactNode }) => <li><span className="grow">{label}</span>{to ? <Link className="num" to={to}>{n}</Link> : <b className="num nowrap">{n}</b>}</li>; return (
     <>
+      {d.ownership && d.ownership.ready < d.ownership.needed && <Notice kind="bad">
+        <b>{d.ownership.ready ? 'Only one owner could recover Tomex.' : 'No owner is fully set up to recover Tomex.'}</b> You need {d.ownership.needed}, each with their own password, two-step sign-in and a confirmed recovery email outside Tomex. {d.ownership.owners.length < d.ownership.needed && 'Open a trusted person’s mailbox and change their role to owner.'}
+        {d.ownership.owners.some((o: any) => o.gaps.length) && <ul className="plain-list">{d.ownership.owners.filter((o: any) => o.gaps.length).map((o: any) => <li key={o.id}><Link to={`/admin/accounts/${o.id}`}>{o.address}</Link>: {o.gaps.join(', ')}</li>)}</ul>}
+      </Notice>}
+      {d.queues.damaged > 0 && <Notice kind="bad"><b>{plural(d.queues.damaged, 'stored file')} changed or damaged.</b> {d.queues.damaged === 1 ? 'It is' : 'They are'} locked. Check who holds the storage keys, then restore from a backup.</Notice>}
       <dl className="stats">
         <div><dt>Mailboxes</dt><dd className="num">{m.total.toLocaleString()}</dd><p>{m.awaitingSetup ? <Link to="/admin/accounts?need=setup">{m.awaitingSetup} waiting for setup</Link> : 'All set up'}</p></div>
         <div><dt>Two-step sign-in</dt><dd className="num">{m.twoStep}<span className="of"> of {m.active}</span></dd><p>{m.active > m.twoStep ? <Link to="/admin/accounts?need=two_step">See who’s missing</Link> : 'Every active mailbox'}</p></div>
@@ -99,7 +104,7 @@ function Overview() {
           <section className="panel"><h2>Mail flow</h2><ul className="rows">
             <Row label="Last mail received" n={<span className="when">{ago(m.lastReceivedAt)}</span>} /><Row label="Last mail sent" n={<span className="when">{ago(m.lastSentAt)}</span>} />
             <Row label="Waiting to be filed" n={d.queues.inboundWaiting} />{d.queues.inboundFailed > 0 && <Row label={<span className="tag bad">Couldn’t be filed</span>} n={d.queues.inboundFailed} to="/admin/delivery" />}
-            <Row label="Waiting to leave" n={d.queues.outgoingWaiting} /><Row label="Files waiting for a virus check" n={d.queues.filesWaiting} /><Row label="Files in quarantine" n={d.queues.quarantined} />
+            <Row label="Waiting to leave" n={d.queues.outgoingWaiting} /><Row label="Files waiting for a virus check" n={d.queues.filesWaiting} /><Row label="Files in quarantine" n={d.queues.quarantined} />{d.ownership && <Row label="Owners ready to recover Tomex" n={`${d.ownership.ready} of ${d.ownership.owners.length}`} />}
           </ul></section>
         </div>
       </div>
@@ -146,12 +151,13 @@ function Mailboxes() {
   );
 }
 
-type Handoff = { via: 'email' } | { via: 'show'; link: string };
+type Handoff = { via: 'email'; hours: number } | { via: 'show'; link: string; hours: number };
 /** What to do after a link was made. A link is shown only when Tomex has no way to email it. */
 function LinkReady({ handoff, contact, onClose, children }: { handoff: Handoff; contact: string; onClose: () => void; children?: ReactNode }) {
+  const lasts = handoff.hours === 1 ? 'an hour' : `${handoff.hours} hours`;
   return <>
-    {handoff.via === 'email' ? <p>A setup link is on its way to <b>{contact}</b>. It works once and expires in 72 hours. The holder chooses the password, and nobody else sees it.</p> : <>
-      <p>Tomex can’t send mail to {contact} yet, so pass this link to the holder yourself, in person or over a channel you trust. It works once and expires in 72 hours.</p>
+    {handoff.via === 'email' ? <p>A setup link is on its way to <b>{contact}</b>. It works once and expires in {lasts}. The holder chooses the password, and nobody else sees it.</p> : <>
+      <p>Tomex can’t send mail to {contact} yet, so pass this link to the holder yourself, in person or over a channel you trust. It works once and expires in {lasts}.</p>
       <SecretKey label="Setup link" value={handoff.link} />
       <Notice>Whoever opens this link first gets the mailbox. It won’t be shown again, and the activity log records that you saw it.</Notice></>}
     {children}
@@ -160,6 +166,14 @@ function LinkReady({ handoff, contact, onClose, children }: { handoff: Handoff; 
 }
 
 const NOBODY = { holderName: '', holderContact: '', purpose: '' };
+const BLANK = { ...NOBODY, reason: '', twoStep: false, history: '' as '' | 'transfer' | 'fresh', confirmAddress: '', currentPassword: '' };
+const HISTORY = [
+  ['fresh', 'Archive it and start empty', 'The old mail moves to an archive that nobody can sign in to. The new holder gets an empty mailbox at the same address.'],
+  ['transfer', 'Hand it over', 'The new holder can read everything already sent and received here, including anything private.'],
+] as const;
+/** Asked again where a change could open a mailbox or hand over Tomex. */
+const YourPassword = ({ f, set, a }: { f: { currentPassword: string }; set: (e: { target: { value: string } }) => void; a: ReturnType<typeof useAction> }) =>
+  <Field label="Your own password" type="password" value={f.currentPassword} onChange={set} error={a.on('currentPassword')} autoComplete="current-password" maxLength={200} hint="To confirm it’s you." />;
 function HolderFields({ f, set, a }: { f: typeof NOBODY; set: (k: keyof typeof NOBODY) => (e: { target: { value: string } }) => void; a: ReturnType<typeof useAction> }) {
   return <>
     <Field label="Holder’s full name" value={f.holderName} onChange={set('holderName')} error={a.on('holderName')} autoComplete="off" maxLength={100} hint="One named person. They alone will know the password." />
@@ -194,7 +208,7 @@ const MOVES: Record<Move, { open: string; title: string; about: string; danger?:
   active: { open: 'Restore', title: 'Restore this mailbox', about: 'The holder can sign in again with the same password and two-step sign-in. Mail that arrived meanwhile is waiting for them.', done: 'Mailbox restored' },
   deactivated: { open: 'Deactivate', title: 'Deactivate this mailbox', about: 'The holder is signed out and can’t sign in. Mail is accepted and kept for a grace period, then refused. Everything in the mailbox stays, and you can restore it.', danger: true, done: 'Mailbox deactivated' },
   archived: { open: 'Archive', title: 'Archive this mailbox', about: 'For keeping records. Mail is refused straight away, and the password, recovery key and two-step sign-in are erased. Everything in the mailbox stays. Only assigning it to a holder opens it again.', danger: true, done: 'Mailbox archived' },
-  reassign: { open: 'Reassign', title: 'Assign to someone else', about: 'The new holder gets the mailbox and all the mail in it. The current holder is signed out everywhere and loses every way back in. Both are told, and so are the other owners.', danger: true, done: 'Mailbox reassigned' },
+  reassign: { open: 'Reassign', title: 'Assign to someone else', about: 'The current holder is signed out everywhere and loses every way back in, whichever you choose. Both holders are told, and so are the other owners.', danger: true, done: 'Mailbox reassigned' },
   reset: { open: 'Reset access', title: 'Reset access', about: 'For a holder who is locked out, or whose password may be known to someone else. They’re signed out everywhere, and a setup link goes to their confirmed recovery email. You won’t see it.', danger: true, done: 'Access reset. A link is on its way' },
   purpose: { open: 'Edit purpose', title: 'What this mailbox is for', about: '', done: 'Purpose saved' },
 };
@@ -206,37 +220,65 @@ function MailboxPanel({ id, onClose }: { id: string; onClose: () => void }) {
   const client = useQueryClient();
   const toast = useToast();
   const [move, setMove] = useState<Move | null>(null);
-  const [f, setF] = useState({ ...NOBODY, reason: '', twoStep: false });
-  const [linked, setLinked] = useState<{ handoff: Handoff; previousHolderTold?: string; contact: string } | null>(null);
+  const [f, setF] = useState(BLANK);
+  const [role, setRole] = useState<string | null>(null);
+  const [linked, setLinked] = useState<{ handoff: Handoff; previousHolderTold?: string; contact: string; archive?: { address: string } | null } | null>(null);
+  const navigate = useNavigate();
   const a = useAction();
   const can = (p: string) => me.permissions.includes(p);
   const refresh = () => client.invalidateQueries({ queryKey: ['admin'] });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => { const { value } = e.target; setF((was) => ({ ...was, [k]: value })); a.clear(); };
   const quick = (path: string, body: object, done: string) => a.run(async () => { await post(`/admin/users/${id}/${path}`, body); await refresh(); toast(done); });
-  const choose = (m: Move, purpose = '') => { a.clear(); setF({ ...NOBODY, purpose, reason: '', twoStep: false }); setMove(m); };
+  const choose = (m: Move, purpose = '') => { a.clear(); setF({ ...BLANK, purpose }); setMove(m); };
+  const owner = q.data?.role === 'owner';
   const submit = (e: FormEvent) => { e.preventDefault(); a.run(async () => {
     if (move === 'purpose') await api('PUT', `/admin/users/${id}/purpose`, { purpose: f.purpose });
-    else if (move === 'reset') await post(`/admin/users/${id}/reset-access`, { reason: f.reason, twoStep: f.twoStep });
-    else if (move === 'reassign') setLinked({ ...(await post<{ handoff: Handoff; previousHolderTold: string }>(`/admin/users/${id}/reassign`, { holderName: f.holderName, holderContact: f.holderContact, purpose: f.purpose, reason: f.reason })), contact: f.holderContact });
-    else await post(`/admin/users/${id}/status`, { status: move, reason: f.reason });
+    else if (move === 'reset') await post(`/admin/users/${id}/reset-access`, { reason: f.reason, twoStep: f.twoStep, currentPassword: f.currentPassword });
+    else if (move === 'reassign') {
+      const { twoStep: _, history, ...rest } = f;
+      const done = await post<{ handoff: Handoff; previousHolderTold: string; mailboxId: string; archive: { address: string } | null }>(`/admin/users/${id}/reassign`, { ...rest, ...(history ? { history } : {}) });
+      setLinked({ ...done, contact: f.holderContact });
+      if (done.mailboxId !== id) navigate(`/admin/accounts/${done.mailboxId}`, { replace: true }); // the address now belongs to a new mailbox
+    } else await post(`/admin/users/${id}/status`, { status: move, reason: f.reason, ...(owner ? { currentPassword: f.currentPassword } : {}) });
     await refresh(); toast(MOVES[move!].done); setMove(null);
   }); };
   if (linked) return <Dialog title={linked.previousHolderTold ? 'Mailbox reassigned' : 'New setup link'} onClose={onClose}><LinkReady handoff={linked.handoff} contact={linked.contact} onClose={() => setLinked(null)}>
+    {linked.archive && <p>The earlier mail is archived as <b>{linked.archive.address}</b>. The new holder can’t see it.</p>}
     {linked.previousHolderTold && linked.previousHolderTold !== 'queued' && <Notice>{linked.previousHolderTold === 'unreachable' ? 'Tomex can’t send mail to the previous holder yet, so tell them yourself that their access has ended.' : 'The previous holder had no other address on record, so tell them yourself that their access has ended.'}</Notice>}</LinkReady></Dialog>;
   return (
-    <Dialog title={move ? MOVES[move].title : 'Mailbox'} onClose={onClose}>
+    <Dialog title={role ? 'Change role' : move ? MOVES[move].title : 'Mailbox'} onClose={onClose}>
       <Loaded q={q}>{(u) => {
         const staffLocked = u.role !== 'member' && me.role !== 'owner', self = u.id === me.id, now = u.history.find((h: any) => !h.to);
         if (move) return (
           <form className="stack" onSubmit={submit} noValidate>
             <p><b>{u.address}</b>{now && `, held by ${now.holder}`}</p>
             {MOVES[move].about && <p>{MOVES[move].about}</p>}
-            {move === 'reassign' && <HolderFields f={f} set={(k) => set(k)} a={a} />}
+            {move === 'reassign' && <>
+              <fieldset className="choices"><legend>Mail already in this mailbox</legend>
+                {HISTORY.map(([v, title, about]) => <label key={v} className="check"><input type="radio" name="history" checked={f.history === v} onChange={() => { setF({ ...f, history: v, confirmAddress: '' }); a.clear(); }} /><span><b>{title}</b><br /><span className="small muted">{about}</span></span></label>)}
+                {a.on('history') && <p className="error" role="alert">{a.on('history')}</p>}
+              </fieldset>
+              {f.history === 'transfer' && <Field label={`Type ${u.address} to confirm`} value={f.confirmAddress} onChange={set('confirmAddress')} error={a.on('confirmAddress')} autoComplete="off" autoCapitalize="none" spellCheck={false} hint="The new holder will be able to read the previous holder’s mail. This can’t be taken back once they have read it." />}
+              {f.history && <p className="small muted">Mail sent to {u.address} from now on goes to the new holder. That includes replies to old messages and password resets for any service still signed up with it.</p>}
+              <HolderFields f={f} set={(k) => set(k)} a={a} />
+            </>}
             {move === 'purpose' && <Field label="Purpose" value={f.purpose} onChange={set('purpose')} error={a.on('purpose')} maxLength={300} autoFocus />}
             {move === 'reset' && <label className="check"><input type="checkbox" checked={f.twoStep} onChange={(e) => setF({ ...f, twoStep: e.target.checked })} /><span>Also reset two-step sign-in, because they’ve lost their phone and backup codes</span></label>}
             {move !== 'purpose' && <Field label="Reason" value={f.reason} onChange={set('reason')} error={a.on('reason')} maxLength={300} hint="Kept in the activity log." />}
-            {a.general('reason', ...Object.keys(NOBODY)) && <Notice kind="bad">{a.general('reason', ...Object.keys(NOBODY))}</Notice>}
+            {(move === 'reassign' || move === 'reset' || (owner && move !== 'purpose')) && <YourPassword f={f} set={set('currentPassword')} a={a} />}
+            {a.general(...Object.keys(BLANK)) && <Notice kind="bad">{a.general(...Object.keys(BLANK))}</Notice>}
             <div className="actions"><Button onClick={() => { setMove(null); a.clear(); }}>Go back</Button><Button type="submit" kind={MOVES[move].danger ? 'danger' : 'primary'} busy={a.busy}>{move === 'purpose' ? 'Save purpose' : move === 'reassign' ? 'Reassign mailbox' : move === 'reset' ? 'Reset access' : `${MOVES[move].open} mailbox`}</Button></div>
+          </form>
+        );
+        if (role) return (
+          <form className="stack" onSubmit={(e) => { e.preventDefault(); a.run(async () => { await post(`/admin/users/${id}/role`, { role, currentPassword: f.currentPassword }); await refresh(); toast('Role changed'); setRole(null); }); }} noValidate>
+            <p>Change <b>{u.address}</b> from {u.role} to <b>{role}</b>?</p>
+            {role === 'owner' ? <p>An owner can reassign any mailbox, reset anyone’s access and remove other owners, including you. The holder first needs two-step sign-in and a confirmed recovery email outside Tomex that no other owner uses.</p>
+              : u.role === 'owner' && <p>They lose the ability to manage owners and recover mailboxes. Keep at least two owners.</p>}
+            <p className="small muted">They’ll be signed out everywhere and told about it. The other owners are told too when ownership changes.</p>
+            <YourPassword f={f} set={set('currentPassword')} a={a} />
+            {a.general('currentPassword') && <Notice kind="bad">{a.general('currentPassword')}</Notice>}
+            <div className="actions"><Button onClick={() => { setRole(null); a.clear(); }}>Go back</Button><Button type="submit" kind={role === 'owner' || u.role === 'owner' ? 'danger' : 'primary'} busy={a.busy}>Change role</Button></div>
           </form>
         );
         const moves: Move[] = self || staffLocked ? [] : [
@@ -253,13 +295,15 @@ function MailboxPanel({ id, onClose }: { id: string; onClose: () => void }) {
             {u.setupMail?.status === 'bounced' ? `The setup link couldn’t be delivered: ${u.setupMail.detail}` : u.setupMail && ['queued', 'deferred', 'held'].includes(u.setupMail.status) ? `The setup link is waiting to be sent${u.setupMail.detail ? `: ${u.setupMail.detail}` : '.'}` : 'The holder hasn’t chosen a password yet. Mail already arrives and is kept.'}
             {!self && can(u.setupPending === 'created' ? 'mailboxes.manage' : 'mailboxes.handover') && !staffLocked && <div style={{ marginTop: 8 }}><Button kind="small" busy={a.busy} onClick={() => a.run(async () => { const handoff = await post<Handoff>(`/admin/users/${id}/setup-link`); await refresh(); if (handoff.via === 'show') setLinked({ handoff, contact: now?.contact ?? 'the holder' }); else toast('New setup link on its way'); })}>Make a new link</Button></div>}
           </Notice>}
-          <div className="row"><p className="grow"><span className="small muted" style={{ display: 'block' }}>What it’s for</span>{now?.purpose || 'Not recorded'}</p>{now && can('mailboxes.manage') && <Button kind="small" onClick={() => choose('purpose', now.purpose)}>Edit</Button>}</div>
+          <div className="row"><p className="grow"><span className="small muted" style={{ display: 'block' }}>What it’s for</span>{now?.purpose || 'Not recorded'}</p>{now && can('mailboxes.manage') && !self && !staffLocked && <Button kind="small" onClick={() => choose('purpose', now.purpose)}>Edit</Button>}</div>
+          {u.earlier && <p className="small">Mail from the previous holder is in <Link to={`/admin/accounts/${u.earlier.id}`}>{u.earlier.address}</Link>.</p>}
+          {u.replacedBy && <p className="small">This archive holds the earlier mail of <Link to={`/admin/accounts/${u.replacedBy.id}`}>{u.replacedBy.address}</Link>.</p>}
           <dl className="facts"><div><dt>Two-step sign-in</dt><dd>{u.twoStep ? 'On' : 'Off'}</dd></div><div><dt>Recovery email</dt><dd>{u.recoveryEmailVerified ? 'Confirmed' : 'Not confirmed'}</dd></div><div><dt>Last sign-in</dt><dd>{ago(u.lastLoginAt)}</dd></div><div><dt>Signed-in devices</dt><dd>{u.sessions}</dd></div><div><dt>Last received</dt><dd>{ago(u.lastReceivedAt)}</dd></div><div><dt>Last sent</dt><dd>{ago(u.lastSentAt)}</dd></div><div><dt>Sent this week</dt><dd>{plural(u.sentWeek, 'recipient')}, {u.bouncedWeek} bounced</dd></div>{u.reportsAgainst > 0 && <div><dt>Reports against</dt><dd>{u.reportsAgainst}</dd></div>}<div><dt>Storage</dt><dd>{bytes(u.storage.used)} of {bytes(u.storage.limit)}</dd></div></dl>
           <Meter value={u.storage.used} max={u.storage.limit} label="Storage used" />
           {self ? <p className="small muted">This is your own mailbox. Another owner has to change it.</p> : staffLocked ? <p className="small muted">Only an owner can change a staff mailbox.</p> : <>
             {(can('users.plan') || can('users.role')) && <div className="two">
               {can('users.plan') && <div className="field"><label htmlFor="ap">{open ? 'Plan (no payment is taken)' : 'Limits'}</label><select id="ap" className="input" value={u.plan} onChange={(e) => quick('plan', { plan: e.target.value }, open ? 'Plan changed' : 'Limits changed')}><option value="free">{open ? 'Free' : 'Standard'}</option><option value="premium">{open ? 'Premium' : 'Extended'}</option></select>{!open && <p className="hint">Extended has more storage and sending, send later and accent colours.</p>}</div>}
-              {can('users.role') && <div className="field"><label htmlFor="ar">Role</label><select id="ar" className="input" value={u.role} disabled={u.status !== 'active'} onChange={(e) => quick('role', { role: e.target.value }, 'Role changed')}>{['member', 'support', 'operator', 'owner'].map((r) => <option key={r}>{r}</option>)}</select></div>}
+              {can('users.role') && <div className="field"><label htmlFor="ar">Role</label><select id="ar" className="input" value={u.role} disabled={u.status !== 'active'} onChange={(e) => { a.clear(); setF(BLANK); setRole(e.target.value); }}>{['member', 'support', 'operator', 'owner'].map((r) => <option key={r}>{r}</option>)}</select></div>}
             </div>}
             <div className="row wrap">{moves.map((m) => <Button key={m} kind={m === 'active' ? 'primary' : ''} onClick={() => choose(m, m === 'reassign' ? now?.purpose : '')}>{MOVES[m].open}</Button>)}</div>
           </>}
@@ -367,7 +411,7 @@ function Settings() {
   const q = useAdmin('settings');
   return <Loaded q={q}>{(d) => <SettingsForm d={d} />}</Loaded>;
 }
-function SettingsForm({ d }: { d: { settings: { registration_open: boolean; new_account_daily_limit: number; spam_threshold: number; deactivated_grace_days: number }; plans: Plan[] } }) {
+function SettingsForm({ d }: { d: { settings: { registration_open: boolean; new_account_daily_limit: number; spam_threshold: number; deactivated_grace_days: number; setup_link_hours: number }; plans: Plan[] } }) {
   const [s, setS] = useState(d.settings);
   const open = useConfig()?.publicService;
   const a = useAction();
@@ -379,9 +423,10 @@ function SettingsForm({ d }: { d: { settings: { registration_open: boolean; new_
         <form className="stack" onSubmit={(e) => { e.preventDefault(); a.run(async () => { await api('PUT', '/admin/settings', s); client.invalidateQueries({ queryKey: ['admin'] }); toast('Settings saved'); }); }}>
           {open && <label className="check"><input type="checkbox" checked={s.registration_open} onChange={(e) => setS({ ...s, registration_open: e.target.checked })} /><span>Accept new accounts</span></label>}
           <Field label="Days a deactivated mailbox still accepts mail" type="number" min={0} max={365} value={s.deactivated_grace_days} onChange={(e) => setS({ ...s, deactivated_grace_days: e.target.valueAsNumber || 0 })} error={a.on('deactivated_grace_days')} hint="After that, senders are told it isn’t accepting mail. 0 refuses straight away. Nothing already received is deleted." />
+          <Field label="Hours a setup link works" type="number" min={1} max={72} value={s.setup_link_hours} onChange={(e) => setS({ ...s, setup_link_hours: e.target.valueAsNumber || 0 })} error={a.on('setup_link_hours')} hint="From 1 to 72. Applies to links made from now on. Shorter is safer." />
           <Field label="Daily recipients for mailboxes under a day old" type="number" min={1} value={s.new_account_daily_limit} onChange={(e) => setS({ ...s, new_account_daily_limit: e.target.valueAsNumber || 0 })} error={a.on('new_account_daily_limit')} />
           <Field label="Spam score that sends mail to Spam" type="number" step="0.5" min={1} max={20} value={s.spam_threshold} onChange={(e) => setS({ ...s, spam_threshold: e.target.valueAsNumber || 0 })} error={a.on('spam_threshold')} hint="Lower catches more and makes more mistakes." />
-          {a.general('new_account_daily_limit', 'spam_threshold', 'deactivated_grace_days') && <Notice kind="bad">{a.general()}</Notice>}
+          {a.general('new_account_daily_limit', 'spam_threshold', 'deactivated_grace_days', 'setup_link_hours') && <Notice kind="bad">{a.general()}</Notice>}
           <Button type="submit" kind="primary" busy={a.busy} style={{ justifySelf: 'start' }}>Save settings</Button>
         </form>
       </Section>

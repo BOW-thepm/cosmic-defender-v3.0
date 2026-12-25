@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { config } from './config.ts';
 import { openDatabase, type Row } from './db/index.ts';
 import { addressOf, type Address } from './lib/address.ts';
-import { openStore } from './lib/storage.ts';
+import { openStore, sha256 } from './lib/storage.ts';
 import { encryptField, newTotpSecret } from './lib/crypto.ts';
 import { register } from './services/accounts.ts';
 import { createMailbox } from './services/mailboxes.ts';
@@ -29,6 +29,7 @@ for (const [first, last] of [['Abraham', 'Johnson'], ['David', 'Okafor'], ['Sara
   await register(ctx, { firstName: first, lastName: last, username: first.toLowerCase(), password }, client);
   users[first] = (await db.query('select u.*, p.storage_bytes from users u join plans p on p.id = u.plan_id where username = $1', [first.toLowerCase()]))[0]!;
 }
+await db.query(`update users set recovery_email = username || '@personal.example' where recovery_email is null`);
 await db.query('update users set recovery_email_verified_at = now(), totp_secret_enc = $1, totp_enabled_at = now()', [encryptField(twoStepKey)]);
 if (config.publicService) {
   await db.query('update users set totp_secret_enc = null, totp_enabled_at = null');
@@ -58,7 +59,7 @@ async function receive(s: Sample) {
   const messageId = newMessageId();
   const files = await Promise.all((s.files ?? []).map(async ([filename, contentType, body]) => {
     const data = Buffer.from(body);
-    return { filename, contentType, size: data.length, storageKey: await ctx.blobs.put('blob', data), scan: 'not_scanned' as const };
+    return { filename, contentType, size: data.length, storageKey: await ctx.blobs.put('blob', data), scan: 'not_scanned' as const, sha256: sha256(data) };
   }));
   const r = await deliverLocal(db, abraham, {
     from: s.from, to: [me], cc: s.cc ?? [], subject: s.subject, html: s.html ?? textToHtml(s.text!), text: s.html ? '' : s.text!, messageId, date: s.at, files,

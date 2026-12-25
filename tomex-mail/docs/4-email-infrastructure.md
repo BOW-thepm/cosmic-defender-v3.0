@@ -56,7 +56,7 @@ Publish MX last, once receiving is ready.
 
 ### 5. Turn on sending
 
-Use an established relay that permits **personal mail between people**; some only allow transactional mail. Set `OUTBOUND_SMTP_URL` (for example `smtps://user:password@host:465`). A new IP has no reputation, so sending directly would mostly land in spam.
+Use an established relay that permits **personal mail between people**; some only allow transactional mail. **Turn off click and open tracking:** it rewrites links, which would hand setup and reset links to the relay's own servers and logs. Set `OUTBOUND_SMTP_URL` (for example `smtps://user:password@host:465`). A new IP has no reputation, so sending directly would mostly land in spam.
 
 ### 6. Turn on receiving
 

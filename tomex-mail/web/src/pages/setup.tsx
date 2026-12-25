@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import qrcode from 'qrcode-generator';
 import { useState, type FormEvent } from 'react';
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
+import { Link, Navigate, useNavigate } from 'react-router';
 import { ApiError, meQuery, post, signOut } from '../api.ts';
-import { Button, Field, LoadError, Notice, SecretKey, useAction, useTitle } from '../ui.tsx';
+import { Button, Field, LoadError, Notice, SecretKey, useAction, useLinkToken, useTitle } from '../ui.tsx';
 import { Shell, signedIn, strength } from './auth.tsx';
 
 /** Shown once, so going on takes a deliberate tick. */
@@ -22,8 +22,7 @@ function Saved({ what, next, verb }: { what: string; next: () => void; verb: str
 /** Where an administrator's link leads. The holder chooses the password here, and nobody else ever sees it. */
 export function Setup() {
   useTitle('Set up your mailbox');
-  const [params] = useSearchParams();
-  const token = params.get('token') ?? '';
+  const token = useLinkToken();
   const navigate = useNavigate();
   const q = useQuery({ queryKey: ['setup', token], retry: false, staleTime: Infinity, queryFn: () => post<{ address: string; username: string; twoStepKept: boolean }>('/auth/setup/check', { token }) });
   const [f, setF] = useState({ password: '', confirm: '' });

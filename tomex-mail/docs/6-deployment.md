@@ -7,7 +7,7 @@
 ```
 Browser ── HTTPS ──> Vercel: web app (CDN) + API (function)
    │                    │                    │
-   │ expiring links     v                    v
+   │ uploads only       v                    v
    └──────────> Private storage        PostgreSQL
                         ^                    ^
                         │                    │
@@ -57,8 +57,9 @@ docker compose --env-file mail.env run --rm worker node server/src/requeue.ts
 | Check failed, or no scanner | No | Waits. After 10 minutes the sender gets a notice; after a day the message returns to Drafts | "Couldn't be checked yet" |
 | Infected | No | Returns to Drafts with a notice | "Virus found", or "Removed: it contained a virus" |
 | Clean | Yes | Yes | "Virus-checked" |
+| No longer the file that was checked | No | Returns to Drafts with a notice | "Locked: it no longer matches the file that was checked" |
 
-The holder gets a notice in their inbox when incoming files are late, when they become ready, and when one is removed. Infected files move to the private bucket, which the web app can't open, and are erased after 30 days. The scanner saves the exact bytes it checked under a new name, so replacing an upload afterwards has no effect. Incoming mail with an infected file goes to Spam, without the file.
+The holder gets a notice in their inbox when incoming files are late, when they become ready, and when one is removed. Infected files move to the private bucket, which the web app can't open, and are erased after 30 days. The scanner saves the exact bytes it checked under a new name, so replacing an upload afterwards has no effect. Replacing the saved copy, which takes a storage key, locks the file instead (section 10). Incoming mail with an infected file goes to Spam, without the file.
 
 ## 5. Password recovery
 
@@ -66,6 +67,19 @@ The holder gets a notice in their inbox when incoming files are late, when they 
 - **Recovery email** is queued by the web app and sent by the mail host. The link is created as it is sent, so the queue never holds one. It goes only to the address confirmed at that moment.
 - Failed sends are retried for up to two hours, starting after one minute. Older requests are dropped.
 - The page says when mail is late or off, in the same words whether or not the account exists.
+
+**Setup links**
+
+| | |
+| --- | --- |
+| Made from | 32 random bytes. Only a hash is stored |
+| Works | Once, for 24 hours. Owners and operators can choose 1 to 72 under **Settings** |
+| Stops working | When used, when a newer one is made, and when the mailbox is reassigned, suspended, deactivated or archived |
+| In production | Emailed to the holder only. The mail host makes the link as it sends it, so it is never in the queue, the logs or the control panel |
+| Before the relay works | The control panel refuses to make mailboxes. Only the server's shell can show a link, for the first owner |
+| In development | Shown once in the control panel. Mail that would leave is written to `.data/dev-mail.txt`, which only you can read |
+
+A link is as safe as the inbox it goes to. Use an address the holder already protects with two-step sign-in.
 
 ## 6. Settings
 
@@ -120,7 +134,7 @@ Put the value from `internal-secret.txt` into the mail host's `mail.env`, then d
 
 Vercel's Hobby plan is for personal, non-commercial use, so company email needs a paid plan. Check its terms.
 
-**Storage rules for the files bucket:** allow `PUT` and `GET` from the app's address with the `content-type` header, and expire anything under `up/` after 7 days.
+**Storage rules for the files bucket:** allow only `PUT` from the app's address with the `content-type` header, and expire anything under `up/` after 7 days.
 
 ## 8. First deployment
 
@@ -144,7 +158,13 @@ Vercel's Hobby plan is for personal, non-commercial use, so company email needs 
    DATABASE_URL='<tomex_web address>' NODE_ENV=production npm run admin -- create your.name --holder "Your Name" --contact you@elsewhere.example --purpose "Running Tomex" --role owner
    ```
 
-   The holder gets the setup link by email once the relay works. Until then it is printed. Create a second owner straight away, so one lost phone can't lock the company out.
+   The holder gets the setup link by email once the relay works. Until then it is printed, so run this somewhere that doesn't record its output.
+
+   Then make the second owner: create their mailbox in the control panel, let them finish setup, and change their role to Owner. Check both:
+
+   ```bash
+   DATABASE_URL='<tomex_web address>' NODE_ENV=production npm run admin -- owners
+   ```
 8. Send a 20 MB file between two mailboxes. Attach the harmless [EICAR file](https://www.eicar.org/download-anti-malware-testfile/) and see it caught. Stop the worker, see the alert, restart it.
 9. Restore a backup (section 9) before inviting anyone.
 10. Follow [the infrastructure plan](4-email-infrastructure.md) for outside mail, publishing MX last.
@@ -188,6 +208,20 @@ pg_dump --format=custom --file="tomex-$(date +%F).dump" '<owner address>'
 
 **Losing the mail host:** nothing on it is unique except `mail.env` and the keys. Start a new one from the backup copies, update the A record and reverse DNS, and stop the old one.
 
+**A locked-out owner**
+
+| Lost | Way back |
+| --- | --- |
+| Password | Recovery key, or a link to their outside recovery email. Their two-step code is still needed |
+| Phone | A backup code. Otherwise another owner resets access, including two-step sign-in |
+| Password, phone and codes | Another owner resets access. The link goes to the locked-out owner's outside address |
+| Outside inbox as well | Another owner reassigns the mailbox and makes someone else an owner |
+| Every owner | Someone with the server and the `tomex_web` database login makes a new one with the command in section 8. It is logged as "Server shell". Store that login where two people can reach it without Tomex |
+
+The last row means the database login is as powerful as an owner. Protect it like one.
+
+**A damaged or replaced file:** the Overview and the owners' inboxes say so. Copy that file back from the storage backup under the same name. It is checked again within six hours and unlocks. If nobody expected it, replace the storage keys and check who used them.
+
 **A leaked secret:** replace it (section 6). For `APP_SECRET`, reset access for every mailbox, including two-step sign-in. For a database login, end all sessions too.
 
 Practise a restore before launch and every three months.
@@ -203,6 +237,8 @@ Practise a restore before launch and every three months.
 | Trouble with incoming mail | `docker compose stop smtp`. Other providers hold it. Don't remove the MX record, or mail bounces |
 
 **Mailbox states:** releases before `003_company.sql` know only "suspended". They would let the holder of a deactivated mailbox sign in again and reopen it, and they don't require two-step sign-in. If you must go back past it, suspend every deactivated mailbox first.
+
+**Releases before `004_hardening.sql`** don't read the new form of link, so make new setup links after going back. They also give a new holder the old mail without asking, so don't reassign mailboxes until you are forward again. Locked files stay locked.
 
 **The exception:** never go back to a release from before this split (before `002_split.sql`). It doesn't understand locked files. No such release was ever deployed.
 

@@ -80,6 +80,7 @@ select.input { width: auto; padding-right: 32px; }
 .affix:focus-within { outline: 2px solid var(--link); outline-offset: 2px; }
 .affix span { padding: 0 12px 0 2px; color: var(--ink-3); }
 .check { display: flex; gap: 10px; align-items: flex-start; }
+.choices { border: 0; padding: 0; margin: 0; display: grid; gap: 12px; } .choices legend { font-weight: 600; margin-bottom: 8px; } .plain-list { margin: 8px 0 0; padding-left: 18px; }
 input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--action); flex: none; }
 
 .notice { display: flex; gap: 10px; padding: 12px 14px; border-radius: var(--r-m); background: var(--warn-soft); color: var(--ink); font-size: 14px; }

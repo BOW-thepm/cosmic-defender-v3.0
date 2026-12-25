@@ -1,5 +1,6 @@
 import { AlertCircle, Check, Copy, Eye, EyeOff, Info, X, type LucideIcon } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import { ApiError } from './api.ts';
 
 export function Button({ busy, kind = '', className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { busy?: boolean; kind?: string }) {
@@ -143,6 +144,16 @@ export function useAction() {
     } finally { setBusy(false); }
   };
   return { busy, error, run, clear: () => setError(null), on: (field: string) => (error?.field === field ? error.message : null), general: (...fields: string[]) => (error && !(error.field && fields.includes(error.field)) ? error.message : null) };
+}
+
+/** The secret from an emailed link. It sits after "#", so it was never sent to a server, and it leaves the address bar and history at once. */
+export function useLinkToken(): string {
+  const { hash, pathname } = useLocation();
+  const navigate = useNavigate();
+  const read = (h: string) => new URLSearchParams(h.slice(1)).get('token') ?? '';
+  const [token, setToken] = useState(() => read(hash));
+  useEffect(() => { const t = read(hash); if (t) { setToken(t); navigate(pathname, { replace: true }); } }, [hash]);
+  return token;
 }
 
 export function useTitle(title: string) { useEffect(() => { document.title = `${title} | Tomex Mail`; }, [title]); }

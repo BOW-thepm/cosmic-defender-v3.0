@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Download, LoaderCircle, Lock, ShieldAlert } from 'lucide-react';
 import { api, get, post, type Config, type FileInfo, type Scan } from '../api.ts';
 import { bytes } from '../format.ts';
@@ -9,6 +10,7 @@ export const SCAN: Record<Scan, { label: string; tone: '' | 'good' | 'warn' | 'b
   pending: { label: 'Checking for viruses', tone: '', locked: true },
   failed: { label: 'Couldn’t be checked yet. Locked while Tomex tries again', tone: 'warn', locked: true },
   infected: { label: 'Virus found', tone: 'bad', locked: true },
+  damaged: { label: 'Locked: it no longer matches the file that was checked', tone: 'bad', locked: true },
   clean: { label: 'Virus-checked', tone: 'good', locked: false },
   not_scanned: { label: 'Not virus-checked', tone: '', locked: false },
 };
@@ -43,11 +45,38 @@ export async function upload(draftId: string, file: File, config: Config | undef
   }
 }
 
+/** Fetches a file, proves it is the one Tomex checked, and only then hands it to the browser to save. */
+async function download(file: FileInfo) {
+  const res = await fetch(`/api/mail/attachments/${file.id}`, { cache: 'no-store' }).catch(() => null);
+  if (!res) throw new Error('Tomex can’t be reached. Check your connection and try again.');
+  if (!res.ok) throw new Error((await res.json().catch(() => null))?.error?.message ?? 'This file couldn’t be downloaded. Try again in a moment.');
+  const data = await res.arrayBuffer().catch(() => { throw new Error('The download was cut short. Try again.'); });
+  const told = res.headers.get('repr-digest')?.match(/sha-256=:([^:]+):/)?.[1];
+  if (crypto.subtle) {
+    const hash = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', data))));
+    if (hash !== told) throw new Error('This file changed on its way to you, so it wasn’t saved. Try again.');
+  }
+  const url = URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' }));
+  Object.assign(document.createElement('a'), { href: url, download: file.filename }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 export function FileCard({ file, incoming }: { file: FileInfo; incoming: boolean }) {
+  const client = useQueryClient();
+  const [state, setState] = useState<{ busy: boolean; error?: string }>({ busy: false });
   const s = SCAN[file.scan];
   const text = file.scan === 'infected' ? (incoming ? 'Removed: it contained a virus' : 'Blocked: it contains a virus') : s.label;
   const body = <span className="grow"><b className="cut">{file.filename}</b><span className={`small ${s.tone === 'bad' || s.tone === 'warn' ? s.tone : 'muted'}`}>{file.scan === 'infected' ? text : `${bytes(file.size)}, ${text[0]!.toLowerCase()}${text.slice(1)}`}</span></span>;
-  if (!s.locked) return <a className="file" href={`/api/mail/attachments/${file.id}`} download={file.filename}>{body}<Download size={18} aria-hidden /></a>;
+  const save = async () => {
+    if (state.busy) return;
+    setState({ busy: true });
+    try { await download(file); setState({ busy: false }); } catch (e) {
+      setState({ busy: false, error: (e as Error).message });
+      client.invalidateQueries({ queryKey: ['message'] }); // it may have just been locked
+    }
+  };
+  if (!s.locked) return <button type="button" className="file" onClick={save} aria-busy={state.busy} aria-label={`Download ${file.filename}`}>
+    {state.error ? <span className="grow"><b className="cut">{file.filename}</b><span className="small bad" role="alert">{state.error}</span></span> : body}{state.busy ? <LoaderCircle size={18} className="spin" aria-hidden /> : <Download size={18} aria-hidden />}</button>;
   const Icon = file.scan === 'infected' ? ShieldAlert : file.scan === 'pending' ? LoaderCircle : Lock;
   return <div className="file locked" role="status">{body}<Icon size={18} className={file.scan === 'pending' ? 'spin' : undefined} aria-hidden /></div>;
 }

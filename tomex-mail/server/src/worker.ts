@@ -1,5 +1,6 @@
 import { config } from './config.ts';
 import type { Ctx } from './context.ts';
+import { brief } from './lib/errors.ts';
 import { purgeClosed } from './services/accounts.ts';
 import { deliverExternal, dispatchDue } from './services/delivery.ts';
 import { processInbound } from './services/inbound.ts';
@@ -39,7 +40,7 @@ function loops(jobs: [work: () => Promise<unknown>, everySeconds: number][]) {
   const stop = new Promise<void>((r) => { wake = r; });
   const running = jobs.map(async ([work, every]) => {
     while (!stopped) {
-      try { await work(); } catch (err) { console.error('worker', err); }
+      try { await work(); } catch (err) { console.error('worker', brief(err)); }
       let timer: NodeJS.Timeout | undefined;
       await Promise.race([stop, new Promise((r) => { timer = setTimeout(r, every * 1000); })]);
       clearTimeout(timer);

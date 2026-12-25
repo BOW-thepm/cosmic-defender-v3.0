@@ -53,7 +53,9 @@ export const accountRoutes: Routes = (app, ctx) => {
   app.get('/api/account/photo', async (req, reply) => {
     const v = await viewer(ctx, req);
     if (!v.photo_key) throw notFound('That photo');
-    return reply.type(v.photo_type).header('cache-control', 'private, max-age=86400').send(await ctx.blobs.get(v.photo_key));
+    const data = await ctx.blobs.get(v.photo_key);
+    if (imageType(data) !== v.photo_type) throw notFound('That photo'); // storage no longer holds the picture that was accepted
+    return reply.type(v.photo_type).header('cache-control', 'private, no-store').send(data);
   });
   app.put('/api/account/photo', async (req) => {
     const v = await viewer(ctx, req);

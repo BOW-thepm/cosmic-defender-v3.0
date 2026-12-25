@@ -21,10 +21,12 @@ export interface BlobStore {
   /** Null when nothing is stored there. */
   size(key: string): Promise<number | null>;
   remove(key: string): Promise<void>;
-  /** Short-lived links a browser can use directly. Absent when files live on this machine's disk. */
+  /**
+   * Short-lived links that let a browser send a file straight to storage. Absent when files live on this machine's disk.
+   * There is no such link for reading: whoever could change the stored bytes could change them after they were checked.
+   */
   direct?: {
     upload(key: string, size: number, type: string): Promise<{ url: string; headers: Record<string, string> }>;
-    download(key: string, disposition: string, type: string): Promise<string>;
   };
 }
 
@@ -48,14 +50,23 @@ export function diskStore(root = join(config.dataDir, 'blobs')): BlobStore {
 }
 
 export const sha256 = (data: Buffer) => createHash('sha256').update(data).digest('hex');
-/** Reads bytes back and proves they are the ones that were checked. Anything recorded before hashes were kept passes. */
+export class IntegrityError extends Error {
+  constructor() { super('A stored file no longer matches what was checked'); }
+}
+/**
+ * Reads bytes back and proves they are the ones that were checked. The caller must use the returned buffer and never
+ * read the key again: only these bytes were proven. A mismatch is read once more first, to rule out a bad transfer.
+ */
 export async function readChecked(blobs: BlobStore, key: string, expected: string | null | undefined): Promise<Buffer> {
-  const data = await blobs.get(key);
-  if (expected && sha256(data) !== expected) throw new Error('A stored file no longer matches what was checked');
-  return data;
+  if (!expected) throw new Error('This file has no recorded hash, so it has to be checked again');
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const data = await blobs.get(key);
+    if (sha256(data) === expected) return data;
+  }
+  throw new IntegrityError();
 }
 
-const UPLOAD_SECONDS = 600, DOWNLOAD_SECONDS = 60;
+const UPLOAD_SECONDS = 600;
 
 export function s3Store(s3 = config.s3!): BlobStore {
   const keys = { accessKeyId: s3.accessKeyId, secretAccessKey: s3.secretAccessKey, region: s3.region, service: 's3' };
@@ -73,9 +84,9 @@ export function s3Store(s3 = config.s3!): BlobStore {
     }
     return res;
   };
-  const sign = async (method: string, key: string, seconds: number, query: Record<string, string>, headers: Record<string, string>) => {
+  const sign = async (method: string, key: string, seconds: number, headers: Record<string, string>) => {
     const target = new URL(url(key));
-    for (const [k, v] of Object.entries({ 'X-Amz-Expires': String(seconds), ...query })) target.searchParams.set(k, v);
+    target.searchParams.set('X-Amz-Expires', String(seconds));
     return (await new AwsV4Signer({ ...keys, method, url: target.href, headers, signQuery: true, allHeaders: true }).sign()).url.href;
   };
   return {
@@ -93,8 +104,7 @@ export function s3Store(s3 = config.s3!): BlobStore {
     remove: async (key) => { await call('DELETE', key, {}, true); },
     direct: {
       // The length is part of the signature, so the link can't be used for a bigger file than was approved.
-      upload: async (key, size, type) => ({ url: await sign('PUT', key, UPLOAD_SECONDS, {}, { 'content-length': String(size), 'content-type': type }), headers: { 'content-type': type } }),
-      download: (key, disposition, type) => sign('GET', key, DOWNLOAD_SECONDS, { 'response-content-disposition': disposition, 'response-content-type': type, 'response-cache-control': 'private, no-store' }, {}),
+      upload: async (key, size, type) => ({ url: await sign('PUT', key, UPLOAD_SECONDS, { 'content-length': String(size), 'content-type': type }), headers: { 'content-type': type } }),
     },
   };
 }

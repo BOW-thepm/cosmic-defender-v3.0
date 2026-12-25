@@ -41,7 +41,7 @@ export async function boot() {
       const res = await app.inject({ method: method as any, url, headers: { 'x-tomex': '1', cookie: this.cookie, 'user-agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/130', ...headers }, ...(body !== undefined ? { payload: body as any } : {}) });
       const set = res.cookies.find((c) => c.name === 'tomex');
       if (set) this.cookie = set.value ? `tomex=${set.value}` : '';
-      return { status: res.statusCode, body: res.headers['content-type']?.toString().includes('json') ? res.json() : res.body, headers: res.headers };
+      return { status: res.statusCode, body: res.headers['content-type']?.toString().includes('json') ? res.json() : res.body, raw: res.body, headers: res.headers };
     }
     get = (url: string) => this.call('GET', url);
     post = (url: string, body: unknown = {}) => this.call('POST', url, body);

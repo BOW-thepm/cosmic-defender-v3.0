@@ -3,14 +3,14 @@
  * Nothing here returns message contents, a password or a recovery key to an administrator.
  */
 import { config } from '../config.ts';
-import type { Client, Ctx } from '../context.ts';
+import type { Client, Ctx, Role } from '../context.ts';
 import type { Queryable, Row } from '../db/index.ts';
 import { addressOf, isEmail, localKey, usernameKey } from '../lib/address.ts';
 import { hashPassword, hashToken, newReadableKey, normalizeKey } from '../lib/crypto.ts';
 import { AppError, notFound } from '../lib/errors.ts';
-import { checkPassword, checkUsername, createSession, logEvent } from './accounts.ts';
+import { checkOwnerRecovery, checkPassword, checkUsername, createSession, logEvent } from './accounts.ts';
 import { findMailbox, notifyInside, sendSystemMail } from './delivery.ts';
-import { issueToken, SETUP_HOURS } from './links.ts';
+import { issueToken, linkTo, NOTICES, setupHours } from './links.ts';
 import { mailStatus } from './status.ts';
 
 /** The administrator, or the server's own shell, which has no account. */
@@ -28,6 +28,11 @@ async function tellOwners(q: Queryable, actor: Actor, except: string, subject: s
   }
 }
 
+/** Tells an owner, outside Tomex, that their own access changed. If their account was taken over, this is the message the intruder can't hide. */
+async function warnOutside(q: Queryable, u: Row) {
+  if (u.recovery_email && u.recovery_email_verified_at && await reachable(q, u.recovery_email)) await sendSystemMail(q, u.id, u.recovery_email, 'access_changed');
+}
+
 const splitName = (name: string) => {
   const at = name.lastIndexOf(' ');
   return at < 0 ? [name, ''] : [name.slice(0, at), name.slice(at + 1)];
@@ -41,7 +46,7 @@ function checkContact(address: string, contact: string) {
 }
 
 /** "email": sent to the holder. "show": Tomex can't reach that address, so the administrator hands the link over once. */
-export type Handoff = { via: 'email' } | { via: 'show'; link: string };
+export type Handoff = { via: 'email'; hours: number } | { via: 'show'; link: string; hours: number };
 
 /** Whether mail to this address can leave Tomex, or stays inside it. */
 async function reachable(q: Queryable, address: string) {
@@ -49,16 +54,19 @@ async function reachable(q: Queryable, address: string) {
 }
 
 async function sendSetup(q: Queryable, actor: Actor, mailbox: { id: string; username: string }, contact: string): Promise<Handoff> {
+  const hours = await setupHours(q);
   if (await reachable(q, contact)) {
     await sendSystemMail(q, mailbox.id, contact, 'mailbox_setup');
-    return { via: 'email' };
+    return { via: 'email', hours };
   }
-  const token = await issueToken(q, mailbox.id, 'mailbox_setup', SETUP_HOURS * 60, { via: 'show' });
+  // In production a link only ever goes to the holder's own inbox. The one exception is the server's shell, which has to make the first owner.
+  if (config.production && actor.id) throw new AppError(409, 'unreachable', `Tomex can't send mail to ${contact} yet, so the setup link has no safe way to reach the holder. Connect outgoing mail first. Nothing was changed.`, 'holderContact');
+  const token = await issueToken(q, mailbox.id, 'mailbox_setup', hours * 60, { via: 'show' });
   await audit(q, actor, 'Was shown a setup link', addressOf(mailbox.username), `Tomex can't send mail to ${contact} yet`);
-  return { via: 'show', link: `${config.origin}/setup?token=${token}` };
+  return { via: 'show', link: linkTo('setup', token), hours };
 }
 
-export async function createMailbox(ctx: Ctx, actor: Actor, input: Holder & { username: string; role?: string }) {
+export async function createMailbox(ctx: Ctx, actor: Actor, input: Holder & { username: string; role?: string }, guard: (q: Queryable) => Promise<unknown> = lockChanges) {
   const username = input.username.trim().toLowerCase();
   const contact = input.holderContact.trim().toLowerCase();
   const check = await checkUsername(ctx.db, username, { company: true });
@@ -68,11 +76,14 @@ export async function createMailbox(ctx: Ctx, actor: Actor, input: Holder & { us
   const [first, last] = splitName((input.displayName || input.holderName).trim());
   try {
     return await ctx.db.tx(async (q) => {
+      await guard(q);
+      if (input.role === 'owner') await checkOwnerRecovery(q, null, contact, 'holderContact');
       const [user] = await q.query(
         `insert into users (username, username_key, first_name, last_name, recovery_email, setup_pending, role) values ($1,$2,$3,$4,$5,'created',$6) returning id, username`,
         [username, usernameKey(username), first, last, contact, input.role ?? 'member']);
       await assign(q, actor, user!.id, input, contact);
       await audit(q, actor, 'Created mailbox', address, `Holder: ${input.holderName} (${contact}). Purpose: ${input.purpose}${input.role && input.role !== 'member' ? `. Role: ${input.role}` : ''}`);
+      if (input.role === 'owner') await tellOwners(q, actor, user!.id, `${address} was made an owner`, [`${actor.name} created ${address} as an owner of Tomex, held by ${input.holderName}.`, UNEXPECTED]);
       return { id: user!.id as string, address, handoff: await sendSetup(q, actor, user as any, contact) };
     });
   } catch (err: any) {
@@ -89,7 +100,7 @@ async function revokeAccess(q: Queryable, id: string, opts: { twoStep: boolean }
   await q.query('update users set password_hash = null, recovery_key_hash = null where id = $1', [id]);
   await q.query('delete from sessions where user_id = $1', [id]);
   await q.query('delete from tokens where user_id = $1', [id]);
-  await q.query(`delete from deliveries where user_id = $1 and message_id is null and status in ('queued','deferred') and system_mail->>'kind' <> 'access_ended'`, [id]);
+  await q.query(`delete from deliveries where user_id = $1 and message_id is null and status in ('queued','deferred') and not (system_mail->>'kind' = any($2::text[]))`, [id, NOTICES]);
   if (opts.twoStep) {
     await q.query('update users set totp_secret_enc = null, totp_enabled_at = null, totp_last_step = 0 where id = $1', [id]);
     await q.query('delete from backup_codes where user_id = $1', [id]);
@@ -128,12 +139,27 @@ export async function changeStatus(q: Queryable, actor: Actor, u: Row, to: Statu
   }
   const verb = { active: from === 'suspended' ? 'Restored mailbox' : 'Reactivated mailbox', suspended: 'Suspended mailbox', deactivated: 'Deactivated mailbox', archived: 'Archived mailbox' }[to];
   await audit(q, actor, verb, address, `${STATUS_NAMES[from] ?? 'Closing'} to ${STATUS_NAMES[to]}${reason ? `. Reason: ${reason}` : ''}`);
+  if (u.role === 'owner') {
+    await tellOwners(q, actor, u.id, `${address}, an owner, was changed`, [`${actor.name} changed ${address} from ${STATUS_NAMES[from] ?? 'Closing'} to ${STATUS_NAMES[to]}.`, `Reason given: ${reason || 'none'}`, UNEXPECTED]);
+    await warnOutside(q, u);
+  }
 }
 
-/** Hands a mailbox, with the mail in it, to someone else. The previous holder keeps no way in. */
-export async function reassign(q: Queryable, actor: Actor, u: Row, input: Holder & { reason: string }): Promise<{ handoff: Handoff; previousHolderTold: 'queued' | 'unreachable' | 'no_address' }> {
+type Told = 'queued' | 'unreachable' | 'no_address';
+export type History = 'transfer' | 'fresh';
+export interface Handover extends Holder { reason: string; history: History; confirmAddress?: string }
+export interface Handed { handoff: Handoff; previousHolderTold: Told; history: History; mailboxId: string; archive: { id: string; address: string } | null }
+
+/**
+ * Gives an address to someone else. The previous holder keeps no way in, whichever is chosen:
+ *   transfer   the new holder gets the mailbox and everything in it. The administrator has to type the address to confirm.
+ *   fresh      the mailbox is archived under another name, and the new holder starts with an empty one at the same address.
+ */
+export async function reassign(q: Queryable, actor: Actor, u: Row, input: Handover): Promise<Handed> {
+  if (input.history === 'fresh') return startFresh(q, actor, u, input);
   const address = addressOf(u.username), contact = input.holderContact.trim().toLowerCase();
   checkContact(address, contact);
+  if (input.confirmAddress?.trim().toLowerCase() !== address) throw new AppError(400, 'unconfirmed', `To hand over the existing mail, type ${address}.`, 'confirmAddress');
   const [old] = await q.query(
     'update mailbox_assignments set ended_at = now(), ended_by = $2, end_reason = $3 where mailbox_id = $1 and ended_at is null returning holder_name, holder_contact', [u.id, actor.name, input.reason]);
   await revokeAccess(q, u.id, { twoStep: true });
@@ -149,24 +175,130 @@ export async function reassign(q: Queryable, actor: Actor, u: Row, input: Holder
   if (u.photo_key) await q.query('insert into blob_garbage (storage_key) values ($1) on conflict do nothing', [u.photo_key]);
   if (u.status !== 'active') await q.query(`update messages set trashed_at = now() where user_id = $1 and folder in ('trash','spam')`, [u.id]);
   await assign(q, actor, u.id, input, contact);
+  await dropAsRecovery(q, actor, [u.id], address);
 
-  const oldContact = u.recovery_email ?? old?.holder_contact;
-  let previousHolderTold: 'queued' | 'unreachable' | 'no_address' = 'no_address';
-  if (oldContact && oldContact !== contact && localKey(oldContact) !== localKey(address)) {
-    previousHolderTold = await reachable(q, oldContact) ? 'queued' : 'unreachable';
-    if (previousHolderTold === 'queued') await sendSystemMail(q, u.id, oldContact, 'access_ended');
-  }
+  const previousHolderTold = await tellPrevious(q, u.id, address, u.recovery_email ?? old?.holder_contact, contact);
   await audit(q, actor, 'Reassigned mailbox', address, [
-    `From ${old?.holder_name || 'no recorded holder'} to ${input.holderName} (${contact})`, `Purpose: ${input.purpose}`, `Reason: ${input.reason}`,
+    `From ${old?.holder_name || 'no recorded holder'} to ${input.holderName} (${contact})`, 'Existing mail transferred to the new holder, confirmed by typing the address', `Purpose: ${input.purpose}`, `Reason: ${input.reason}`,
     `Status was ${STATUS_NAMES[u.status as Status] ?? u.status}${u.role !== 'member' ? `, role ${u.role} removed` : ''}`,
     `Sessions, password, recovery key and two-step sign-in revoked; ${rules.length} rules and ${verdicts.length} sender choices cleared`,
-    `Previous holder ${{ queued: 'sent a notice', unreachable: 'could not be notified by Tomex', no_address: 'had no separate address to notify' }[previousHolderTold]}`,
+    `Previous holder ${TOLD[previousHolderTold]}`,
   ].join('. '));
-  await tellOwners(q, actor, u.id, `${address} has a new holder`, [`${actor.name} handed ${address} from ${old?.holder_name || 'no recorded holder'} to ${input.holderName}.`, `Reason given: ${input.reason}`, 'If you didn’t expect this, check the activity log.']);
+  await tellOwners(q, actor, u.id, `${address} has a new holder`, [`${actor.name} handed ${address} from ${old?.holder_name || 'no recorded holder'} to ${input.holderName}, with all the mail in it.`, `Reason given: ${input.reason}`, UNEXPECTED]);
   const handoff = await sendSetup(q, actor, u as any, contact);
   await notifyInside(q, u.id, 'security', 'This mailbox was assigned to you', [`${address} was assigned to ${input.holderName} by ${actor.name}.`, `Its purpose: ${input.purpose}`, 'The previous holder has been signed out everywhere and can no longer get in.']);
-  return { handoff, previousHolderTold };
+  return { handoff, previousHolderTold, history: 'transfer', mailboxId: u.id, archive: null };
 }
+
+/**
+ * Other people may use this address as their recovery email. Its new holder must not get their reset or setup links,
+ * nor find one still working in the mail that was handed over, so it stops being their way back.
+ */
+async function dropAsRecovery(q: Queryable, actor: Actor, except: string[], address: string) {
+  const users = await q.query('select id, username, recovery_email from users where recovery_email ilike $1 and not (id = any($2::uuid[]))', [`%@${config.mailDomain}`, except]);
+  for (const o of users.filter((x) => localKey(x.recovery_email) === localKey(address))) {
+    await q.query('update users set recovery_email = null, recovery_email_verified_at = null where id = $1', [o.id]);
+    await q.query(`delete from tokens where user_id = $1 and kind in ('password_reset','verify_recovery','mailbox_setup')`, [o.id]);
+    await q.query(`delete from deliveries where user_id = $1 and message_id is null and lower(recipient) = lower($2) and status in ('queued','deferred','held')`, [o.id, o.recovery_email]);
+    await audit(q, actor, 'Removed a recovery email', addressOf(o.username), `It was ${address}, which went to a new holder`);
+    await notifyInside(q, o.id, 'security', 'Add a new recovery email', [`Your recovery email was ${address}. That mailbox now belongs to someone else, so it was removed.`, 'Add another address under Account, then Security, so you can get back in if you are locked out.']);
+  }
+}
+
+const TOLD: Record<Told, string> = { queued: 'sent a notice', unreachable: 'could not be notified by Tomex', no_address: 'had no separate address to notify' };
+async function tellPrevious(q: Queryable, mailboxId: string, address: string, oldContact: string | null | undefined, newContact: string): Promise<Told> {
+  if (!oldContact || oldContact === newContact || localKey(oldContact) === localKey(address)) return 'no_address';
+  if (!(await reachable(q, oldContact))) return 'unreachable';
+  await sendSystemMail(q, mailboxId, oldContact, 'access_ended');
+  return 'queued';
+}
+
+/** A free name for the archive, such as "mei.archive1". It follows the ordinary rules for names, so every screen can show it. */
+async function archiveName(q: Queryable, username: string) {
+  for (let n = 1; ; n++) {
+    const end = `.archive${n}`, name = `${username.replace(/\.archive\d+$/, '').slice(0, 30 - end.length).replace(/[._-]+$/, '')}${end}`;
+    const [taken] = await q.query('select 1 from users where username_key = $1 union all select 1 from retired_usernames where username_key = $1', [usernameKey(name)]);
+    if (!taken) return name;
+  }
+}
+
+/** Archives the mailbox under another name and makes an empty one at the same address. Nothing from the old one can reach the new holder. */
+async function startFresh(q: Queryable, actor: Actor, u: Row, input: Handover): Promise<Handed> {
+  const address = addressOf(u.username), contact = input.holderContact.trim().toLowerCase();
+  checkContact(address, contact);
+  const kept = await archiveName(q, u.username);
+  const [old] = await q.query(
+    'update mailbox_assignments set ended_at = now(), ended_by = $2, end_reason = $3 where mailbox_id = $1 and ended_at is null returning holder_name, holder_contact', [u.id, actor.name, input.reason]);
+  await revokeAccess(q, u.id, { twoStep: true });
+  await stopOutgoing(q, u.id, 'The address was given to a new holder.');
+  await q.query(`update users set username = $2, username_key = $3, status = 'archived', status_reason = $4, status_changed_at = now(), close_after = null, setup_pending = null, role = 'member' where id = $1`,
+    [u.id, kept, usernameKey(kept), `${address} went to a new holder. ${input.reason}`]);
+  const [first, last] = splitName((input.displayName || input.holderName).trim());
+  const [made] = await q.query(
+    `insert into users (username, username_key, first_name, last_name, recovery_email, setup_pending, plan_id, previous_mailbox_id) values ($1,$2,$3,$4,$5,'created',$6,$7) returning id, username`,
+    [u.username, u.username_key, first, last, contact, u.plan_id, u.id]);
+  await assign(q, actor, made!.id, input, contact);
+  await dropAsRecovery(q, actor, [u.id, made!.id], address);
+  const previousHolderTold = await tellPrevious(q, made!.id, address, u.recovery_email ?? old?.holder_contact, contact);
+  await audit(q, actor, 'Reassigned mailbox', address, [
+    `From ${old?.holder_name || 'no recorded holder'} to ${input.holderName} (${contact})`, `Existing mail archived as ${addressOf(kept)}; the new holder starts with an empty mailbox`, `Purpose: ${input.purpose}`, `Reason: ${input.reason}`,
+    `Status was ${STATUS_NAMES[u.status as Status] ?? u.status}${u.role !== 'member' ? `, role ${u.role} removed` : ''}`, 'Sessions, password, recovery key and two-step sign-in revoked', `Previous holder ${TOLD[previousHolderTold]}`,
+  ].join('. '));
+  await audit(q, actor, 'Archived mailbox', addressOf(kept), `Holds what was in ${address} until it went to ${input.holderName}. Reason: ${input.reason}`);
+  await tellOwners(q, actor, made!.id, `${address} has a new holder`, [`${actor.name} gave ${address} to ${input.holderName}, starting with an empty mailbox. The mail of ${old?.holder_name || 'the previous holder'} is archived as ${addressOf(kept)}.`, `Reason given: ${input.reason}`, UNEXPECTED]);
+  const handoff = await sendSetup(q, actor, made as any, contact);
+  return { handoff, previousHolderTold, history: 'fresh', mailboxId: made!.id, archive: { id: u.id, address: addressOf(kept) } };
+}
+
+/** What still stands between this person and being an owner who can recover Tomex alone. Empty when nothing does. */
+export async function ownerGaps(q: Queryable, u: Row): Promise<string[]> {
+  const gaps: string[] = [];
+  if (u.status !== 'active') gaps.push('the mailbox isn’t active');
+  if (u.setup_pending) gaps.push('setup isn’t finished');
+  if (!u.totp_enabled_at) gaps.push('two-step sign-in is off');
+  if (!u.recovery_email || !u.recovery_email_verified_at) gaps.push('there is no confirmed recovery email');
+  else if (localKey(u.recovery_email) !== null) gaps.push('the recovery email is inside Tomex');
+  if (u.recovery_email) {
+    const [other] = await q.query(`select username from users where role = 'owner' and status = 'active' and id <> $1 and lower(recovery_email) = lower($2) limit 1`, [u.id, u.recovery_email]);
+    if (other) gaps.push(`the recovery email is also used by ${addressOf(other.username)}`);
+  }
+  return gaps;
+}
+export const OWNERS_NEEDED = 2;
+export async function ownerReadiness(q: Queryable) {
+  const owners = [];
+  for (const u of await q.query(`select * from users where role = 'owner' and status <> 'archived' order by created_at`)) owners.push({ id: u.id as string, address: addressOf(u.username), gaps: await ownerGaps(q, u) });
+  return { needed: OWNERS_NEEDED, ready: owners.filter((o) => !o.gaps.length).length, owners };
+}
+
+/** Gives or takes away a role. The server's shell may skip the readiness rules, since it is the way back in when no owner is left. */
+export async function changeRole(q: Queryable, actor: Actor, u: Row, role: Role) {
+  const address = addressOf(u.username), from = u.role as Role;
+  if (from === role) throw new AppError(409, 'same_role', `${address} is already ${role}.`);
+  if (role !== 'member' && u.status !== 'active') throw new AppError(409, 'not_active', 'Restore this mailbox before giving it a role.');
+  if (role === 'owner' && actor.id) {
+    const gaps = await ownerGaps(q, u);
+    if (gaps.length) throw new AppError(409, 'owner_not_ready', `${address} can’t be an owner yet: ${gaps.join(', ')}. The holder can fix this under Account, then Security.`);
+  }
+  if (from === 'owner') {
+    const [others] = await q.query(`select count(*)::int as n from users where role = 'owner' and status = 'active' and id <> $1`, [u.id]);
+    if (!others!.n) throw new AppError(409, 'last_owner', `${address} is the only active owner. Make someone else an owner first.`);
+  }
+  await q.query('update users set role = $2 where id = $1', [u.id, role]);
+  // A session opened earlier, perhaps left on a shared computer, doesn't gain new powers. The holder signs in again with their code.
+  await q.query('delete from sessions where user_id = $1', [u.id]);
+  await q.query('delete from tokens where user_id = $1 and kind = $2', [u.id, 'login_2fa']);
+  await audit(q, actor, from === 'owner' || role === 'owner' ? 'Changed ownership' : 'Changed role', address, `${from} to ${role}. Signed out everywhere`);
+  await notifyInside(q, u.id, 'security', 'Your role in Tomex was changed', [`${actor.name} changed your role from ${from} to ${role}. You were signed out everywhere and need to sign in again.`]);
+  if (from === 'owner' || role === 'owner') {
+    await tellOwners(q, actor, u.id, role === 'owner' ? `${address} was made an owner` : `${address} is no longer an owner`, [`${actor.name} changed ${address} from ${from} to ${role}.`, UNEXPECTED]);
+    await warnOutside(q, u);
+  }
+}
+const UNEXPECTED = 'If you didn’t expect this, check the activity log and speak to the person named.';
+
+/** Control panel changes happen one at a time, so two administrators can't remove each other, or act on a role that was just taken away. */
+export const lockChanges = (q: Queryable) => q.query(`select pg_advisory_xact_lock(hashtext('tomex:control-panel'))`);
 
 /** Locks the mailbox and sends its holder a new setup link. Only their confirmed address gets it; no administrator sees it. */
 export async function resetAccess(q: Queryable, actor: Actor, u: Row, opts: { twoStep: boolean; reason: string }) {
@@ -177,6 +309,7 @@ export async function resetAccess(q: Queryable, actor: Actor, u: Row, opts: { tw
   await revokeAccess(q, u.id, { twoStep: opts.twoStep });
   await q.query(`update users set setup_pending = 'reset' where id = $1`, [u.id]);
   await sendSystemMail(q, u.id, u.recovery_email, 'mailbox_setup');
+  if (u.role === 'owner') await warnOutside(q, u);
   await audit(q, actor, 'Reset access', address, `Link sent to the holder's confirmed recovery email. Two-step sign-in ${opts.twoStep ? 'also reset' : 'kept'}. Reason: ${opts.reason}`);
   await tellOwners(q, actor, u.id, `Access to ${address} was reset`, [`${actor.name} reset access to ${address}. A link went to the holder's confirmed recovery email.`, `Reason given: ${opts.reason}`]);
   await notifyInside(q, u.id, 'security', 'An administrator reset access to this mailbox', [`${actor.name} reset the password${opts.twoStep ? ' and two-step sign-in' : ''}. Every device was signed out.`, "If you didn't ask for this, tell another owner."]);
@@ -185,12 +318,13 @@ export async function resetAccess(q: Queryable, actor: Actor, u: Row, opts: { tw
 /** Sends a new setup link when the first one expired or never arrived. */
 export async function resendSetup(q: Queryable, actor: Actor, u: Row): Promise<Handoff> {
   if (!u.setup_pending || u.status !== 'active') throw new AppError(409, 'already_set_up', 'This mailbox is already set up.');
+  if (!u.recovery_email) throw new AppError(409, 'no_recovery', 'The holder’s address was a mailbox that now belongs to someone else, so there is nowhere safe to send a link. An owner can reassign this mailbox with a new address.');
   await q.query(`delete from tokens where user_id = $1 and kind = 'mailbox_setup'`, [u.id]);
   if (u.setup_pending === 'reset') {
     if (!u.recovery_email_verified_at || !(await reachable(q, u.recovery_email))) throw new AppError(409, 'unreachable', "Tomex can't reach the holder's confirmed recovery email. An owner can reassign the mailbox instead.");
     await sendSystemMail(q, u.id, u.recovery_email, 'mailbox_setup');
     await audit(q, actor, 'Sent a new setup link', addressOf(u.username), 'To the confirmed recovery email');
-    return { via: 'email' };
+    return { via: 'email', hours: await setupHours(q) };
   }
   const handoff = await sendSetup(q, actor, u as any, u.recovery_email);
   if (handoff.via === 'email') await audit(q, actor, 'Sent a new setup link', addressOf(u.username), `To ${u.recovery_email}`);

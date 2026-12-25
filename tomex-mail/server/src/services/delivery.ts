@@ -1,13 +1,15 @@
 import { randomUUID } from 'node:crypto';
+import { appendFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import nodemailer, { type Transporter } from 'nodemailer';
 import { config } from '../config.ts';
 import { setting, type Ctx } from '../context.ts';
 import type { Queryable, Row } from '../db/index.ts';
 import { addressOf, localKey, type Address } from '../lib/address.ts';
-import { readChecked } from '../lib/storage.ts';
+import { IntegrityError, readChecked } from '../lib/storage.ts';
 import { cleanHtml, escapeHtml, htmlToText, previewOf } from '../lib/html.ts';
-import { type LinkMail, writeLinkMail } from './links.ts';
-import { settleBlocked, usable, usableSql, type ScanStatus } from './scanning.ts';
+import { NOTICES, type LinkMail, writeLinkMail } from './links.ts';
+import { markDamaged, settleBlocked, usable, usableSql, type ScanStatus } from './scanning.ts';
 import { spamScore, type AuthResults } from './spam.ts';
 import { isTrusted } from './trusted.ts';
 
@@ -56,6 +58,20 @@ export async function lookUp(q: Queryable, address: string): Promise<Lookup> {
   // Its holder can't make room while locked out, so there is as much again before mail has to wait.
   if (u.status !== 'active') u.storage_bytes = Number(u.storage_bytes) * 2;
   return { box: u };
+}
+/**
+ * Where mail accepted at a given moment belongs. If the address has been given a new mailbox since, the message was
+ * written to the previous holder, so it goes to the archive and the new holder never sees it.
+ */
+export async function lookUpAt(q: Queryable, address: string, at: Date): Promise<Lookup> {
+  const found = await lookUp(q, address);
+  const now = found.box ? found.box.id as string : found.mailboxId;
+  if (!now || ROLE_KEYS.has(localKey(address)!)) return found;
+  for (let id = now; ;) {
+    const [u] = await q.query('select id, username, status, storage_used, previous_mailbox_id, created_at from users where id = $1', [id]);
+    if (u!.previous_mailbox_id && u!.created_at > at) { id = u!.previous_mailbox_id; continue; }
+    return id === now ? found : { box: { ...u!, storage_bytes: 0 } }; // already accepted, so room isn't checked
+  }
 }
 export const findMailbox = async (q: Queryable, address: string): Promise<Row | null> => (await lookUp(q, address)).box;
 
@@ -160,7 +176,7 @@ export async function sendSystemMail(q: Queryable, userId: string, to: string, k
     return;
   }
   // Asking twice sends one mail, not two.
-  await q.query(`delete from deliveries where user_id = $1 and message_id is null and status in ('queued','deferred') and system_mail->>'kind' = $2 and ($2 <> 'access_ended' or recipient = $3)`, [userId, kind, to]);
+  await q.query(`delete from deliveries where user_id = $1 and message_id is null and status in ('queued','deferred') and system_mail->>'kind' = $2 and (not $4::boolean or recipient = $3)`, [userId, kind, to, NOTICES.includes(kind)]);
   await q.query(`insert into deliveries (user_id, system_mail, recipient, route, status) values ($1,$2::jsonb,$3,'external','queued')`, [userId, JSON.stringify({ kind }), to]);
 }
 
@@ -244,7 +260,11 @@ export async function deliverExternal(ctx: Ctx, batch = 20): Promise<number> {
     for (const d of await ctx.db.query(`update deliveries set status = 'held', detail = $1, updated_at = now() where message_id is null and status in ('queued','deferred') returning *`, [HELD])) {
       if (config.production || !d.system_mail) continue;
       const mail = await writeLinkMail(ctx.db, d.user_id, d.recipient, d.system_mail.kind);
-      if (mail) console.info(`[dev] Outside delivery is off. Mail to ${d.recipient}: "${mail.subject}"\n${mail.lines.join('\n')}`);
+      if (!mail) continue;
+      // The link goes to a file only this machine's user can read. Even here the log never holds one.
+      const file = join(config.dataDir, 'dev-mail.txt');
+      await appendFile(file, `${new Date().toISOString()}\nTo: ${d.recipient}\nSubject: ${mail.subject}\n\n${mail.lines.join('\n')}\n\n----\n\n`, { mode: 0o600 });
+      console.info(`[dev] Outside delivery is off. "${mail.subject}" was written to ${file}`);
     }
     return 0;
   }
@@ -307,7 +327,7 @@ async function compose(ctx: Ctx, d: Row) {
     subject: m!.subject, html: m!.body_html, text: m!.body_text, messageId: m!.message_id, date: m!.date,
     inReplyTo: m!.in_reply_to ?? undefined, references: m!.reference_ids,
     attachments: await Promise.all(files.map(async (f) => ({
-      filename: f.filename, contentType: f.content_type, content: await readChecked(ctx.blobs, f.storage_key, f.sha256), cid: f.content_id ?? undefined,
+      filename: f.filename, contentType: f.content_type, content: await readChecked(ctx.blobs, f.storage_key, f.sha256).catch(async (err) => { if (err instanceof IntegrityError) await markDamaged(ctx, f.storage_key, f.sha256); throw err; }), cid: f.content_id ?? undefined,
     }))),
     envelope: { from: m!.from_address, to: d.recipient },
   };

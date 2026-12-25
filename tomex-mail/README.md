@@ -36,13 +36,15 @@ Open http://localhost:4000. `npm run seed` prints the sample accounts' password 
 
 To start over, delete `.data`. For live reload, run `npm run dev` and `npm run dev:web` side by side.
 
-On a real installation nothing is seeded. Create the first owner from the server's shell. It prints or emails a link where the holder chooses their own password:
+On a real installation nothing is seeded. Create the first owner from the server's shell. It emails (or, before outgoing mail works, prints) a link where the holder chooses their own password:
 
 ```bash
 npm run admin -- create your.name --holder "Your Name" --contact you@elsewhere.example --purpose "Running Tomex" --role owner
 ```
 
-Everyone else is created in the control panel, under **Mailboxes**.
+Everyone else is created in the control panel, under **Mailboxes**. Then make a second person an owner, so one lost phone can't lock the company out. `npm run admin -- owners` shows who is ready.
+
+During development, mail that would leave Tomex is written to `.data/dev-mail.txt`, including its links.
 
 ## Test it
 
@@ -50,7 +52,7 @@ Everyone else is created in the control panel, under **Mailboxes**.
 | --- | --- |
 | `npm run typecheck` | Server and web types |
 | `npm test` | Accounts, mailbox lifecycle, permissions, mail and SMTP over local sockets. See below for PostgreSQL |
-| `node e2e/split.mjs` | The Vercel half and the mail host as separate processes, with outages and a restore. Its header lists what it needs |
+| `node e2e/split.mjs` | The Vercel half and the mail host as separate processes, with outages and a restore. Its header lists what it needs, and how to run it against the built mail host image |
 | `npm run e2e` | Browser journeys, the public mode, and every screen at five sizes, light and dark. Needs Playwright and a build |
 
 To run the server tests on PostgreSQL, one file at a time. **This wipes the database it points at.**

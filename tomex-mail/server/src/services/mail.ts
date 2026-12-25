@@ -3,11 +3,11 @@ import { setting, type Ctx, type Viewer } from '../context.ts';
 import type { Queryable, Row } from '../db/index.ts';
 import { addressOf, isEmail, type Address } from '../lib/address.ts';
 import { isBlockedFile } from '../lib/clamav.ts';
-import { AppError, notFound } from '../lib/errors.ts';
+import { AppError, brief, notFound } from '../lib/errors.ts';
 import { cleanHtml, escapeHtml, htmlToText, previewOf } from '../lib/html.ts';
-import { newKey } from '../lib/storage.ts';
+import { IntegrityError, newKey, readChecked, sha256 } from '../lib/storage.ts';
 import { HELD, newMessageId, recipientsText, resize } from './delivery.ts';
-import { scannerOptional, usable } from './scanning.ts';
+import { markDamaged, scannerOptional, usable } from './scanning.ts';
 import { mailStatus } from './status.ts';
 
 export const FOLDERS = ['inbox', 'sent', 'drafts', 'outbox', 'archive', 'spam', 'trash'] as const;
@@ -235,7 +235,7 @@ export async function createDraft(ctx: Ctx, viewer: Viewer, mode: DraftMode, sou
     if (mode === 'forward') {
       await q.query(
         `insert into attachments (user_id, message_id, filename, content_type, size_bytes, storage_key, content_id, scan_status, sha256)
-         select user_id, $1, filename, content_type, size_bytes, storage_key, content_id, scan_status, sha256 from attachments where message_id = $2 and user_id = $3 and scan_status not in ('infected','uploading')`, [row!.id, source!.id, viewer.id]);
+         select user_id, $1, filename, content_type, size_bytes, storage_key, content_id, scan_status, sha256 from attachments where message_id = $2 and user_id = $3 and scan_status not in ('infected','uploading','damaged')`, [row!.id, source!.id, viewer.id]);
       await resize(q, row!.id);
     }
     return { id: row!.id as string };
@@ -265,15 +265,15 @@ export async function saveDraft(ctx: Ctx, viewer: Viewer, id: string, input: Dra
 export interface NewFile { filename: string; contentType: string; size: number }
 
 /** Checks a file may be attached and writes its row. The draft is locked, so parallel uploads can't pass the limit together. */
-async function attachRow(q: Queryable, viewer: Viewer, draftId: string, file: NewFile, key: string, status: string) {
+async function attachRow(q: Queryable, viewer: Viewer, draftId: string, file: NewFile, key: string, status: string, hash: string | null = null) {
   if (isBlockedFile(file.filename)) throw new AppError(415, 'blocked_file', `${file.filename} can't be attached. Programs and scripts are blocked to protect the people you write to.`);
   if (file.size > config.maxAttachmentBytes) throw new AppError(413, 'too_large', `${file.filename} is over ${config.maxAttachmentBytes / 1024 / 1024} MB. Share a link to it instead.`);
   await assertRoom(viewer, file.size);
   const draft = await ownDraft(q, viewer, draftId);
   if (draft.size_bytes + file.size > config.maxMessageBytes) throw new AppError(413, 'too_large', 'Attachments can add up to 25 MB per message. Remove one or share a link.');
   const [row] = await q.query(
-    `insert into attachments (user_id, message_id, filename, content_type, size_bytes, storage_key, scan_status) values ($1,$2,$3,$4,$5,$6,$7) returning id`,
-    [viewer.id, draftId, file.filename, file.contentType, file.size, key, status]);
+    `insert into attachments (user_id, message_id, filename, content_type, size_bytes, storage_key, scan_status, sha256) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
+    [viewer.id, draftId, file.filename, file.contentType, file.size, key, status, hash]);
   await resize(q, draftId);
   return { id: row!.id as string, filename: file.filename, contentType: file.contentType, size: file.size, inline: false, scan: status };
 }
@@ -284,7 +284,7 @@ export async function addAttachment(ctx: Ctx, viewer: Viewer, draftId: string, f
   const checked = scannerOptional();
   const key = await ctx.blobs.put(checked ? 'blob' : 'up', file.data);
   try {
-    return await ctx.db.tx((q) => attachRow(q, viewer, draftId, { ...file, size: file.data.length }, key, checked ? 'not_scanned' : 'pending'));
+    return await ctx.db.tx((q) => attachRow(q, viewer, draftId, { ...file, size: file.data.length }, key, checked ? 'not_scanned' : 'pending', sha256(file.data)));
   } catch (err) {
     await ctx.db.query('insert into blob_garbage (storage_key) values ($1) on conflict do nothing', [key]);
     throw err;
@@ -329,8 +329,16 @@ export async function getAttachment(ctx: Ctx, viewer: Viewer, id: string) {
   const [file] = await ctx.db.query('select filename, content_type, storage_key, size_bytes, scan_status, sha256 from attachments where id = $1 and user_id = $2', [id, viewer.id]);
   if (!file) throw notFound('That file');
   if (file.scan_status === 'infected') throw new AppError(410, 'infected', `${file.filename} was removed because it contains a virus.`);
+  const damaged = new AppError(409, 'damaged', `${file.filename} no longer matches the copy that was checked, so it is locked. Your administrator has been told.`);
+  if (file.scan_status === 'damaged') throw damaged;
   if (!usable(file.scan_status)) throw new AppError(423, 'not_checked', `${file.filename} hasn't passed the virus check yet. Try again in a minute.`);
-  return { filename: file.filename as string, contentType: file.content_type as string, key: file.storage_key as string, sha256: file.sha256 as string | null, size: file.size_bytes as number };
+  // These exact bytes go to the reader. Storage isn't asked again, so nothing can change between the check and the download.
+  const data = await readChecked(ctx.blobs, file.storage_key, file.sha256).catch(async (err) => {
+    if (err instanceof IntegrityError) { await markDamaged(ctx, file.storage_key, file.sha256); throw damaged; }
+    console.error('download', brief(err));
+    throw new AppError(503, 'storage', `${file.filename} can't be fetched right now. Try again in a minute.`);
+  });
+  return { filename: file.filename as string, contentType: file.content_type as string, sha256: file.sha256 as string, data };
 }
 
 const RECIPIENTS = 'jsonb_array_length(recipients_to) + jsonb_array_length(recipients_cc) + jsonb_array_length(recipients_bcc)';
@@ -341,6 +349,9 @@ export async function sendDraft(ctx: Ctx, viewer: Viewer, id: string, sendAt?: D
   if (sendAt && (sendAt.getTime() < Date.now() + 30_000 || sendAt.getTime() > Date.now() + 366 * 86_400_000)) throw new AppError(400, 'invalid', 'Choose a time in the next year.', 'sendAt');
   return ctx.db.tx(async (q) => {
     await q.query('select 1 from users where id = $1 for update', [viewer.id]); // serialises the daily-limit check
+    // The mailbox may have been handed on while this request waited. The previous holder's mail must not leave after that.
+    const [here] = await q.query('select 1 from sessions where id = $1', [viewer.session_id]);
+    if (!here) throw new AppError(401, 'signed_out', 'Sign in to continue.');
     const m = await ownDraft(q, viewer, id);
     const all: Address[] = [...m.recipients_to, ...m.recipients_cc, ...m.recipients_bcc];
     if (!all.length) throw new AppError(400, 'no_recipients', 'Add at least one recipient.', 'to');
@@ -349,8 +360,9 @@ export async function sendDraft(ctx: Ctx, viewer: Viewer, id: string, sendAt?: D
     if (bad) throw new AppError(400, 'bad_address', `“${bad.address}” isn't a complete email address.`, 'to');
 
     const files = await q.query('select filename, scan_status from attachments where message_id = $1', [id]);
-    const infected = files.find((f) => f.scan_status === 'infected'), unfinished = files.find((f) => f.scan_status === 'uploading');
+    const infected = files.find((f) => f.scan_status === 'infected'), broken = files.find((f) => f.scan_status === 'damaged'), unfinished = files.find((f) => f.scan_status === 'uploading');
     if (infected) throw new AppError(422, 'infected', `${infected.filename} contains a virus. Remove it before sending.`);
+    if (broken) throw new AppError(422, 'damaged', `${broken.filename} no longer matches the copy that was checked. Remove it and attach it again.`);
     if (unfinished) throw new AppError(409, 'upload_incomplete', `${unfinished.filename} didn't finish uploading. Remove it or attach it again.`);
 
     const fresh = Date.now() - viewer.created_at.getTime() < 86_400_000;

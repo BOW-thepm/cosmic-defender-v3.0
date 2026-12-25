@@ -6,6 +6,7 @@ import nodemailer from 'nodemailer';
 import { SMTPServer } from 'smtp-server';
 import { boot, config, delivery, PASSWORD } from './helpers.ts';
 import { inboundServer, processInbound } from '../src/services/inbound.ts';
+import { sha256 } from '../src/lib/storage.ts';
 import { scanDue } from '../src/services/scanning.ts';
 import { beat, mailStatus } from '../src/services/status.ts';
 import { sweep } from '../src/worker.ts';
@@ -164,7 +165,7 @@ test('in production, no scanner means no attachments', async () => {
 
 test('direct uploads: only your drafts, only the approved size, and storage has the last word', async () => {
   const sizes = new Map<string, number>();
-  ctx.blobs.direct = { upload: async (key) => ({ url: `https://store.example/${key}`, headers: {} }), download: async (key, disposition) => `https://store.example/${key}?d=${encodeURIComponent(disposition)}` };
+  ctx.blobs.direct = { upload: async (key) => ({ url: `https://store.example/${key}`, headers: {} }) };
   ctx.blobs.size = async (key) => sizes.get(key) ?? null;
   try {
     const id = await ada.draft(['ben@tomex.com'], 'Direct');
@@ -188,13 +189,15 @@ test('direct uploads: only your drafts, only the approved size, and storage has 
     assert.equal((await ben.get(`/api/mail/messages/${id}/files`)).status, 404);
     assert.equal((await ada.post(done)).body.scan, 'pending');
     assert.equal((await ada.get(`/api/mail/attachments/${file.id}`)).status, 423);
-    await db.query(`update attachments set scan_status = 'clean' where id = $1`, [file.id]);
-    assert.equal((await ben.get(`/api/mail/attachments/${file.id}`)).status, 404, 'no link for anyone else');
-    const link = await ada.get(`/api/mail/attachments/${file.id}`);
-    assert.equal(link.status, 302);
-    assert.match(decodeURIComponent(String(link.headers.location)), /attachment; filename\*=UTF-8''it%27s%20%281%29\.txt/);
+    await db.query(`update attachments set scan_status = 'clean', sha256 = $2 where id = $1`, [file.id, sha256(Buffer.from('words'))]);
+    ctx.blobs.get = async () => Buffer.from('words');
+    assert.equal((await ben.get(`/api/mail/attachments/${file.id}`)).status, 404, 'nobody else can have it');
+    const got = await ada.get(`/api/mail/attachments/${file.id}`);
+    assert.equal(got.status, 200, 'the checked bytes themselves, never a link to storage');
+    assert.equal(got.headers.location, undefined);
+    assert.match(String(got.headers['content-disposition']), /attachment; filename\*=UTF-8''it%27s%20%281%29\.txt/);
     await ada.post('/api/mail/act', { ids: [id], action: 'delete' });
-  } finally { delete ctx.blobs.direct; ctx.blobs.size = blobs.size; }
+  } finally { delete ctx.blobs.direct; ctx.blobs.size = blobs.size; ctx.blobs.get = blobs.get; }
 });
 
 test('incoming: accepted only once stored, retried until filed, filed once', async () => {
@@ -251,7 +254,7 @@ test('recovery by outside email survives a busy relay and an absent mail host, w
   const u = await t.signUp('locked.out', { recoveryEmail: 'me@friend.example' });
   const anon = new t.User();
   const waiting = () => db.query(`select * from deliveries where recipient = 'me@friend.example' order by created_at desc`);
-  const link = (kind: string) => relayed.at(-1)!.raw.replace(/=\r\n/g, '').replace(/=3D/g, '=').match(new RegExp(`/${kind}\\?token=([\\w-]+)`))![1];
+  const link = (kind: string) => relayed.at(-1)!.raw.replace(/=\r\n/g, '').replace(/=3D/g, '=').match(new RegExp(`/${kind}#token=([\\w-]+)`))![1];
   assert.deepEqual((await waiting())[0]!.system_mail, { kind: 'verify_recovery' });
   await useRelay(true);
   await delivery.deliverExternal(ctx);

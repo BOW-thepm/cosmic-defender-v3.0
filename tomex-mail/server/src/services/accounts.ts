@@ -272,6 +272,7 @@ export async function updateRecovery(ctx: Ctx, viewer: Viewer, email: string | n
   if (email && localKey(email) === viewer.username_key) throw new AppError(400, 'invalid', "Use an address other than this one, so you can reach it when you're locked out.", 'recoveryEmail');
   if (!email && !config.publicService) throw new AppError(400, 'invalid', 'A company mailbox needs a recovery email, so you can always get back in.', 'recoveryEmail');
   await ctx.db.tx(async (q) => {
+    if (viewer.role === 'owner' && email && !config.publicService) await checkOwnerRecovery(q, viewer.id, email, 'recoveryEmail');
     const changed = (email ?? '') !== (viewer.recovery_email ?? '');
     const [done] = await q.query(`update users set recovery_email = $2, recovery_phone = $3, recovery_email_verified_at = case when $4 then null else recovery_email_verified_at end where id = $1 and ${STILL_THEIRS} returning id`,
       [viewer.id, email, phone, changed]);
@@ -279,10 +280,19 @@ export async function updateRecovery(ctx: Ctx, viewer: Viewer, email: string | n
     if (changed) {
       await q.query(`delete from tokens where user_id = $1 and kind in ('verify_recovery','password_reset')`, [viewer.id]);
       await notifyInside(q, viewer.id, 'security', 'Your recovery email was changed', [email ? `Your recovery email is now ${email}. Confirm it from that inbox to use it.` : 'Your recovery email was removed.']);
+      // The old address hears about it too: whoever took over a mailbox would change this first, and could delete the notice inside it.
+      if (viewer.recovery_email && viewer.recovery_email_verified_at) await sendSystemMail(q, viewer.id, viewer.recovery_email, 'recovery_changed');
     }
     if (email && (changed || !viewer.recovery_email_verified_at)) await sendSystemMail(q, viewer.id, email, 'verify_recovery');
     await logEvent(q, viewer.id, 'recovery_updated', client);
   });
+}
+
+/** An owner's way back in must not depend on Tomex itself, nor on the inbox another owner depends on. */
+export async function checkOwnerRecovery(q: Queryable, id: string | null, email: string, field: string) {
+  if (localKey(email) !== null) throw new AppError(400, 'invalid', 'An owner needs a recovery email outside Tomex, so they can get back in when Tomex mail is down.', field);
+  const [shared] = await q.query(`select 1 from users where role = 'owner' and status <> 'archived' and lower(recovery_email) = lower($1) and ($2::uuid is null or id <> $2::uuid)`, [email, id]);
+  if (shared) throw new AppError(409, 'shared', 'Another owner already uses this recovery email. Each owner needs their own, so losing one inbox can’t lock out both.', field);
 }
 
 export async function rotateRecoveryKey(ctx: Ctx, viewer: Viewer, client: Client) {
@@ -301,7 +311,8 @@ export const FRESH_MS = 10 * 60_000;
 export async function beginTotp(ctx: Ctx, viewer: Viewer) {
   if (viewer.totp_enabled_at) throw new AppError(409, 'already_on', 'Two-step sign-in is already on.');
   const secret = newTotpSecret();
-  await ctx.db.query('update users set totp_secret_enc = $2, totp_last_step = 0 where id = $1', [viewer.id, encryptField(secret)]);
+  const [done] = await ctx.db.query('update users set totp_secret_enc = $2, totp_last_step = 0 where id = $1 and totp_enabled_at is null and password_hash = $3 returning id', [viewer.id, encryptField(secret), viewer.password_hash]);
+  if (!done) throw changedUnderneath();
   const label = encodeURIComponent(`Tomex:${addressOf(viewer.username)}`);
   return { secret, uri: `otpauth://totp/${label}?secret=${secret}&issuer=Tomex` };
 }
@@ -333,7 +344,8 @@ export async function disableTotp(ctx: Ctx, viewer: Viewer, client: Client, code
     await clearLimit(ctx.db, `code:${viewer.id}`);
   }
   await ctx.db.tx(async (q) => {
-    await q.query('update users set totp_enabled_at = null, totp_secret_enc = null, totp_last_step = 0 where id = $1', [viewer.id]);
+    const [done] = await q.query('update users set totp_enabled_at = null, totp_secret_enc = null, totp_last_step = 0 where id = $1 and totp_secret_enc = $2 returning id', [viewer.id, viewer.totp_secret_enc]);
+    if (!done) throw changedUnderneath();
     await q.query('delete from backup_codes where user_id = $1', [viewer.id]);
     await logEvent(q, viewer.id, 'two_step_off', client);
     await notifyInside(q, viewer.id, 'security', 'Two-step sign-in is off', [config.requireTwoStep ? "The old authenticator no longer works, and mail is locked until a new one is set up. If you didn't do this, change your password now." : "Your account now needs only a password. If you didn't do this, change your password now."]);

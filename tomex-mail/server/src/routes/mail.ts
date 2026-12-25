@@ -1,8 +1,8 @@
+import { Readable } from 'node:stream';
 import { z } from 'zod';
 import { config } from '../config.ts';
 import { AppError } from '../lib/errors.ts';
 import { limit } from '../lib/ratelimit.ts';
-import { readChecked } from '../lib/storage.ts';
 import * as mail from '../services/mail.ts';
 import { id, parse, viewer, type Routes } from './http.ts';
 
@@ -11,6 +11,9 @@ const flag = z.enum(['0', '1']).optional().transform((v) => v === '1');
 const labelBody = z.object({ name: z.string().trim().min(1, 'Name the label.').max(40, 'Use 40 characters or fewer.'), color: z.enum(mail.LABEL_COLORS) });
 /** Types a browser may show inline. Anything else is always a download. */
 const INLINE = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+
+/** Sent in pieces: Vercel limits a whole response to 4.5 MB, but not a streamed one. */
+function* pieces(data: Buffer, size = 256 * 1024) { for (let i = 0; i < data.length; i += size) yield data.subarray(i, i + size); }
 
 const cleanName = (name: string) => name.replace(/[\r\n\0/\\]/g, '_').slice(0, 200);
 
@@ -96,13 +99,15 @@ export const mailRoutes: Routes = (app, ctx) => {
     // Brackets, quotes and stars are legal in a name but not in this header's encoding.
     const name = encodeURIComponent(file.filename).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
     const disposition = `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${name}`;
-    if (ctx.blobs.direct) return reply.header('cache-control', 'no-store').redirect(await ctx.blobs.direct.download(file.key, disposition, type), 302);
     return reply
       .type(type)
       .header('content-disposition', disposition)
       .header('content-security-policy', "default-src 'none'; sandbox")
-      .header('cache-control', 'private, max-age=3600')
-      .send(await readChecked(ctx.blobs, file.key, file.sha256));
+      // Not kept by the browser, so a mailbox that changes hands leaves nothing behind on the old holder's device.
+      .header('cache-control', 'private, no-store')
+      .header('content-length', file.data.length) // a transfer that is cut short fails instead of looking complete
+      .header('repr-digest', `sha-256=:${Buffer.from(file.sha256, 'hex').toString('base64')}:`)
+      .send(Readable.from(pieces(file.data), { objectMode: false }));
   });
 
   app.get('/api/mail/contacts', async (req) => mail.contacts(ctx, await viewer(ctx, req), parse(z.object({ q: z.string().min(1).max(100) }), req.query).q));

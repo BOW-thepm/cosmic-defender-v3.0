@@ -80,7 +80,7 @@ test('recovery by email: verified addresses only, single use, never reveals acco
   const link = async (path: string) => {
     for (const m of await helper.list()) {
       const { body } = await helper.get(`/api/mail/messages/${m.id}`);
-      const hit = body.html.match(new RegExp(`/${path}\\?token=([\\w-]+)`));
+      const hit = body.html.match(new RegExp(`/${path}#token=([\\w-]+)`));
       if (hit) return hit[1] as string;
     }
   };
@@ -157,7 +157,7 @@ test('admin: members are refused everywhere, roles are enforced, suspension is i
   assert.equal((await support.get('/api/admin/users')).status, 200);
   assert.equal((await support.post(`/api/admin/users/${plain}/role`, { role: 'owner' })).status, 403);
   assert.equal((await support.post(`/api/admin/users/${await uid('boss')}/suspend`, { reason: 'a coup' })).status, 403);
-  assert.equal((await owner.post(`/api/admin/users/${await uid('boss')}/role`, { role: 'member' })).status, 409, 'nobody edits themselves');
+  assert.equal((await owner.post(`/api/admin/users/${await uid('boss')}/role`, { role: 'member', currentPassword: PASSWORD })).status, 409, 'nobody edits themselves');
 
   assert.equal((await support.post(`/api/admin/users/${plain}/suspend`, { reason: 'Sent spam' })).status, 200);
   assert.equal((await member.get('/api/me')).status, 401);

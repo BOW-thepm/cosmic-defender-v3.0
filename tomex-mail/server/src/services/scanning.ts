@@ -2,11 +2,12 @@
 import { config } from '../config.ts';
 import type { Ctx } from '../context.ts';
 import type { Queryable } from '../db/index.ts';
+import { addressOf } from '../lib/address.ts';
 import { scan } from '../lib/clamav.ts';
-import { readChecked, sha256 } from '../lib/storage.ts';
+import { IntegrityError, readChecked, sha256 } from '../lib/storage.ts';
 import { notifyInside, resize } from './delivery.ts';
 
-export type ScanStatus = 'uploading' | 'pending' | 'clean' | 'infected' | 'failed' | 'not_scanned';
+export type ScanStatus = 'uploading' | 'pending' | 'clean' | 'infected' | 'failed' | 'not_scanned' | 'damaged';
 
 /** Only a development machine may use files without a scanner. In production no scanner means no attachments. */
 export const scannerOptional = () => !config.production && !config.clamd;
@@ -25,19 +26,43 @@ export async function inspect(ctx: Ctx, data: Buffer, direction: 'incoming' | 'o
   return { status: 'infected', key: null, sha256: hash };
 }
 
+/**
+ * Locks every copy of a stored file that no longer matches its hash, and tells the owners once. No file name or sender is passed on.
+ * The scanner keeps looking at it, so restoring the right bytes from a backup unlocks it.
+ */
+export async function markDamaged(ctx: Ctx, key: string, hash: string) {
+  await ctx.db.tx(async (q) => {
+    await q.query(`update attachments set next_scan_at = now() + interval '6 hours' where storage_key = $1 and scan_status = 'damaged'`, [key]);
+    const rows = await q.query(
+      `update attachments a set scan_status = 'damaged', next_scan_at = now() + interval '6 hours' from users u
+       where a.storage_key = $1 and a.sha256 = $2 and a.scan_status not in ('damaged','infected') and u.id = a.user_id returning u.username`, [key, hash]);
+    if (!rows.length) return;
+    const boxes = [...new Set(rows.map((r) => addressOf(r.username)))].join(', ');
+    // Only the web app may write to the activity log. The owners' notice goes out either way.
+    if (config.processes.includes('api')) await q.query(`insert into audit_log (actor_name, action, target, detail) values ('Tomex', 'Locked a damaged file', $1, 'What is in storage no longer matches the file that was checked')`, [boxes]);
+    for (const o of await q.query(`select id from users where role = 'owner' and status = 'active'`)) {
+      await notifyInside(q, o.id, 'security', 'A stored file was changed or damaged', [
+        `A file in ${boxes} no longer matches the copy Tomex checked for viruses. It is locked, and nobody received the changed version.`,
+        'Storage may be faulty, or someone may have access to it who shouldn’t. Check who holds the storage keys, then restore the file from a backup. Tomex unlocks it once it matches again.',
+      ]);
+    }
+  });
+}
+
 const RETRY_MINUTES = [1, 1, 2, 5, 10];
 
 /** Checks waiting files. The checked bytes are saved under a new key, so swapping the upload afterwards changes nothing. */
 export async function scanDue(ctx: Ctx, batch = 4): Promise<number> {
   const claimed = await ctx.db.query(
     `update attachments set scan_attempts = scan_attempts + 1, next_scan_at = now() + interval '5 minutes'
-     where id in (select id from attachments where scan_status in ('pending','failed'${config.production ? ",'not_scanned'" : ''}) and next_scan_at <= now()
+     where id in (select id from attachments where scan_status in ('pending','failed','damaged'${config.production ? ",'not_scanned'" : ''}) and next_scan_at <= now()
                   order by next_scan_at limit $1 for update skip locked)
      returning id, user_id, message_id, storage_key, size_bytes, scan_attempts, sha256`, [batch]);
   const byKey = new Map(claimed.map((a) => [a.storage_key as string, a]));
   await Promise.all([...byKey].map(async ([key, a]) => {
     try {
-      const data = await readChecked(ctx.blobs, key, a.sha256);
+      // An upload has no hash yet: this first reading is what gets checked, hashed and kept.
+      const data = a.sha256 ? await readChecked(ctx.blobs, key, a.sha256) : await ctx.blobs.get(key);
       if (data.length !== a.size_bytes) throw new Error('Stored size differs from the declared size');
       const [m] = await ctx.db.query('select folder from messages where id = $1', [a.message_id]);
       const result = await inspect(ctx, data, ['drafts', 'outbox'].includes(m?.folder) ? 'outgoing' : 'incoming', a.user_id);
@@ -57,8 +82,9 @@ export async function scanDue(ctx: Ctx, batch = 4): Promise<number> {
         await q.query(`update messages set folder = 'spam', previous_folder = folder, trashed_at = now() where id = any($1::uuid[]) and folder in ('inbox','archive')`, [ids]);
       });
     } catch (err) {
+      if (err instanceof IntegrityError) return markDamaged(ctx, key, a.sha256).catch((e) => console.error('scan', e.message));
       console.error('scan', (err as Error).message);
-      await ctx.db.query(`update attachments set scan_status = 'failed', next_scan_at = now() + make_interval(mins => $2) where storage_key = $1 and scan_status <> 'infected'`,
+      await ctx.db.query(`update attachments set scan_status = 'failed', next_scan_at = now() + make_interval(mins => $2) where storage_key = $1 and scan_status not in ('infected','damaged')`,
         [key, RETRY_MINUTES[a.scan_attempts - 1] ?? 15]);
     }
   }));
@@ -90,19 +116,22 @@ export async function settleBlocked(ctx: Ctx) {
   await ctx.db.tx(async (q) => {
     const blocked = await q.query(
       `select m.id, m.user_id, m.subject, m.scan_notice_at, m.scan_notice_at is not null and m.send_at < now() - interval '24 hours' as expired,
-              (select string_agg(a.filename, ', ') from attachments a where a.message_id = m.id and a.scan_status = 'infected') as infected
+              (select string_agg(a.filename, ', ') from attachments a where a.message_id = m.id and a.scan_status = 'infected') as infected,
+              (select string_agg(a.filename, ', ') from attachments a where a.message_id = m.id and a.scan_status = 'damaged') as damaged
        from messages m where m.folder = 'outbox' and (
-         exists (select 1 from attachments a where a.message_id = m.id and a.scan_status = 'infected')
+         exists (select 1 from attachments a where a.message_id = m.id and a.scan_status in ('infected','damaged'))
          or (m.send_at < now() - interval '10 minutes' and exists (select 1 from attachments a where a.message_id = m.id and not ${usableSql('a.scan_status')}
              and ((m.scan_notice_at is null and a.scan_attempts >= 3) or (m.send_at < now() - interval '24 hours' and a.scan_attempts >= 8)))))
        limit 20 for update of m skip locked`);
     for (const m of blocked) {
       const subject = m.subject || '(no subject)';
-      if (m.infected || m.expired) await q.query(`update messages set folder = 'drafts', send_at = null, scan_notice_at = null where id = $1`, [m.id]);
+      if (m.infected || m.damaged || m.expired) await q.query(`update messages set folder = 'drafts', send_at = null, scan_notice_at = null where id = $1`, [m.id]);
       else await q.query('update messages set scan_notice_at = now() where id = $1', [m.id]);
       if (m.infected) {
         await notice(q, m.user_id, `Not sent: ${subject}`, [`Your message was stopped because a virus was found in ${m.infected}.`,
           'Nobody received it. It is back in Drafts. Remove the file, then send it again.', 'If the file came from your computer, scan that computer for viruses.']);
+      } else if (m.damaged) {
+        await notice(q, m.user_id, `Not sent: ${subject}`, [`Your message was stopped because ${m.damaged} no longer matches the copy that was checked for viruses.`, 'Nobody received it. It is back in Drafts. Remove the file, attach it again, then send.']);
       } else if (m.expired) {
         await notice(q, m.user_id, `Not sent: ${subject}`, ['Its files could not be checked for viruses for a day, so Tomex stopped trying.', 'Nobody received it. It is back in Drafts. You can send it again, or remove the files first.']);
       } else {

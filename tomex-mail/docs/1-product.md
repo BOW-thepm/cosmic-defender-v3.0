@@ -43,9 +43,20 @@ Wide screens show folders, list and message together. Tablets shrink folders to 
 
 A mailbox can't exist without a holder, their own outside email address, and a purpose. The database allows one current holder at a time and keeps every earlier one.
 
-**Creating:** the holder gets a link that works once, for 72 hours. They choose a password, save a recovery key and set up two-step sign-in. If Tomex can't send to outside addresses yet, the administrator is shown the link once to pass on. The activity log records that they saw it, because whoever opens it first gets the mailbox.
+**Creating:** the holder gets a link that works once, for 24 hours unless you change it under **Settings** (1 to 72). They choose a password, save a recovery key and set up two-step sign-in. In production, only the holder's own inbox ever gets it: if Tomex can't send mail there yet, the mailbox isn't created. During local development the administrator is shown the link once, and the activity log records it.
 
-**Reassigning** (owners only) signs the old holder out everywhere, erases their password, recovery key, two-step sign-in and links, returns the role to member, and sends a link to the new holder. Both holders and the other owners are told. **The new holder can read the mail already in the mailbox**, so write down the reason and tell holders from the start that this can happen.
+**Reassigning** (owners only) asks what happens to the existing mail. Nothing is chosen for you.
+
+| Choice | New holder | Existing mail | Extra check |
+| --- | --- | --- | --- |
+| Archive it and start empty | An empty mailbox at the same address | Kept in an archive such as `mei.archive1@…`, which receives nothing and nobody can sign in to | |
+| Hand it over | **Can read everything already there** | Moves with the mailbox | The owner types the full address |
+
+Both ask for the owner's own password and a reason. Both sign the old holder out everywhere, erase their password, recovery key, two-step sign-in and links, stop unsent mail, and remove any staff role. Both holders and the other owners are told. Mail accepted before a fresh start but filed after it goes to the archive. If a colleague used the address as their recovery email, it is removed from their account and they are asked to add another.
+
+An owner can open an archive later by assigning it to someone, with the same checks and on record.
+
+**Owners.** Keep at least two, held by different people with different phones and different outside recovery addresses. The Overview shows owners what is missing. Someone can become an owner only with two-step sign-in on and a confirmed recovery email that is outside Tomex and not used by another owner. The last owner can't be removed. Changes to an owner need the acting owner's password, are logged, and are reported to the other owners and to the affected owner's outside address.
 
 **Resetting access** (owners only) is for a holder who is locked out. The link goes only to their own confirmed address. The administrator never sees it.
 

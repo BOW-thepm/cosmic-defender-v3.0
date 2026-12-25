@@ -10,4 +10,6 @@ export class AppError extends Error {
     this.field = field;
   }
 }
+/** What goes in a log. The database puts whole rows, private text included, in an error's other fields, so those stay out. */
+export const brief = (err: any): string => `${err?.code ? `[${err.code}] ` : ''}${err?.stack ?? err}`;
 export const notFound = (what = 'That item') => new AppError(404, 'not_found', `${what} no longer exists.`);

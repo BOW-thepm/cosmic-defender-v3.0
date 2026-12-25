@@ -53,6 +53,8 @@ after(async () => { delivery.resetRelay(); for (const s of [mx, sink]) await new
 
 let n = 0;
 const details = (over: object = {}) => ({ username: `box${++n}`, holderName: 'Ada Obi', holderContact: `ada${n}@friend.example`, purpose: 'Claude account for research', ...over });
+/** Handing over the mail as well takes the address typed out, and every handover takes the owner's own password. */
+const handover = (address: string, over: object = {}) => ({ ...details(), reason: 'Handover', history: 'transfer', confirmAddress: address, currentPassword: PASSWORD, ...over });
 async function make(over: object = {}) {
   await db.query('delete from rate_limits');
   const res = await operator.post('/api/admin/users', details(over)); assert.equal(res.status, 200, JSON.stringify(res.body));
@@ -205,7 +207,7 @@ test('archived: refuses mail at once, keeps everything, and only a new assignmen
   for (const to of ['active', 'suspended', 'deactivated']) assert.equal((await status(u, to, owner)).body.error.code, 'archived');
   await db.query(`update messages set folder = 'trash', trashed_at = now() - interval '1 year' where user_id = $1`, [u.id]); await sweep(ctx);
   assert.equal((await db.query(`select 1 from messages where user_id = $1 and subject = 'For the record'`, [u.id])).length, 1);
-  const next = await owner.post(`${u.admin}/reassign`, { ...details(), reason: 'Audit request' });
+  const next = await owner.post(`${u.admin}/reassign`, handover(u.address, { reason: 'Audit request' }));
   assert.equal(next.status, 200, JSON.stringify(next.body));
   const reader = new t.User(); assert.equal((await reader.setUp(next.body.handoff.link)).status, 200);
   assert.ok((await subjects(reader, 'trash')).includes('For the record'));
@@ -221,12 +223,12 @@ test('reassigning: the old holder is out completely, the new one starts clean, a
     await u.post('/api/mail/rules', { field: 'subject', contains: 'invoice', action: 'trash' });
     await u.post('/api/auth/recover/request', { address: u.address }); // a reset link is still on its way
     const oldKey = u.recoveryKey, code = await u.code();
-    const input = { holderName: 'Second Holder', holderContact: 'second@friend.example', purpose: 'Claude account for sales', reason: 'First Holder left' };
+    const input = { holderName: 'Second Holder', holderContact: 'second@friend.example', purpose: 'Claude account for sales', reason: 'First Holder left', history: 'transfer', confirmAddress: u.address, currentPassword: PASSWORD };
     for (const who of [support, operator]) assert.equal((await who.post(`${u.admin}/reassign`, input)).status, 403);
     assert.equal((await owner.post(`${u.admin}/reassign`, { ...input, reason: '' })).status, 400);
     relayed.length = 0;
     const done = await owner.post(`${u.admin}/reassign`, input);
-    assert.deepEqual(done.body, { handoff: { via: 'email' }, previousHolderTold: 'queued' }, 'no administrator sees a link that can be emailed');
+    assert.deepEqual(done.body, { handoff: { via: 'email', hours: 24 }, previousHolderTold: 'queued', history: 'transfer', mailboxId: u.id, archive: null }, 'no administrator sees a link that can be emailed');
     await delivery.deliverExternal(ctx);
 
     for (const s of [u, other]) assert.equal((await s.get('/api/mail/messages?folder=inbox')).status, 401);
@@ -236,7 +238,7 @@ test('reassigning: the old holder is out completely, the new one starts clean, a
     assert.match(relayed.find((m) => m.to === 'first@friend.example')!.text, /your access to it has ended/);
     assert.doesNotMatch(relayed.find((m) => m.to === 'first@friend.example')!.text, /token=|Second Holder/);
 
-    const heir = new t.User(), link = relayed.find((m) => m.to === 'second@friend.example')!.text.match(/setup\?token=([\w-]+)/)![1]!;
+    const heir = new t.User(), link = relayed.find((m) => m.to === 'second@friend.example')!.text.match(/setup#token=([\w-]+)/)![1]!;
     assert.equal((await heir.post('/api/auth/setup', { token: link, password: 'marble-violin-dusk' })).body.signedIn, true);
     assert.equal((await heir.post('/api/account/two-step/enable', { code })).status, 409, 'the old authenticator means nothing now');
     heir.id = u.id; await heir.twoStep();
@@ -260,7 +262,7 @@ test('a request the old holder had in flight during a handover changes nothing',
   const u = await make();
   const { setPassword, viewerFor, updateRecovery } = await import('../src/services/accounts.ts');
   const viewer = (await viewerFor(db, u.cookie.split('=')[1]))!;
-  await owner.post(`${u.admin}/reassign`, { ...details(), reason: 'Handover' });
+  await owner.post(`${u.admin}/reassign`, handover(u.address));
   const client = { ip: '127.0.0.1', userAgent: '' };
   await assert.rejects(setPassword(ctx, u.id, 'back-door-phrase', client, 'password_changed'), /administrator/);
   await assert.rejects(updateRecovery(ctx, viewer, 'mine@friend.example', null, client), /administrator/);
@@ -269,7 +271,7 @@ test('a request the old holder had in flight during a handover changes nothing',
 
 test('resetting access: only the holder’s confirmed address gets the link, and two-step sign-in stays unless asked', async () => {
   const u = await make({ holderContact: 'holder@friend.example' });
-  const ask = (twoStep = false) => owner.post(`${u.admin}/reset-access`, { twoStep, reason: 'Lost laptop' });
+  const ask = (twoStep = false) => owner.post(`${u.admin}/reset-access`, { twoStep, reason: 'Lost laptop', currentPassword: PASSWORD });
   assert.equal((await operator.post(`${u.admin}/reset-access`, { twoStep: false, reason: 'Lost laptop' })).status, 403);
   assert.equal((await ask()).body.error.code, 'unreachable', 'nobody is locked out by a link that can’t be sent');
   await outgoing(true);
@@ -309,7 +311,7 @@ test('setup and reset links expire, and die when the mailbox changes', async () 
   assert.equal((await visitor.post('/api/auth/setup', { token: fresh, password: PASSWORD })).body.error.code, 'link_expired');
   await operator.post(`/api/admin/users/${body.id}/status`, { status: 'active', reason: 'Sorted out' });
   const last = (await operator.post(`/api/admin/users/${body.id}/setup-link`)).body.link;
-  await owner.post(`/api/admin/users/${body.id}/reassign`, { ...details(), reason: 'Other person' });
+  await owner.post(`/api/admin/users/${body.id}/reassign`, handover(body.address, { reason: 'Other person' }));
   assert.equal((await visitor.post('/api/auth/setup', { token: last.split('token=')[1], password: PASSWORD })).body.error.code, 'link_expired');
   assert.equal((await operator.post(`/api/admin/users/${body.id}/setup-link`)).status, 403, 'a link after a handover needs an owner');
 });
@@ -337,7 +339,7 @@ test('permissions: each role reaches only its own actions, and nobody acts on th
     ['POST', 'users', details(), 'operator'], ['POST', `users/${u.id}/status`, { status: 'deactivated', reason: 'test' }, 'operator'], ['PUT', `users/${u.id}/purpose`, { purpose: 'Something' }, 'operator'],
     ['POST', `users/${u.id}/setup-link`, {}, 'operator'], ['POST', 'users/export', {}, 'operator'], ['POST', 'audit/export', {}, 'operator'], ['GET', 'audit', {}, 'operator'],
     ['GET', 'trusted-senders', {}, 'operator'], ['POST', 'trusted-senders', { pattern: 'a.example', note: 'test' }, 'operator'], ['DELETE', `trusted-senders/${u.id}`, {}, 'operator'],
-    ['POST', `users/${u.id}/reassign`, { ...details(), reason: 'test' }, 'owner'], ['POST', `users/${u.id}/reset-access`, { twoStep: true, reason: 'test' }, 'owner'], ['POST', `users/${u.id}/role`, { role: 'owner' }, 'owner'],
+    ['POST', `users/${u.id}/reassign`, { ...details(), reason: 'test', history: 'fresh' }, 'owner'], ['POST', `users/${u.id}/reset-access`, { twoStep: true, reason: 'test' }, 'owner'], ['POST', `users/${u.id}/role`, { role: 'support' }, 'owner'],
   ];
   for (const [method, url, body, least] of actions) {
     const call = async (who: any) => (await who.call(method, `/api/admin/${url}`, method === 'GET' ? undefined : body)).status;
@@ -345,7 +347,7 @@ test('permissions: each role reaches only its own actions, and nobody acts on th
     if (least === 'owner') assert.equal(await call(operator), 403, url);
   }
   for (const [who, target] of [[owner, owner], [operator, operator]] as const) assert.equal((await who.post(`/api/admin/users/${target.id}/status`, { status: 'suspended', reason: 'myself' })).body.error.code, 'self');
-  assert.equal((await owner.post(`/api/admin/users/${owner.id}/reassign`, { ...details(), reason: 'myself' })).body.error.code, 'self');
+  assert.equal((await owner.post(`/api/admin/users/${owner.id}/reassign`, handover('boss@tomex.com', { reason: 'myself' }))).body.error.code, 'self');
   assert.equal((await operator.post(`/api/admin/users/${support.id}/status`, { status: 'archived', reason: 'nope' })).status, 403);
 });
 
@@ -441,7 +443,7 @@ test('a stored file that changed after its check is never handed out', async () 
   const key = (await db.query('select storage_key from attachments where id = $1', [file]))[0]!.storage_key.split('/').at(-1);
   const path = join(config.dataDir, 'blobs/blob', key.slice(0, 2), key);
   assert.equal(await readFile(path, 'utf8'), 'original'); await writeFile(path, 'swapped!');
-  assert.equal((await u.get(`/api/mail/attachments/${file}`)).status, 500);
+  assert.equal((await u.get(`/api/mail/attachments/${file}`)).status, 409);
 });
 
 test('the dashboard’s numbers match the database', async () => {
@@ -464,7 +466,7 @@ test('the dashboard’s numbers match the database', async () => {
 });
 
 test('activity log: append-only, searchable, and exported safely', async () => {
-  await operator.call('PUT', `/api/admin/users/${support.id}/purpose`, { purpose: '=HYPERLINK("http://x","y") and "quotes"' });
+  await owner.call('PUT', `/api/admin/users/${support.id}/purpose`, { purpose: '=HYPERLINK("http://x","y") and "quotes"' });
   const found = (await operator.get('/api/admin/audit?q=hyperlink')).body;
   assert.deepEqual([found.total, found.entries[0].action], [1, 'Changed purpose']);
   assert.equal((await operator.get('/api/admin/audit?q=100%25')).body.total, 0, 'wildcards are taken literally');

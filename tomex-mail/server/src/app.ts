@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { config } from './config.ts';
 import type { Ctx } from './context.ts';
-import { AppError } from './lib/errors.ts';
+import { AppError, brief } from './lib/errors.ts';
 import { accountRoutes } from './routes/account.ts';
 import { adminRoutes } from './routes/admin.ts';
 import { authRoutes } from './routes/auth.ts';
@@ -21,14 +21,14 @@ export async function buildApp(ctx: Ctx, opts: { logger?: boolean } = {}) {
   });
   await app.register(cookie);
   await app.register(multipart, { limits: { files: 1, fields: 0 } });
-  const storage = config.s3 ? [new URL(config.s3.endpoint).origin] : []; // files travel straight between browser and storage
+  const storage = config.s3 ? [new URL(config.s3.endpoint).origin] : []; // browsers send files straight to storage, and get them back only through Tomex
   await app.register(helmet, {
     contentSecurityPolicy: {
       useDefaults: false,
       directives: {
         defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"],
         // https: is needed so a reader can choose to load images in a message. Message frames block them by default.
-        imgSrc: ["'self'", 'data:', 'blob:', 'https:', ...storage],
+        imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
         fontSrc: ["'self'"], connectSrc: ["'self'", ...storage], frameSrc: ["'self'"], objectSrc: ["'none'"], baseUri: ["'none'"], formAction: ["'self'"], frameAncestors: ["'none'"],
         ...(config.production ? { upgradeInsecureRequests: [] } : {}),
       },
@@ -49,7 +49,7 @@ export async function buildApp(ctx: Ctx, opts: { logger?: boolean } = {}) {
     if (err instanceof AppError) return reply.status(err.status).send({ error: { code: err.code, message: err.message, field: err.field } });
     if (err.statusCode === 413) return reply.status(413).send({ error: { code: 'too_large', message: 'That is too large to upload.' } });
     if (err.statusCode && err.statusCode < 500) return reply.status(err.statusCode).send({ error: { code: 'invalid', message: 'Tomex could not read that request. Reload and try again.' } });
-    console.error(req.method, req.url.split('?')[0], err);
+    console.error(req.method, req.url.split('?')[0], brief(err));
     return reply.status(500).send({ error: { code: 'server', message: 'Something broke on our side. Nothing was lost. Try again in a moment.' } });
   });
 

@@ -17,9 +17,9 @@ await build({
 });
 cpSync(join(root, 'server/src/db/migrations'), join(fn, 'migrations'), { recursive: true }); // only to check the database is up to date
 writeFileSync(join(fn, 'package.json'), '{"type":"module"}');
-writeFileSync(join(fn, '.vc-config.json'), JSON.stringify({ runtime: 'nodejs22.x', handler: 'index.mjs', launcherType: 'Nodejs', shouldAddHelpers: false, supportsResponseStreaming: true, maxDuration: 30 }));
+writeFileSync(join(fn, '.vc-config.json'), JSON.stringify({ runtime: 'nodejs22.x', handler: 'index.mjs', launcherType: 'Nodejs', shouldAddHelpers: false, supportsResponseStreaming: true, maxDuration: 300 /* a 20 MB file on a slow line */ }));
 
-// Attachments travel straight between the browser and storage, so pages must be allowed to reach it.
+// Browsers send files straight to storage, so pages must be allowed to reach it. Files come back through the API, which checks them.
 const storage = process.env.S3_ENDPOINT ? ` ${new URL(process.env.S3_ENDPOINT).origin}` : '';
 // The function sets these itself for the API; pages are served by the CDN and need them here.
 const csp = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self'${storage}; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;

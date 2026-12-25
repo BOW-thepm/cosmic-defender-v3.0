@@ -46,7 +46,7 @@ export interface Summary {
   id: string; threadId: string; folder: string; from: Person; to: Person[]; subject: string; preview: string; date: string; sendAt: string | null;
   isRead: boolean; isStarred: boolean; isImportant: boolean; attachmentCount: number; labels: string[]; undelivered: boolean;
 }
-export type Scan = 'uploading' | 'pending' | 'clean' | 'infected' | 'failed' | 'not_scanned';
+export type Scan = 'uploading' | 'pending' | 'clean' | 'infected' | 'failed' | 'not_scanned' | 'damaged';
 export interface FileInfo { id: string; filename: string; contentType: string; size: number; inline: boolean; scan: Scan }
 export interface Message extends Summary {
   cc: Person[]; bcc: Person[]; html: string; quotedHtml: string; hasRemoteImages: boolean; sizeBytes: number; auth: { spf: string; dkim: string; dmarc: string; verified?: string | null; trusted?: boolean } | null;

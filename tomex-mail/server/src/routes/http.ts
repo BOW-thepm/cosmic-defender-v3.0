@@ -57,11 +57,12 @@ const PERMISSIONS = {
   'audit.read': ['operator', 'owner'],
 } satisfies Record<string, Role[]>;
 export type Permission = keyof typeof PERMISSIONS;
-export const permissionsOf = (role: Role) => (Object.keys(PERMISSIONS) as Permission[]).filter((p) => (PERMISSIONS[p] as Role[]).includes(role));
+export const may = (role: Role, p: Permission) => (PERMISSIONS[p] as Role[]).includes(role);
+export const permissionsOf = (role: Role) => (Object.keys(PERMISSIONS) as Permission[]).filter((p) => may(role, p));
 
 export async function staff(ctx: Ctx, req: FastifyRequest, permission: Permission): Promise<Viewer> {
   const v = await viewer(ctx, req);
-  if (!(PERMISSIONS[permission] as Role[]).includes(v.role)) throw new AppError(403, 'forbidden', "Your account doesn't have access to this.");
+  if (!may(v.role, permission)) throw new AppError(403, 'forbidden', "Your account doesn't have access to this.");
   if (config.requireAdmin2fa && !v.totp_enabled_at) throw new AppError(403, 'two_step_required', 'Turn on two-step sign-in for your account to use the control panel.');
   return v;
 }
