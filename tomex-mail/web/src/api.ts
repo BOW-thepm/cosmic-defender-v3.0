@@ -34,9 +34,9 @@ export const queryClient = new QueryClient({
 });
 
 export interface Person { name: string; address: string }
-export interface Config { mailDomain: string; outbound: boolean; inbound: boolean; mailDelayed: boolean; directUploads: boolean; undoSeconds: number; maxAttachmentBytes: number; registrationOpen: boolean;
-  /** Set when this Tomex belongs to one person and connects to mailboxes held by a provider. */
-  personal: { provider: string; ready: boolean; setupCode: boolean; virusChecks: boolean } | null;
+export interface Config { mailDomain: string; outbound: boolean; inbound: boolean; mailDelayed: boolean; directUploads: boolean; undoSeconds: number; maxAttachmentBytes: number; registrationOpen: boolean; inviteOnly: boolean;
+  /** Set when one sign-in covers several mailboxes, each of them a real one. */
+  personal: { virusChecks: boolean } | null;
 }
 export interface MailboxState { status: 'ok' | 'sign_in' | 'unreachable'; problem: string; importing: boolean; syncedAt: string | null }
 export interface AccountHere { key: string; address: string; firstName: string; lastName: string; status?: MailboxState['status'] }

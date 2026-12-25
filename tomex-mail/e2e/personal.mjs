@@ -1,6 +1,6 @@
 /**
- * Browser checks for a personal Tomex: one owner, two mailboxes at an outside provider. The provider is Dovecot and a small
- * SMTP server on this same machine (server/test/provider.ts), so nothing here proves how Purelymail itself behaves.
+ * Browser checks for a personal Tomex: accounts whose addresses are real mailboxes, made while signing up. The provider is Dovecot,
+ * a small SMTP server and a stand-in for the provider's own interface, all on this same machine (server/test/provider.ts), so nothing here proves how Purelymail itself behaves.
  * Two halves with a server and a provider each run at the same time: everyday mail, and things going wrong.
  * Usage: npm run build && node e2e/personal.mjs        Needs Dovecot, and root to start it. Without them it says so and skips.
  */
@@ -18,9 +18,9 @@ if (!part) process.exit(Math.max(...await Promise.all(['mail', 'trouble'].map((p
 const { chromium } = createRequire(import.meta.url)('playwright');
 const root = resolve(import.meta.dirname, '..'), shots = join(root, 'e2e/shots'), PORT = part === 'mail' ? 4104 : 4105, base = `http://localhost:${PORT}`;
 mkdirSync(shots, { recursive: true });
-const ME = 'ruth@home.example', SHOP = 'shop@home.example', APP = { [ME]: 'abcdefghijklmnopqrst', [SHOP]: 'tsrqponmlkjihgfedcba' }, CODE = 'the-code-from-setup', PASSWORD = 'harbour-lantern-42';
-const provider = await startProvider(APP);
-const env = { ...process.env, DATA_DIR: mkdtempSync(join(tmpdir(), 'tomex-personal-')), PORT: String(PORT), APP_ORIGIN: base, TOMEX_MODE: 'personal', SETUP_CODE: CODE, AUTH_RESULTS_SERVER: 'mail.test',
+const ME = 'ruth@home.example', SHOP = 'shop@home.example', INVITE = 'an-invitation-key-of-many-letters', PASSWORD = 'harbour-lantern-42';
+const provider = await startProvider('home.example');
+const env = { ...process.env, DATA_DIR: mkdtempSync(join(tmpdir(), 'tomex-personal-')), PORT: String(PORT), APP_ORIGIN: base, TOMEX_MODE: 'personal', MAIL_DOMAIN: 'home.example', MAIL_API_URL: provider.apiUrl, MAIL_API_TOKEN: provider.apiKey, SIGN_UP: 'invited', SIGN_UP_KEY: INVITE, SIGNUP_WORK: '10', AUTH_RESULTS_SERVER: 'mail.test',
   IMAP_HOST: '127.0.0.1', IMAP_PORT: String(provider.imapPort), IMAP_TLS: 'off', SMTP_HOST: '127.0.0.1', SMTP_PORT: String(provider.smtpPort), SMTP_TLS: 'off' };
 for (const k of ['DATABASE_URL', 'OUTBOUND_SMTP_URL', 'CLAMD_HOST']) delete env[k];
 // Settings for another run of the same checks, such as a real PostgreSQL with PROCESSES=api, where nothing runs between requests.
@@ -53,33 +53,41 @@ try {
     }
     await page.setViewportSize({ width: 1440, height: 900 }); await page.emulateMedia({ colorScheme: 'light' });
   };
+  /** What a page got from Tomex never names the provider. */
+  page.on('response', async (r) => { if (r.url().includes('/api/') && !r.url().includes('/files')) { const t = await r.text().catch(() => ''); if (/purelymail|app password/i.test(t)) problems.push(`${r.url()} names the provider`); } });
   const inbox = page.locator('.mail-row .subject');
   const keyNow = () => page.url().match(/\/u\/([0-9a-f]{12})/)[1];
   const go = (path) => page.goto(`${base}/u/${keyNow()}${path}`);
   const refresh = () => page.getByRole('button', { name: 'Refresh' }).click();
   const menu = () => page.locator('.who-am-i').click();
   const switchTo = async (address) => { await menu(); await page.locator('.menu .account-link', { hasText: address }).click(); await seen(page.locator('.who-am-i', { hasText: address })); };
-  const fillMailbox = async (address, appPassword) => { await page.getByLabel('Email address').fill(address); await page.getByLabel('App password', { exact: true }).fill(appPassword); await page.locator('form').getByRole('button', { name: 'Add mailbox' }).click(); };
-  const keys = {};
+  const newMailbox = async (name) => { const d = page.getByRole('dialog', { name: 'Add mailbox' }); await d.getByLabel('New email address').fill(name); await seen(d.getByText(`${name}@home.example is available.`)); await d.getByRole('button', { name: 'Create mailbox' }).click(); };
+  const labels = () => page.locator('main input').evaluateAll((x) => x.map((i) => i.labels[0].innerText));
+  const keys = {}; let recoveryKey = '';
 
-  await check('first visit: set up one sign-in, with the setup code', async () => {
-    await page.goto(base); await seen(page.getByRole('heading', { name: 'Set up your Tomex' })); await look('setup');
-    await page.getByLabel('Setup code').fill('a wrong guess'); await page.getByLabel('First name').fill('Ruth'); await page.getByLabel('Last name').fill('Adeyemi'); await page.getByLabel('Username').fill('ruth');
-    await page.getByLabel('Password', { exact: true }).fill(PASSWORD); await page.getByLabel('Type it again').fill(PASSWORD); await page.getByRole('button', { name: 'Continue' }).click();
-    await seen(page.getByText('That isn’t the setup code.'));
-    await page.getByLabel('Setup code').fill(CODE); await page.getByRole('button', { name: 'Continue' }).click();
-    await seen(page.getByRole('heading', { name: 'Save your recovery key' })); await page.getByRole('checkbox').check(); await page.getByRole('button', { name: 'Add my first mailbox' }).click();
-    await seen(page.getByRole('heading', { name: 'Add your first mailbox' })); await look('first-mailbox');
+  await check('the site opens on sign-in: two boxes, one button, two links', async () => {
+    await page.goto(base); await seen(page.getByRole('heading', { name: 'Sign in' }));
+    assert.deepEqual(await labels(), ['Email address', 'Password']); assert.deepEqual(await page.locator('main a').allInnerTexts(), ['Forgot password?', 'Create account']); await look('sign-in');
+    await page.getByRole('link', { name: 'Create account' }).click(); await seen(page.getByRole('heading', { name: 'You need an invitation' })); await look('invitation');
   });
-  await check('add a mailbox: a wrong app password is refused, the right one brings the mail in', async () => {
-    provider.deliver(ME, letter({ from: 'Zoe <zoe@friend.example>', to: ME, subject: 'Written before Tomex', text: 'An older letter' }));
-    await fillMailbox(ME, 'wrongwrongwrong'); await seen(page.getByText('make sure both IMAP and SMTP are ticked'));
-    await page.getByLabel('App password', { exact: true }).fill(APP[ME]); await page.locator('form').getByRole('button', { name: 'Add mailbox' }).click();
-    await seen(inbox.filter({ hasText: 'Written before Tomex' }), 30_000); keys[ME] = keyNow();
+  await check('sign up: an address and a password, and a real mailbox is behind it before it says so', async () => {
+    await page.goto('about:blank'); await page.goto(`${base}/register#invite=${INVITE}`); await seen(page.getByRole('heading', { name: 'Create your account' })); assert.ok(!page.url().includes(INVITE), 'the invitation leaves the address bar');
+    assert.deepEqual(await labels(), ['New email address', 'Password', 'Confirm password']); await look('sign-up');
+    const address = page.getByLabel('New email address'), create = page.getByRole('button', { name: 'Create account' });
+    await address.fill('ruth.ade'); await seen(page.getByText('Use only letters and numbers.')); await address.fill('ruth'); await seen(page.getByText('ruth@home.example is available.'));
+    await page.getByLabel('Password', { exact: true }).fill(PASSWORD); await page.getByLabel('Confirm password').fill('something else'); await create.click(); await seen(page.getByText('These passwords don’t match.')); await look('sign-up-problem');
+    await page.getByLabel('Confirm password').fill(PASSWORD); await seen(page.getByText('Passwords match.')); await look('sign-up-filled');
+    // The provider makes the mailbox and never says so. Nobody is told it worked, and trying again finishes it.
+    provider.state.api = 'lost'; provider.state.apiOnly = 'createUser'; await create.click(); await seen(page.getByText('ruth@home.example isn’t ready yet')); await look('sign-up-unfinished');
+    await create.click(); await seen(page.getByRole('heading', { name: 'ruth@home.example is ready' }), 40_000); assert.ok(provider.passwords.has(ME)); recoveryKey = await page.getByLabel('Recovery key', { exact: true }).innerText(); await look('sign-up-done');
+    provider.deliver(ME, letter({ from: 'Zoe <zoe@friend.example>', to: ME, subject: 'Your first letter', text: 'An older letter' }));
+    await page.getByRole('checkbox').check(); await page.getByRole('button', { name: 'Open my inbox' }).click(); await page.waitForURL('**/mail/inbox'); keys[ME] = keyNow();
+    for (let i = 0; i < 8 && !await inbox.count(); i++) { await refresh(); await page.waitForTimeout(1000); } await seen(inbox.filter({ hasText: 'Your first letter' }));
   });
-  await check('add a second from the account menu', async () => {
-    await menu(); await page.getByRole('link', { name: 'Add mailbox' }).click(); await seen(page.getByRole('dialog', { name: 'Add mailbox' })); await look('add-mailbox');
-    await fillMailbox(SHOP, APP[SHOP]); await page.waitForURL(new RegExp(`/u/(?!${keys[ME]}).*/mail/inbox`)); keys[SHOP] = keyNow();
+  await check('add another address from the account menu', async () => {
+    await menu(); await page.getByRole('link', { name: 'Add mailbox' }).click(); const d = page.getByRole('dialog', { name: 'Add mailbox' }); await seen(d); await look('add-mailbox');
+    await d.getByLabel('New email address').fill('ruth'); await seen(d.getByText('ruth@home.example is taken.'));
+    await newMailbox('shop'); await page.waitForURL(new RegExp(`/u/(?!${keys[ME]}).*/mail/inbox`)); keys[SHOP] = keyNow();
     await seen(page.getByText('Your inbox is clear')); assert.equal(await inbox.count(), 0);
   });
   if (part === 'mail') {
@@ -109,10 +117,10 @@ try {
     await seen(inbox.filter({ hasText: 'Re: Do you have blue ones?' }));
   });
   await check('neither mailbox shows anything of the other’s', async () => {
-    await page.goto(`${base}/u/${keys[ME]}/mail/search?q=${encodeURIComponent('Written before')}`); await seen(inbox.filter({ hasText: 'Written before Tomex' })); await inbox.first().click(); await page.waitForURL(/search\/[0-9a-f-]{36}/);
+    await page.goto(`${base}/u/${keys[ME]}/mail/search?q=${encodeURIComponent('Your first')}`); await seen(inbox.filter({ hasText: 'Your first letter' })); await inbox.first().click(); await page.waitForURL(/search\/[0-9a-f-]{36}/);
     const id = page.url().match(/search\/([0-9a-f-]{36})/)[1];
     await page.goto(`${base}/u/${keys[SHOP]}/mail/inbox/${id}`); await seen(page.locator('.reader', { hasText: /isn’t here|no longer|find/ })); assert.equal(await page.getByText('An older letter').count(), 0);
-    await page.goto(`${base}/u/${keys[SHOP]}/mail/search?q=${encodeURIComponent('Written before')}`); await seen(page.getByText('Nothing matches'));
+    await page.goto(`${base}/u/${keys[SHOP]}/mail/search?q=${encodeURIComponent('Your first')}`); await seen(page.getByText('Nothing matches'));
   });
   await check('files: labelled as unchecked, saved only after a yes, dangerous ones blocked', async () => {
     provider.deliver(ME, letter({ from: 'Zoe <zoe@friend.example>', to: ME, subject: 'Papers', html: '<p>See attached</p><img src="cid:pic" alt="A dot" width="40">', files: [
@@ -139,34 +147,40 @@ try {
   });
   } else {
   await check('provider down: it says so, keeps the mail in view, and recovers', async () => {
-    provider.deliver(SHOP, letter({ from: 'zoe@friend.example', to: SHOP, subject: 'Hello, shop' })); await provider.stopImap(); await page.goto(`${base}/u/${keys[ME]}/mail/inbox`); await refresh(); await seen(page.getByText('Tomex can’t reach Purelymail right now.'), 40_000); await seen(inbox.filter({ hasText: 'Written before Tomex' })); await look('unreachable');
+    provider.deliver(SHOP, letter({ from: 'zoe@friend.example', to: SHOP, subject: 'Hello, shop' })); await provider.stopImap(); await page.goto(`${base}/u/${keys[ME]}/mail/inbox`); await refresh(); await seen(page.getByText('Tomex can’t reach the mail server right now.'), 40_000); await seen(inbox.filter({ hasText: 'Your first letter' })); await look('unreachable');
     provider.deliver(ME, letter({ from: 'zoe@friend.example', to: ME, subject: 'Sent during the outage' }));
-    await provider.startImap(); await refresh(); await seen(inbox.filter({ hasText: 'Sent during the outage' }), 40_000); await gone(page.getByText('Tomex can’t reach Purelymail right now.'));
+    await provider.startImap(); await refresh(); await seen(inbox.filter({ hasText: 'Sent during the outage' }), 40_000); await gone(page.getByText('Tomex can’t reach the mail server right now.'));
   });
-  await check('app password replaced: only that mailbox stops, and reconnecting brings it back', async () => {
-    provider.setPassword(ME, 'newpasswordnewpasswo'); await provider.stopImap(); await provider.startImap(); await refresh();
-    await seen(page.getByText('no longer accepts this mailbox’s app password'), 40_000); await look('needs-password');
-    await switchTo(SHOP); await refresh(); await page.waitForTimeout(1500); assert.equal(await page.getByText('no longer accepts').count(), 0);
-    await menu(); await seen(page.locator('.menu .account-link', { hasText: 'Needs a new app password' })); await page.keyboard.press('Escape');
-    await go('/account/mailboxes'); await seen(page.getByText('Needs a new app password')); await look('mailboxes');
-    await page.getByRole('button', { name: `Reconnect ${ME}` }).click(); await page.getByLabel('New app password').fill('stillnotright'); await page.getByRole('dialog').getByRole('button', { name: 'Reconnect' }).click(); await seen(page.getByText('make sure both IMAP and SMTP are ticked'));
-    await page.getByLabel('New app password').fill('newpasswordnewpasswo'); await page.getByRole('dialog').getByRole('button', { name: 'Reconnect' }).click(); await seen(page.getByText(`${ME} is connected`), 30_000); // mail servers answer more slowly after a wrong password
+  await check('sign-in to one mailbox refused: only that one stops, and one press brings it back', async () => {
+    provider.dropAppPasswords(ME); await provider.stopImap(); await provider.startImap(); await refresh();
+    await seen(page.getByText('This mailbox is disconnected'), 40_000); await look('disconnected');
+    await switchTo(SHOP); await refresh(); await page.waitForTimeout(1500); assert.equal(await page.getByText('is disconnected').count(), 0);
+    await menu(); await seen(page.locator('.menu .account-link', { hasText: 'Disconnected' })); await page.keyboard.press('Escape');
+    await go('/account/mailboxes'); await seen(page.getByText('Disconnected')); await look('mailboxes');
+    await page.getByRole('button', { name: `Reconnect ${ME}` }).click(); await seen(page.getByText(`${ME} is connected`), 40_000); assert.equal(await page.locator('input[type=password]').count(), 0);
     provider.deliver(ME, letter({ from: 'zoe@friend.example', to: ME, subject: 'After reconnecting' })); await page.goto(`${base}/u/${keys[ME]}/mail/inbox`); await refresh(); await seen(inbox.filter({ hasText: 'After reconnecting' }), 15_000);
   });
   await check('settings only offer what works here', async () => {
     for (const s of ['profile', 'security', 'storage']) { await go(`/account/${s}`); await seen(page.locator('.block')); await look(`account-${s}`); assert.equal(await page.getByText(/Recovery email|Close my account|after 30 days|of 5 GB/).count(), 0, s); }
   });
-  await check('remove one: it is disconnected here, and untouched at the provider', async () => {
-    await go('/account/mailboxes'); await page.getByRole('button', { name: `Remove ${SHOP}` }).click(); await seen(page.getByText('stay at Purelymail')); await look('remove');
-    await page.getByRole('dialog').getByRole('button', { name: 'Remove mailbox' }).click(); await seen(page.getByText(`${SHOP} removed`)); await gone(page.locator('.rows', { hasText: SHOP }));
+  await check('remove one: it leaves the menu, its mail is kept, and it can come back', async () => {
+    await go('/account/mailboxes'); assert.equal(await page.getByRole('button', { name: `Remove ${ME}` }).count(), 0, 'the address you sign in with stays');
+    await page.getByRole('button', { name: `Remove ${SHOP}` }).click(); await seen(page.getByText('Its messages are kept')); await look('remove');
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove mailbox' }).click(); await seen(page.getByText(`${SHOP} removed`));
     await page.goto(`${base}/u/${keys[SHOP]}/mail/inbox`); await page.waitForURL(`**/u/${keys[ME]}/mail/inbox`);
-    await go('/account/mailboxes?add=1'); await fillMailbox(SHOP, APP[SHOP]); await page.waitForURL('**/mail/inbox'); await seen(inbox.filter({ hasText: 'Hello, shop' }), 15_000);
+    await go('/account/mailboxes'); await seen(page.getByText('Removed mailboxes')); await look('removed'); await page.getByRole('button', { name: `Add back ${SHOP}` }).click(); await page.waitForURL('**/mail/inbox', { timeout: 20_000 }); await refresh(); await seen(inbox.filter({ hasText: 'Hello, shop' }), 15_000);
   });
   await check('sign out ends all of it, and one sign-in opens all of it', async () => {
-    await page.getByRole('button', { name: 'Logout' }).click(); await page.waitForURL('**/login'); await seen(page.getByLabel('Username')); assert.equal(await page.getByText('Create an account').count(), 0); await look('login');
-    await page.goto(`${base}/u/${keys[ME]}/mail/inbox`); await page.waitForURL('**/login?next=*'); await page.goto(`${base}/register`); await page.waitForURL('**/login');
-    await page.getByLabel('Username').fill('ruth'); await page.getByLabel('Password', { exact: true }).fill(PASSWORD); await page.getByRole('button', { name: 'Sign in', exact: true }).click(); await page.waitForURL('**/mail/inbox');
-    await menu(); await seen(page.locator('.menu .account-link')); assert.equal(await page.locator('.menu .account-link').count(), 1); await page.goto(`${base}/login`); await page.waitForURL('**/mail/inbox');
+    await page.getByRole('button', { name: 'Logout' }).click(); await page.waitForURL('**/login'); await seen(page.getByLabel('Email address'));
+    await page.goto(`${base}/u/${keys[ME]}/mail/inbox`); await page.waitForURL('**/login?next=*');
+    const signIn = async (password) => { await page.getByLabel('Email address').fill(ME); await page.getByLabel('Password', { exact: true }).fill(password); await page.getByRole('button', { name: 'Sign in', exact: true }).click(); };
+    await signIn('not the password'); await seen(page.getByText(/don.t match/)); await signIn(PASSWORD); await page.waitForURL('**/mail/inbox');
+    await menu(); await seen(page.locator('.menu .account-link')); assert.equal(await page.locator('.menu .account-link').count(), 1); for (const path of ['', '/login', '/register']) { await page.goto(base + path); await page.waitForURL('**/mail/inbox'); }
+  });
+  await check('forgotten password: the recovery key sets a new one', async () => {
+    await page.getByRole('button', { name: 'Logout' }).click(); await page.waitForURL('**/login'); await page.getByRole('link', { name: 'Forgot password?' }).click(); await seen(page.getByLabel('New password')); await look('recover');
+    await page.getByLabel('Email address').fill(ME); await page.getByLabel('Recovery key', { exact: true }).last().fill(recoveryKey); await page.getByLabel('New password').fill('violet-harbour-train'); await page.getByRole('button', { name: 'Change password' }).click(); await seen(page.getByText('Your password is changed'));
+    await page.goto(base); await page.getByLabel('Email address').fill(ME); await page.getByLabel('Password', { exact: true }).fill('violet-harbour-train'); await page.getByRole('button', { name: 'Sign in', exact: true }).click(); await page.waitForURL('**/mail/inbox');
   });
   }
 } finally {

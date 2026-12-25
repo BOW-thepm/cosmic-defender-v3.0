@@ -13,7 +13,7 @@ export const ACCENTS = ['tomex', 'sea', 'brick', 'plum'] as const;
 /** v: whose name, mail and settings. o: who signs in. They differ only in a personal Tomex. */
 function profile(v: Viewer, o: Viewer, backupCodesLeft: number) {
   return {
-    id: v.id, firstName: v.first_name, lastName: v.last_name, key: accounts.accountKey(v.id), username: o.username, address: config.personal && v === o ? v.username : addressOf(v.username),
+    id: v.id, firstName: v.first_name, lastName: v.last_name, key: accounts.accountKey(v.id), username: o.username, address: addressOf(v.username),
     hasPhoto: Boolean(v.photo_key), photoVersion: v.photo_key?.slice(0, 8) ?? null,
     signatureHtml: v.signature_html, prefs: v.prefs, createdAt: v.created_at,
     recoveryEmail: o.recovery_email, recoveryEmailVerified: Boolean(o.recovery_email_verified_at),
@@ -44,7 +44,7 @@ export const accountRoutes: Routes = (app, ctx) => {
   app.patch('/api/account/profile', async (req) => {
     const v = await viewer(ctx, req);
     const name = z.string().trim().min(1, 'Enter a name.').max(60).refine((s) => !/[<>"\r\n]/.test(s), 'Remove symbols from your name.');
-    const b = parse(z.object({ firstName: name, lastName: name, signatureHtml: z.string().max(10_000) }), req.body);
+    const b = parse(z.object({ firstName: name, lastName: z.string().trim().max(60).refine((s) => !/[<>"\r\n]/.test(s), 'Remove symbols from your name.'), signatureHtml: z.string().max(10_000) }), req.body);
     await ctx.db.query('update users set first_name = $2, last_name = $3, signature_html = $4 where id = $1', [v.id, b.firstName, b.lastName, cleanHtml(b.signatureHtml)]);
     return {};
   });
@@ -95,7 +95,7 @@ export const accountRoutes: Routes = (app, ctx) => {
   const confirm = z.object({ currentPassword: z.string().max(200) });
   app.put('/api/account/recovery', async (req) => {
     const v = await holder(ctx, req);
-    if (config.personal) throw new AppError(404, 'not_available', 'A personal Tomex uses your recovery key only.');
+    if (config.personal) throw new AppError(404, 'not_available', 'Tomex uses your recovery key only for now.');
     const b = parse(confirm.extend({ recoveryEmail: optionalEmail }), req.body);
     await accounts.requirePassword(ctx, v, b.currentPassword);
     await accounts.updateRecovery(ctx, v, b.recoveryEmail || null, clientOf(req));
@@ -154,7 +154,7 @@ export const accountRoutes: Routes = (app, ctx) => {
 
   app.get('/api/account/storage', async (req) => mail.storageBreakdown(ctx, await viewer(ctx, req)));
   app.post('/api/account/close', async (req, reply) => {
-    if (config.personal) throw new AppError(404, 'not_available', 'Remove your mailboxes instead. Your mail stays with its provider.');
+    if (config.personal) throw new AppError(404, 'not_available', 'An account can’t be closed here yet.');
     const v = await holder(ctx, req);
     await accounts.requirePassword(ctx, v, parse(confirm, req.body).currentPassword);
     await accounts.closeAccount(ctx, v, clientOf(req));

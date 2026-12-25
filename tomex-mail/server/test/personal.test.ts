@@ -1,5 +1,5 @@
 /**
- * One owner, several mailboxes at an outside provider. The provider here is real mail server software on this same machine
+ * Accounts with several mailboxes each, held at an outside provider. The provider here is real mail server software on this same machine
  * (see provider.ts). Nothing in this file touches Purelymail or the internet.
  */
 import assert from 'node:assert/strict';
@@ -7,16 +7,18 @@ import { connect, createServer, type Socket } from 'node:net';
 import { after, test } from 'node:test';
 import { ImapFlow } from 'imapflow';
 import { boot, config, PASSWORD } from './helpers.ts';
-import { available, letter, startProvider } from './provider.ts';
+import { available, letter, PEEK, startProvider } from './provider.ts';
 import { letGo } from '../src/services/mailboxes.ts';
 import { sendDue } from '../src/services/outgoing.ts';
 import { syncMailbox } from '../src/services/sync.ts';
 
 const skip = available() ? false : 'needs Dovecot, and to run as root';
-const ME = 'me@home.example', SHOP = 'shop@home.example', APP_ME = 'abcdefghijklmnopqrst', APP_SHOP = 'tsrqponmlkjihgfedcba';
-const provider = skip ? null! : await startProvider({ [ME]: APP_ME, [SHOP]: APP_SHOP });
+const ME = 'mimi@home.example', SHOP = 'shop@home.example';
+const provider = skip ? null! : await startProvider('home.example');
 const real = (which: 'imap' | 'imaps' | 'smtp') => ({ host: '127.0.0.1', port: { imap: provider.imapPort, imaps: provider.imapsPort, smtp: provider.smtpPort }[which], secure: which === 'imaps', plain: which !== 'imaps' });
-(config as any).personal = { provider: 'Purelymail', imap: skip ? null : real('imap'), smtp: skip ? null : real('smtp'), authServer: 'mail.test', setupCode: 'a-long-setup-code' };
+(config as any).mailDomain = 'home.example';
+const INVITE = 'a-long-invitation-key';
+(config as any).personal = { imap: skip ? null : real('imap'), smtp: skip ? null : real('smtp'), authServer: 'mail.test', api: skip ? {} : { url: provider.apiUrl, token: provider.apiKey }, signUp: 'invited', signUpKey: INVITE };
 const t = await boot();
 const { db, ctx } = t;
 after(async () => { letGo(); await t.close(); if (!skip) await provider.stop(); });
@@ -27,12 +29,12 @@ const boxes = async () => (await owner.get('/api/mailboxes')).body as any[];
 const box = async (address: string) => (await boxes()).find((b) => b.address === address)!;
 const open = async (address: string) => { owner.key = (await box(address)).key; };
 const sync = async (address: string) => { const r = await syncMailbox(ctx, (await box(address)).id, true); assert.equal(r.working, undefined, `${address} was busy or waiting: ${r.problem}`); return r; };
-const add = (address: string, appPassword: string, firstName = 'Me', lastName = '') => owner.post('/api/mailboxes', { address, appPassword, firstName, lastName });
+const add = (username: string, who = owner) => who.post('/api/mailboxes', { username });
 /** Ends the undo window and drafts' rest, sends, and reads both mailboxes. */
 const round = async () => { await db.query(`update messages set send_at = now() - interval '1 second' where folder = 'outbox' and send_started_at is null`); await db.query(`update messages set date = date - interval '1 minute' where folder = 'drafts'`); await sendDue(ctx); await sync(ME); await sync(SHOP); };
 /** Looks at the provider's own copy, as another mail program would. */
 async function atProvider<T>(address: string, work: (c: ImapFlow) => Promise<T>): Promise<T> {
-  const c = new ImapFlow({ host: '127.0.0.1', port: provider.imapPort, secure: false, doSTARTTLS: false, auth: { user: address, pass: address === ME ? APP_ME : APP_SHOP }, logger: false });
+  const c = new ImapFlow({ host: '127.0.0.1', port: provider.imapPort, secure: false, doSTARTTLS: false, auth: { user: address, pass: PEEK }, logger: false });
   await c.connect();
   try { return await work(c); } finally { await c.logout(); }
 }
@@ -47,36 +49,158 @@ const subjects = async (address: string, folder: string) => (await inFolder(addr
 const here = async (query: string) => (await owner.list(query)).map((m) => m.subject);
 const find = async (subject: string, query = 'folder=inbox') => (await owner.list(query)).find((m) => m.subject === subject)!;
 
-test('only the holder of the setup code can become the owner, and only once', { skip }, async () => {
-  assert.deepEqual((await owner.get('/api/config')).body.personal, { provider: 'Purelymail', ready: false, setupCode: true, virusChecks: false });
-  assert.equal((await owner.register('ada', { setupCode: 'guess' })).status, 403);
-  const rival = new t.User();
-  const [a, b] = await Promise.all([owner, rival].map((u) => u.register('ada', { setupCode: 'a-long-setup-code' })));
-  assert.deepEqual([a!.status, b!.status].sort(), [200, 403]);
-  assert.equal((await db.query('select 1 from users')).length, 1, 'the loser left nothing behind');
-  if (a!.status !== 200) Object.assign(owner, { jar: rival.jar, key: rival.key, id: rival.id, recoveryKey: rival.recoveryKey }); // either may win
-  assert.equal((await owner.get('/api/config')).body.personal.ready, true);
-  assert.equal((await new t.User().register('mallory', { setupCode: 'a-long-setup-code' })).status, 403);
-  assert.equal((await owner.get('/api/mail/messages?folder=inbox')).body.error.code, 'no_mailbox');
-  assert.equal((await owner.get('/api/me')).body.mailbox, null);
-});
+const signUp = (who: InstanceType<typeof t.User>, username: string, extra: object = {}) => who.register(username, { firstName: undefined, lastName: undefined, invite: INVITE, ...extra });
+const nothingLeft = async (address: string) => { for (const [table, column] of [['users', 'username'], ['mailboxes', 'address']]) assert.equal((await db.query(`select 1 from ${table} where ${column} = $1 or ${column} = $2`, [address, address.split('@')[0]])).length, 0, table); };
 
-test('a mailbox is connected only after the provider accepts its app password both ways', { skip }, async () => {
-  const wrong = await add(ME, 'not-the-password');
-  assert.equal(wrong.body.error.code, 'bad_app_password');
-  assert.equal((await boxes()).length, 0);
+test('signing up takes an address and a password, and makes a real mailbox', { skip }, async () => {
+  const { body: c } = await owner.get('/api/config');
+  assert.deepEqual([c.registrationOpen, c.inviteOnly, c.personal, c.mailDomain], [true, true, { virusChecks: false }, 'home.example']);
+  assert.ok(!/purelymail/i.test(JSON.stringify(c)));
+  assert.equal((await signUp(owner, 'mimi', { invite: 'a guess' })).body.error.code, 'invite_needed');
+  assert.deepEqual(provider.state.asked, [], 'a stranger can’t make the provider do anything');
+  for (const [name, code] of [['me.too', 'invalid'], ['me-too', 'invalid'], ['ab', 'invalid'], ['postmaster', 'reserved']]) assert.equal((await signUp(owner, name!)).body.error.code, code, name);
+  for (const password of ['short', 'password123', 'mimi-and-my-harbour']) assert.equal((await signUp(owner, 'mimi', { password })).body.error.field, 'password', password);
+  assert.deepEqual(provider.state.asked, []);
+  const made = await signUp(owner, 'mimi');
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  assert.equal(made.body.address, ME);
+  assert.match(made.body.recoveryKey, /^([A-Z0-9]{5}-){4}[A-Z0-9]{5}$/);
+  assert.deepEqual(provider.state.asked, [`createUser ${ME}`, `createAppPassword ${ME}`]);
+  owner.key = made.body.key;
+  const me = (await owner.get('/api/me')).body;
+  assert.deepEqual([me.address, me.mailbox.status], [ME, 'ok']);
+  assert.equal((await owner.get('/api/auth/accounts')).body[0].address, ME);
+  assert.equal(await atProvider(ME, async () => 'open'), 'open');
   provider.deliver(ME, letter({ from: 'Zoe <zoe@friend.example>', to: ME, subject: 'Before Tomex', text: 'An old letter' }));
-  const spaced = await add(ME, APP_ME.replace(/(.{5})/g, '$1 '), 'Ada', 'Home');
-  assert.equal(spaced.status, 200, JSON.stringify(spaced.body));
-  assert.equal((await add(SHOP, APP_SHOP, 'Ada', 'Shop')).status, 200);
-  assert.equal((await add(ME, APP_ME)).body.error.code, 'already_connected');
+  await calm();
 });
 
-test('app passwords are encrypted, tied to their mailbox, and never come back out', { skip }, async () => {
+test('an address belongs to one person, and two people asking at once can’t both have it', { skip }, async () => {
+  assert.equal((await owner.get('/api/auth/username?u=mimi')).body.reason, 'taken');
+  assert.equal((await signUp(new t.User(), 'mimi')).body.error.code, 'taken');
+  const two = [new t.User(), new t.User()], both = await Promise.all(two.map((u) => signUp(u, 'twins')));
+  assert.deepEqual(both.map((r) => r.status).sort(), [200, 409]);
+  assert.equal(provider.state.asked.filter((a) => a === 'createUser twins@home.example').length, 1);
+  // One made on the provider's own site is somebody's already. Tomex doesn't try to open it.
+  provider.addByHand('byhand@home.example');
+  const tries = provider.passwords.get('byhand@home.example')!.length;
+  assert.equal((await signUp(new t.User(), 'byhand')).body.error.code, 'taken');
+  assert.equal(provider.passwords.get('byhand@home.example')!.length, tries);
+  await nothingLeft('byhand@home.example');
+  await calm();
+});
+
+test('nobody is told they have an address until its mailbox works, and a half-made one is finished', { skip }, async () => {
+  const { state } = provider, u = new t.User();
+  const asked = (name: string) => state.asked.filter((a) => a.endsWith(` ${name}@home.example`)).map((a) => a.split(' ')[0]);
+  state.api = 'refuse';
+  assert.equal((await signUp(u, 'refused')).body.error.code, 'not_made');
+  await nothingLeft('refused@home.example');
+  // Every place the line can go quiet: before the provider did it, and after.
+  for (const [name, how, step] of [['downone', 'down', 'createUser'], ['lostone', 'lost', 'createUser'], ['downtwo', 'down', 'createAppPassword'], ['losttwo', 'lost', 'createAppPassword']] as const) {
+    state.api = how; state.apiOnly = step;
+    const first = await signUp(u, name);
+    assert.equal(first.body.error?.code, 'not_ready', `${name}: ${JSON.stringify(first.body)}`);
+    await nothingLeft(`${name}@home.example`);
+    assert.equal((await db.query('select state from addresses where address = $1', [`${name}@home.example`]))[0]!.state, step === 'createUser' ? 'asked' : 'made');
+    assert.equal((await signUp(u, name)).status, 200, `${name}: again`);
+    assert.equal(asked(name).filter((x) => x === 'createUser').length, step === 'createUser' ? 2 : 1, name);
+    assert.equal(asked(name).filter((x) => /delete(User)|modifyUser/.test(x!)).length, 0);
+    await calm();
+  }
+  // A lost answer is no way to someone else's mailbox: the one that is there has to open with the password Tomex chose.
+  state.api = 'down'; state.apiOnly = 'createUser';
+  await signUp(u, 'hijack');
+  provider.addByHand('hijack@home.example');
+  assert.equal((await signUp(u, 'hijack')).body.error.code, 'taken');
+  await nothingLeft('hijack@home.example');
+  state.api = 'ok'; state.apiOnly = '';
+  // Mail can't be read or sent yet, so there is no account either.
+  await provider.stopImap();
+  assert.equal((await signUp(u, 'early')).body.error.code, 'not_ready');
+  await nothingLeft('early@home.example');
+  assert.equal(provider.passwords.get('early@home.example')!.length, 1, 'the unused app password was taken back');
+  await provider.startImap(); await calm();
+  assert.equal((await signUp(u, 'early')).status, 200);
+  await calm();
+});
+
+test('without the provider’s key nothing new can be made, and what exists keeps working', { skip }, async () => {
+  const { api } = config.personal!, token = api.token;
+  api.token = '';
+  assert.equal((await owner.get('/api/config')).body.registrationOpen, false);
+  assert.equal((await signUp(new t.User(), 'nokey')).body.error.code, 'registration_closed');
+  assert.equal((await add('nokey')).body.error.code, 'registration_closed');
+  assert.equal((await sync(ME)).status, 'ok');
+  api.token = 'wrong';
+  assert.equal((await signUp(new t.User(), 'badkey')).body.error.code, 'not_made');
+  api.token = token;
+  await calm();
+});
+
+test('a signed-in account adds another address, and someone else’s can’t be added', { skip }, async () => {
+  assert.equal((await add('shop', new t.User())).status, 401);
+  assert.equal((await add('twins')).body.error.code, 'taken');
+  const made = await add('shop');
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  assert.equal((await add('shop')).body.error.code, 'taken');
+  for (const [address, lastName] of [[SHOP, 'Shop'], [ME, 'Home']] as const) { await open(address); assert.equal((await owner.call('PATCH', '/api/account/profile', { firstName: 'Ada', lastName, signatureHtml: '' })).status, 200); }
+  assert.deepEqual((await boxes()).map((b) => [b.address, b.primary]).sort(), [[ME, true], [SHOP, false]]);
+  await calm();
+});
+
+test('signing in and out, wrong passwords, and the recovery key', { skip }, async () => {
+  const u = new t.User(), made = await signUp(u, 'forgetful'), inbox = '/api/mail/messages?folder=inbox';
+  assert.equal(made.status, 200); u.key = made.body.key;
+  assert.equal((await u.get(inbox)).status, 200);
+  await u.post('/api/auth/logout');
+  assert.equal((await u.get(inbox)).status, 401);
+  assert.equal((await u.post('/api/auth/login', { address: 'forgetful@home.example', password: 'not-this-one' })).body.error.code, 'bad_credentials');
+  assert.equal((await u.post('/api/auth/login', { address: 'nobodyhere@home.example', password: 'not-this-one' })).body.error.code, 'bad_credentials');
+  assert.equal((await u.post('/api/auth/login', { address: 'forgetful@elsewhere.example', password: PASSWORD })).body.error.code, 'bad_credentials');
+  const back = await u.post('/api/auth/login', { address: 'Forgetful@home.example', password: PASSWORD });
+  assert.equal(back.body.key, made.body.key);
+  const key = made.body.recoveryKey, change = (recoveryKey: string, password = 'three-new-lanterns') => new t.User().post('/api/auth/recover/key', { address: 'forgetful@home.example', recoveryKey, password });
+  assert.equal((await change('AAAAA-AAAAA-AAAAA-AAAAA-AAAAA')).body.error.code, 'bad_key');
+  assert.equal((await change(key, 'short')).body.error.field, 'password');
+  const changed = await change(key);
+  assert.equal(changed.status, 200);
+  assert.notEqual(changed.body.recoveryKey, key);
+  assert.equal((await change(key)).body.error.code, 'bad_key', 'a recovery key works once');
+  assert.equal((await u.get(inbox)).status, 401, 'every device was signed out');
+  assert.equal((await u.post('/api/auth/login', { address: 'forgetful@home.example', password: PASSWORD })).status, 401);
+  assert.equal((await u.post('/api/auth/login', { address: 'forgetful@home.example', password: 'three-new-lanterns' })).status, 200);
+  assert.equal((await u.get(inbox)).status, 200, 'the mailbox opens as before');
+  await calm();
+  let last; for (let i = 0; i < 12; i++) last = await u.post('/api/auth/login', { address: 'forgetful@home.example', password: 'a guess' });
+  assert.equal(last!.status, 429, 'guessing is stopped');
+  await calm();
+});
+
+test('two accounts can’t reach each other’s mailboxes', { skip }, async () => {
+  const other = new t.User(), made = await signUp(other, 'neighbour');
+  assert.equal(made.status, 200);
+  const mine = await boxes();
+  for (const b of mine) {
+    other.key = b.key;
+    for (const url of ['/api/me', '/api/mail/messages?folder=inbox', '/api/mail/counts', '/api/mail/export']) assert.equal((await other.get(url)).status, 404, url);
+    assert.equal((await other.post('/api/mail/sync')).status, 404);
+    assert.equal((await other.post(`/api/mailboxes/${b.id}/reconnect`)).status, 404);
+    assert.equal((await other.call('DELETE', `/api/mailboxes/${b.id}?anyway=1`)).status, 404);
+  }
+  assert.deepEqual((await other.get('/api/mailboxes')).body.map((b: any) => b.address), ['neighbour@home.example']);
+  assert.deepEqual((await other.get('/api/auth/accounts')).body.map((b: any) => b.address), ['neighbour@home.example']);
+  assert.equal((await boxes()).length, 2);
+  await calm();
+});
+
+test('provider passwords are encrypted, tied to their mailbox, and never come back out', { skip }, async () => {
   const rows = await db.query('select * from mailboxes order by address');
-  const everything = JSON.stringify(await Promise.all(['mailboxes', 'users', 'security_events', 'messages'].map((x) => db.query(`select * from ${x}`))));
-  for (const secret of [APP_ME, APP_SHOP]) assert.ok(!everything.includes(secret));
-  for (const url of ['/api/mailboxes', '/api/me', '/api/auth/accounts', '/api/account/activity']) { await open(ME); const { raw } = await owner.get(url); assert.ok(!raw.includes(APP_ME) && !raw.includes(rows[0]!.secret_enc), url); }
+  const everything = JSON.stringify(await Promise.all(['mailboxes', 'addresses', 'users', 'security_events', 'messages'].map((x) => db.query(`select * from ${x}`))));
+  const secrets = [...provider.passwords.values()].flat().filter((p) => p !== 'made-by-hand');
+  assert.ok(secrets.length > 10);
+  for (const secret of [...secrets, provider.apiKey]) assert.ok(!everything.includes(secret));
+  for (const url of ['/api/config', '/api/mailboxes', '/api/mailboxes/removed', '/api/me', '/api/auth/accounts', '/api/account/activity']) { await open(ME); const { raw } = await owner.get(url); assert.ok(![...secrets, provider.apiKey, ...rows.map((r) => r.secret_enc)].some((x) => raw.includes(x)) && !/purelymail/i.test(raw), url); }
   // Swapping two encrypted passwords in the database gives nobody the other mailbox.
   await db.query('update mailboxes set secret_enc = $2 where user_id = $1', [rows[0]!.user_id, rows[1]!.secret_enc]);
   await assert.rejects(async () => { const { loginFor } = await import('../src/services/mailboxes.ts'); await loginFor(db, rows[0]!.user_id); });
@@ -169,7 +293,7 @@ test('switching mailboxes takes no password', { skip }, async () => {
   assert.equal(owner.jar.size, 1, 'one session for all of them');
   assert.equal((await owner.get('/api/auth/accounts')).body[0].key, owner.key, 'the last opened comes first');
   const again = new t.User();
-  assert.equal((await again.signIn('ada')).body.key, owner.key, 'and is where signing in leads');
+  assert.equal((await again.signIn('mimi')).body.key, owner.key, 'and is where signing in leads');
 });
 
 test('one mailbox can’t reach anything in the other', { skip }, async () => {
@@ -204,9 +328,9 @@ test('one mailbox can’t reach anything in the other', { skip }, async () => {
   await db.query(`delete from users where username = 'eve'`);
   const nobody = new t.User(); nobody.key = owner.key;
   for (const url of ['/api/mail/messages?folder=inbox', '/api/mailboxes', '/api/me']) assert.equal((await nobody.get(url)).status, 401, url);
-  // Nobody can sign in as a mailbox. Only the owner has a password here.
-  assert.equal((await new t.User().post('/api/auth/login', { address: ME, password: APP_ME })).status, 401);
-  assert.equal((await new t.User().post('/api/auth/login', { address: ME, password: PASSWORD })).status, 401);
+  // Only the first address signs in. The others are reached from inside, and the provider's password for a mailbox opens nothing here.
+  assert.equal((await new t.User().post('/api/auth/login', { address: SHOP, password: PASSWORD })).status, 401);
+  assert.equal((await new t.User().post('/api/auth/login', { address: ME, password: provider.passwords.get(ME)!.at(-1) })).status, 401);
 });
 
 test('reading, starring, filing and deleting reach the provider', { skip }, async () => {
@@ -260,7 +384,7 @@ test('drafts are kept at the provider, replaced as they change, and gone once se
   assert.equal((await owner.post(`/api/mail/drafts/${(await find('From my phone', 'folder=drafts')).id}/send`)).status, 200);
   assert.equal((await owner.post(`/api/mail/drafts/${id}/send`)).status, 200);
   await round(); await round();
-  assert.match(provider.state.accepted.find((m) => m.raw.includes('From my phone'))!.raw, /^From: Ada Home <me@home.example>/m);
+  assert.match(provider.state.accepted.find((m) => m.raw.includes('From my phone'))!.raw, /^From: Ada Home <mimi@home.example>/m);
   assert.deepEqual((await subjects(ME, 'Drafts')).filter((s) => s.startsWith('Plan') || s.startsWith('From')), []);
   assert.equal((await subjects(ME, 'Sent')).filter((s) => s === 'Plan B').length, 1);
 });
@@ -336,8 +460,8 @@ test('undo takes a message back before it leaves', { skip }, async () => {
   assert.equal((await owner.post(`/api/mail/drafts/${id}/send`, { sendAt: new Date(Date.now() + 86_400_000).toISOString() })).body.error.code, 'no_schedule');
 });
 
-test('a refused app password stops all tries until it is replaced, and only for that mailbox', { skip }, async () => {
-  provider.setPassword(ME, 'changedchangedchange');
+test('a refused sign-in stops all tries until it is reconnected, and only for that mailbox', { skip }, async () => {
+  provider.dropAppPasswords(ME);
   letGo();
   const failed = await syncMailbox(ctx, (await box(ME)).id, true);
   assert.equal(failed.status, 'sign_in', JSON.stringify(failed));
@@ -351,9 +475,11 @@ test('a refused app password stops all tries until it is replaced, and only for 
   assert.ok((await here('folder=inbox')).length, 'what was copied can still be read');
   assert.equal((await sync(SHOP)).status, 'ok');
   await calm();
-  assert.equal((await owner.post(`/api/mailboxes/${(await box(ME)).id}/reconnect`, { appPassword: 'still wrong' })).body.error.code, 'bad_app_password');
-  provider.setPassword(ME, APP_ME);
-  assert.equal((await owner.post(`/api/mailboxes/${(await box(ME)).id}/reconnect`, { appPassword: APP_ME })).status, 200);
+  provider.state.api = 'down';
+  assert.equal((await owner.post(`/api/mailboxes/${(await box(ME)).id}/reconnect`)).body.error.code, 'mail_server_away');
+  assert.equal((await owner.get('/api/me')).body.mailbox.status, 'sign_in');
+  provider.state.api = 'ok';
+  assert.equal((await owner.post(`/api/mailboxes/${(await box(ME)).id}/reconnect`)).status, 200);
   await round();
   assert.ok(await find('Held back', 'folder=sent'), 'the waiting message went out');
 });
@@ -367,7 +493,6 @@ test('a provider that is down is tried again, and nothing is lost', { skip }, as
   const r = await syncMailbox(ctx, (await box(ME)).id, true);
   assert.deepEqual([r.status, /can’t be reached/.test(r.problem)], ['unreachable', true]);
   await calm();
-  assert.equal((await add('new@home.example', 'x')).status, 503);
   await provider.startImap();
   await db.query(`update mailboxes set next_sync_at = now() - interval '1 second'`);
   assert.equal((await sync(ME)).status, 'ok');
@@ -434,7 +559,7 @@ test('a connection that isn’t secure gets no password', { skip }, async () => 
   const before = provider.log().match(/Login: user/g)?.length ?? 0;
   const r = await owner.post(`/api/mailboxes/${(await box(ME)).id}/reconnect`, {});
   assert.equal(r.status, 503);
-  assert.match(r.body.error.message, /secure connection/);
+  assert.equal(r.body.error.code, 'mail_server_away');
   assert.equal(provider.log().match(/Login: user/g)?.length ?? 0, before);
   (config.personal as any).imap = saved;
 });
@@ -539,7 +664,7 @@ test('files: labelled, looked at, and never given out as safe', { skip }, async 
 
 test('nothing that needs Tomex to be a mail provider is offered', { skip }, async () => {
   await open(ME);
-  for (const [url, body] of [['/api/auth/recover/request', { address: 'ada' }], ['/api/account/close', { currentPassword: PASSWORD }], ['/api/auth/two-step/lost', { ticket: 'x', recoveryKey: 'y' }]] as const) assert.equal((await owner.post(url, body)).status, 404, url);
+  for (const [url, body] of [['/api/auth/recover/request', { address: 'mimi' }], ['/api/account/close', { currentPassword: PASSWORD }], ['/api/auth/two-step/lost', { ticket: 'x', recoveryKey: 'y' }]] as const) assert.equal((await owner.post(url, body)).status, 404, url);
   // Security settings are the owner's, whichever mailbox is open.
   const backup = await owner.twoStep();
   assert.equal(backup.length, 10);
@@ -562,7 +687,12 @@ test('removing a mailbox forgets it here and leaves it alone there', { skip }, a
   assert.equal((await owner.get('/api/mail/messages?folder=inbox')).body.error.code, 'no_such_mailbox');
   assert.deepEqual(await subjects(SHOP, 'INBOX'), there);
   await calm();
-  assert.equal((await add(SHOP, APP_SHOP, 'Ada', 'Shop')).status, 200, 'and it can come back');
+  assert.equal(provider.passwords.get(SHOP)!.length, 1, 'Tomex’s way in was taken back');
+  assert.deepEqual((await owner.get('/api/mailboxes/removed')).body, [SHOP]);
+  assert.equal((await signUp(new t.User(), 'shop')).body.error.code, 'taken', 'nobody else can have it');
+  assert.equal((await owner.call('DELETE', `/api/mailboxes/${(await box(ME)).id}?anyway=1`)).body.error.code, 'primary');
+  assert.equal((await add('shop')).status, 200, 'and it can come back');
+  assert.deepEqual((await owner.get('/api/mailboxes/removed')).body, []);
   await sync(SHOP); await open(SHOP);
   assert.ok((await here('folder=inbox')).includes('Order one'));
 });

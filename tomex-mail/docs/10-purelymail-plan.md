@@ -23,6 +23,8 @@ So "reliable website registration" is true for most websites, not all. If one yo
 | Who can create them | Only you, in Purelymail's admin page |
 | Sent copies | Purelymail doesn't save one for mail sent by a program. **Tomex must save it to Sent** |
 
+> **Changed on 25 December 2026.** Signing up in Tomex now makes the mailbox, which needs the API key on the server. See [document 12](12-sign-in-and-sign-up.md#3-the-api-key).
+
 **Tomex would never ask for your Purelymail admin password or API key.** Either could control every mailbox and the bill. You paste one app password per mailbox, once.
 
 ### Settings to choose in Purelymail

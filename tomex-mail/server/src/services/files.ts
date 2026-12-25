@@ -59,7 +59,7 @@ const settle = (ctx: Ctx, id: string, v: Verdict, data: Buffer) => ctx.db.query(
 
 const refusal = (f: Row, v: { status: string; note: string }) => v.status === 'infected'
   ? new AppError(410, 'infected', `${f.filename} contains a virus, so Tomex won’t open it.`)
-  : new AppError(403, 'blocked', `${f.filename} is blocked. ${v.note} If you are certain it is safe, you can still reach it in ${config.personal!.provider}’s own webmail.`);
+  : new AppError(403, 'blocked', `${f.filename} is blocked. ${v.note} If you were expecting it, ask the sender to share it another way.`);
 
 /** Reads one file and judges it. Throws unless it may be handed over, with the reason. */
 async function readAndVet(ctx: Ctx, f: Row): Promise<{ data: Buffer; status: string }> {

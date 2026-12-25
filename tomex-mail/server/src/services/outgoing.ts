@@ -5,7 +5,6 @@
  */
 import type { ImapFlow } from 'imapflow';
 import MailComposer from 'nodemailer/lib/mail-composer/index.js';
-import { config } from '../config.ts';
 import type { Ctx } from '../context.ts';
 import type { Queryable, Row } from '../db/index.ts';
 import type { Address } from '../lib/address.ts';
@@ -51,7 +50,7 @@ async function back(q: Queryable, m: Row, title: string, lines: string[]) {
   await notifyInside(q, m.user_id, 'bounce', `${title}: ${m.subject || '(no subject)'}`, lines);
 }
 const maybeSent = (m: Row) => ['Tomex lost its connection just as this message was being handed over, so it can’t tell whether it was sent.',
-  `It may have reached ${everyone(m).join(', ')}. Ask them, or look in Sent in ${config.personal!.provider}’s webmail, before you send it again.`, 'A copy is in Drafts.'];
+  `It may have reached ${everyone(m).join(', ')}. Ask them before you send it again.`, 'A copy is in Drafts.'];
 
 async function sendOne(ctx: Ctx, m: Row) {
   try {
@@ -109,7 +108,7 @@ export async function sendDue(ctx: Ctx, userId?: string): Promise<number> {
   const due = await ctx.db.query(
     `update messages m set send_started_at = now(), send_attempts = send_attempts + 1 from users u
      where u.id = m.user_id and m.id in (select x.id from messages x join mailboxes b on b.user_id = x.user_id
-       where x.folder = 'outbox' and x.send_at <= now() and x.send_started_at is null and b.status <> 'sign_in' and ($1::uuid is null or x.user_id = $1::uuid) order by x.send_at limit 5 for update of x skip locked)
+       where x.folder = 'outbox' and x.send_at <= now() and x.send_started_at is null and b.status <> 'sign_in' and ($1::uuid is null or x.user_id = $1::uuid) and not exists (select 1 from users o where o.id = b.owner_id and o.status <> 'active') order by x.send_at limit 5 for update of x skip locked)
      returning m.*`, [userId ?? null]);
   await Promise.all(due.map((m) => sendOne(ctx, m)));
   return due.length;

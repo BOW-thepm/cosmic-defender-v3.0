@@ -67,8 +67,8 @@ function Profile() {
   const upload = (file: File) => pic.run(async () => { const form = new FormData(); form.append('file', file); await api('PUT', '/account/photo', form); await refresh(); toast('Photo updated'); });
   return (
     <>
-      <Section title="Your address" about={personal ? `This mailbox is held by ${personal.provider}. Connect and remove mailboxes under Mailboxes.` : 'It belongs to you for as long as you keep the account, and is never given to anyone else.'}>
-        <div className="address-card"><Avatar address={me.address} name={me.firstName} size={88} photo={photo(me)} /><div className="grow"><b className="cut">{me.address}</b><p className="small muted">{personal ? 'Connected since' : 'Yours since'} {longDate(me.createdAt)}</p></div></div>
+      <Section title="Your address" about={personal ? 'Add and remove addresses under Mailboxes.' : 'It belongs to you for as long as you keep the account, and is never given to anyone else.'}>
+        <div className="address-card"><Avatar address={me.address} name={me.firstName} size={88} photo={photo(me)} /><div className="grow"><b className="cut">{me.address}</b><p className="small muted">{personal ? 'Added on' : 'Yours since'} {longDate(me.createdAt)}</p></div></div>
         <div className="row wrap">
           <label className="btn small">{pic.busy ? 'Uploading' : me.hasPhoto ? 'Change photo' : 'Add a photo'}<input type="file" className="sr" accept="image/png,image/jpeg,image/webp" onChange={(e) => { const x = e.target.files?.[0]; if (x) upload(x); e.target.value = ''; }} /></label>
           {me.hasPhoto && <Button kind="small quiet" onClick={() => pic.run(async () => { await api('DELETE', '/account/photo'); await refresh(); })}>Remove photo</Button>}
@@ -182,7 +182,7 @@ function Devices() {
 }
 
 export const EVENTS: Record<string, string> = {
-  mailbox_connected: 'Mailbox added', mailbox_reconnected: 'Mailbox reconnected with a new app password', mailbox_removed: 'Mailbox removed',
+  mailbox_connected: 'Mailbox added', mailbox_reconnected: 'Mailbox reconnected', mailbox_removed: 'Mailbox removed',
   account_created: 'Account created', sign_in: 'Signed in', sign_in_failed: 'Wrong password entered', password_changed: 'Password changed', password_reset: 'Password reset', reset_requested: 'Password reset requested',
   recovery_updated: 'Recovery details changed', recovery_key_replaced: 'Recovery key replaced', two_step_on: 'Two-step sign-in turned on', two_step_off: 'Two-step sign-in turned off', backup_codes_replaced: 'Backup codes replaced',
   two_step_recovery_asked: 'Asked to turn off two-step sign-in', two_step_recovery_started: 'Three-day wait to turn off two-step sign-in began', two_step_recovery_cancelled: 'Two-step sign-in kept on', two_step_recovered: 'Two-step sign-in turned off after the wait', account_closing: 'Account closed', account_reopened: 'Account reopened',
@@ -192,7 +192,7 @@ function Activity() {
   const [all, setAll] = useState(false);
   const personal = Boolean(useConfig()?.personal);
   return (
-    <Section title="Recent activity" about={`Tomex also writes to ${personal ? 'the mailbox you connected first' : 'your inbox'} about anything unusual.`}>
+    <Section title="Recent activity" about={`Tomex also writes to ${personal ? 'the inbox you sign in with' : 'your inbox'} about anything unusual.`}>
       {q.isPending ? <Skeletons rows={4} /> : q.error ? <LoadError error={q.error} retry={q.refetch} /> : <>
         <ul className="rows">{q.data.slice(0, all ? 50 : 6).map((e) => <li key={e.id}><div className="grow"><b style={e.kind === 'sign_in_failed' ? { color: 'var(--danger)' } : undefined}>{EVENTS[e.kind] ?? e.kind}</b><p className="small muted">{e.device}{e.ip && `, from ${e.ip}`}</p></div><time className="small muted nowrap">{shortDate(e.at)}</time></li>)}</ul>
         {q.data.length > 6 && !all && <Button kind="small" style={{ justifySelf: 'start' }} onClick={() => setAll(true)}>Show more</Button>}
@@ -300,7 +300,7 @@ function Storage() {
   const name = (f: string) => BOXES.find((b) => b.id === f)?.name ?? f;
   return (
     <>
-      <Section title="Space used" about={personal ? `The size of this mailbox’s messages. ${personal.provider} shows how much space your plan has.` : 'Messages and their attachments count towards your storage.'}><p className="big-number">{bytes(d.used)}{!personal && <> <span>of {bytes(d.limit)}</span></>}</p>{!personal && <Meter value={d.used} max={d.limit} label="Storage used" />}<p className="small muted">{bytes(d.attachments)} of that is attachments.</p></Section>
+      <Section title="Space used" about={personal ? 'The size of this mailbox’s messages.' : 'Messages and their attachments count towards your storage.'}><p className="big-number">{bytes(d.used)}{!personal && <> <span>of {bytes(d.limit)}</span></>}</p>{!personal && <Meter value={d.used} max={d.limit} label="Storage used" />}<p className="small muted">{bytes(d.attachments)} of that is attachments.</p></Section>
       <Section title="By folder" about={personal ? undefined : 'Trash and Junk empty themselves after 30 days.'}><ul className="rows">{d.folders.map((f) => <li key={f.folder}><Link className="grow" to={`/mail/${f.folder}`}>{name(f.folder)}</Link><span className="muted num">{f.count.toLocaleString()} {f.count === 1 ? 'message' : 'messages'}</span><b style={{ minWidth: 72, textAlign: 'right' }}>{bytes(f.bytes)}</b></li>)}</ul></Section>
       <Section title="Largest messages" about="The quickest way to free up space."><ul className="rows">{d.largest.map((m) => <li key={m.id}><Link className="grow cut" to={m.folder === 'drafts' ? `/mail/drafts?compose=${m.id}` : `/mail/${m.folder}/${m.id}`}>{m.subject || '(no subject)'}<span className="small muted cut" style={{ display: 'block' }}>{m.from}, {shortDate(m.date)}</span></Link><b>{bytes(m.size)}</b></li>)}</ul></Section>
       <DownloadMail />

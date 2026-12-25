@@ -19,12 +19,12 @@ test('usernames: format, reserved, taken and lookalike addresses', async () => {
   assert.ok(taken.suggestions.length);
 });
 
-test('registration rejects duplicates, weak passwords and missing consent', async () => {
+test('registration rejects duplicates, weak passwords and odd names', async () => {
   const u = new t.User();
   const base = { firstName: 'A', username: 'abraham' }, register = async (o: object) => u.register('', { ...base, ...o });
   assert.equal((await register({})).status, 409);
   assert.equal((await register({ username: 'fresh', password: 'password123' })).body.error.field, 'password');
-  assert.equal((await register({ username: 'fresh', acceptTerms: false })).body.error.field, 'acceptTerms');
+  assert.equal((await register({ username: 'fresh', firstName: 'A <b>' })).body.error.field, 'firstName');
 });
 
 test('two people racing for one username: exactly one wins', async () => {

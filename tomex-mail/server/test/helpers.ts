@@ -74,7 +74,7 @@ export async function boot() {
       return { ...c, answer };
     }
     async register(username: string, extra: object = {}) {
-      const res = await this.post('/api/auth/register', { firstName: username, lastName: 'Test', username, password: PASSWORD, acceptTerms: true, work: await this.work(), ...extra });
+      const res = await this.post('/api/auth/register', { firstName: username, lastName: 'Test', username, password: PASSWORD, work: await this.work(), ...extra });
       if (res.status === 200) { this.recoveryKey = res.body.recoveryKey; this.id = (await db.query('select id from users where username = $1', [username]))[0]!.id; }
       return res;
     }

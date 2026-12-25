@@ -6,7 +6,9 @@ import { AppError } from '../lib/errors.ts';
 import { networkOf } from '../lib/network.ts';
 import { sameSecret } from '../lib/crypto.ts';
 import { limit } from '../lib/ratelimit.ts';
-import { mailboxesOf, ownerId } from '../services/mailboxes.ts';
+import { mailboxesOf } from '../services/mailboxes.ts';
+import { paused } from '../services/addresses.ts';
+import { canMake } from '../lib/hosting.ts';
 import * as accounts from '../services/accounts.ts';
 import { accountsHere, clientOf, closeAllSessions, closeSession, holder, openSession, optionalEmail, parse, roomForOne, type Routes } from './http.ts';
 import { addressOf } from '../lib/address.ts';
@@ -18,15 +20,15 @@ const outside = (s: MailStatus) => config.personal ? { outbound: true, inbound: 
 const name = (label: string) => z.string().trim().min(1, `Enter your ${label}.`).max(60, `Shorten your ${label} to 60 characters.`).refine((v) => !/[<>"\r\n]/.test(v), `Remove symbols from your ${label}.`);
 const password = z.string().max(200, 'Use 200 characters or fewer.');
 
-/** Recovery by email needs a service that can write to the owner from outside. A personal Tomex has none, so its recovery key does that job. */
+/** Recovery by email needs an address Tomex can write from by itself. With mailboxes at a provider it has none yet, so the recovery key does that job. */
 const publicOnly = () => { if (config.personal) throw new AppError(404, 'not_available', 'This isn’t available here. Use your recovery key.'); };
 
 export const authRoutes: Routes = (app, ctx) => {
   app.get('/api/config', async () => ({
     mailDomain: config.mailDomain, ...outside(await mailStatus(ctx.db)), directUploads: Boolean(ctx.blobs.direct),
     undoSeconds: config.undoSeconds, maxAttachmentBytes: config.maxAttachmentBytes,
-    registrationOpen: !config.personal && await setting<boolean>(ctx.db, 'registration_open'),
-    personal: config.personal ? { provider: config.personal.provider, ready: Boolean(await ownerId(ctx.db)), setupCode: Boolean(config.personal.setupCode), virusChecks: Boolean(config.clamd) } : null,
+    registrationOpen: (!config.personal || canMake()) && await setting<boolean>(ctx.db, 'registration_open'), inviteOnly: config.personal?.signUp === 'invited',
+    personal: config.personal ? { virusChecks: Boolean(config.clamd) } : null,
   }));
 
   /** Only what the account switcher shows. Each account's mail stays behind its own session. */
@@ -35,8 +37,7 @@ export const authRoutes: Routes = (app, ctx) => {
     const owner = await holder(ctx, req).catch((err) => { if (err instanceof AppError) return null; throw err; });
     if (!owner) return [];
     const boxes = await mailboxesOf(ctx.db, owner.id);
-    return boxes.length ? boxes.map((b) => ({ key: accounts.accountKey(b.user_id), address: b.address, firstName: b.first_name, lastName: b.last_name, status: b.status }))
-      : [{ key: accounts.accountKey(owner.id), address: owner.username, firstName: owner.first_name, lastName: owner.last_name }];
+    return boxes.map((b) => ({ key: accounts.accountKey(b.user_id), address: b.address, firstName: b.first_name, lastName: b.last_name, status: b.status }));
   });
   const here = async (req: FastifyRequest) => (await accountsHere(ctx, req)).map((v) => ({ key: accounts.accountKey(v.id), address: addressOf(v.username), firstName: v.first_name, lastName: v.last_name }));
 
@@ -50,20 +51,18 @@ export const authRoutes: Routes = (app, ctx) => {
     return newChallenge(ctx.db, networkOf(req.ip));
   });
   app.post('/api/auth/register', async (req, reply) => {
-    if (config.personal) {
-      if (await ownerId(ctx.db)) throw new AppError(403, 'already_set_up', 'This Tomex already has an owner. Sign in instead.');
-      const { setupCode } = parse(z.object({ setupCode: z.string().max(200).default('') }), req.body);
-      await limit(ctx.db, `setup:${networkOf(req.ip)}`, 10, 3600);
-      if (config.personal.setupCode && !sameSecret(setupCode.trim(), config.personal.setupCode)) throw new AppError(403, 'bad_setup_code', 'That isn’t the setup code. It is the SETUP_CODE value you gave Tomex when you installed it.', 'setupCode');
-    } else if (!(await setting<boolean>(ctx.db, 'registration_open'))) throw new AppError(403, 'registration_closed', 'Tomex has paused new accounts for now. Existing accounts work as usual. Please try again later.');
+    if (!(await setting<boolean>(ctx.db, 'registration_open'))) throw new AppError(403, 'registration_closed', 'Tomex has paused new accounts for now. Existing accounts work as usual. Please try again later.');
+    if (config.personal && !canMake()) throw paused();
+    if (config.personal?.signUp === 'invited') {
+      await limit(ctx.db, `invite:${networkOf(req.ip)}`, 20, 3600);
+      if (!sameSecret(parse(z.object({ invite: z.string().max(200).default('') }), req.body).invite, config.personal.signUpKey)) throw new AppError(403, 'invite_needed', 'New accounts need an invitation link. Open the one you were given.');
+    }
     const body = parse(z.object({
-      firstName: name('first name'), lastName: name('last name'), username: z.string().max(100), password,
-      recoveryEmail: optionalEmail,
-      acceptTerms: config.personal ? z.unknown().optional() : z.literal(true, 'Accept the terms and privacy policy to continue.'), // nobody agrees terms with their own installation
+      username: z.string().max(100), password, firstName: name('first name').optional(), lastName: name('last name').optional(), recoveryEmail: optionalEmail,
       work: z.object({ salt: z.string().max(60), bits: z.number().int(), expires: z.number().int(), signature: z.string().max(80), answer: z.number().int().min(0) }, 'Reload the page and try again.'),
     }), req.body);
-    if (!config.personal) await roomForOne(ctx, req);
-    else body.recoveryEmail = undefined;
+    if (config.personal) body.recoveryEmail = undefined;
+    else await roomForOne(ctx, req);
     await checkWork(ctx.db, body.work);
     // Homes, schools and phone networks share one connection, so these are far above what any of them needs in a day.
     await limit(ctx.db, `register:${networkOf(req.ip)}`, 20, 3600, 'Many accounts were just created from this connection.');

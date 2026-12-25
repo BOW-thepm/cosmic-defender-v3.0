@@ -27,15 +27,15 @@ Open http://localhost:4000 and create an account, or sign in to a sample one. `n
 
 To start over, delete `.data`. For live reload, run `npm run dev` and `npm run dev:web` side by side. During development, mail that would leave Tomex is written to `.data/dev-mail.txt`, including its links.
 
-## Run it for yourself
+## Run it with real mailboxes
 
-A personal Tomex has one owner and connects to mailboxes at an outside provider, such as Purelymail. It runs on your computer and only that computer can open it:
+Signing up can make a real mailbox at an outside provider, Purelymail. This runs on your computer and only that computer can open it. It needs the provider's API key in `.env`:
 
 ```bash
 npm run personal
 ```
 
-See [what was built and tested, and how to try it](docs/11-personal-build.md).
+See [how it works, what was tested and how to try it](docs/12-sign-in-and-sign-up.md).
 
 ## Look after it
 
@@ -54,7 +54,7 @@ lists what they can do. See [Running the service](docs/6-deployment.md#12-runnin
 | `npm run typecheck` | Server and web types |
 | `npm test` | Accounts, mail, abuse limits and SMTP over local sockets. See below for PostgreSQL |
 | `npm run e2e` | Browser journeys, several accounts in one browser, and every screen at five sizes, light and dark. Needs Playwright and a build |
-| `node e2e/personal.mjs` | Personal use in a browser, against a mail server on this machine. Runs with `npm run e2e`. It needs Dovecot and root, and skips without them, as do its server tests |
+| `node e2e/personal.mjs` | Accounts with real mailboxes in a browser, against a mail server on this machine. Runs with `npm run e2e`. It needs Dovecot and root, and skips without them, as do its server tests |
 | `node e2e/split.mjs` | The Vercel half and the mail host as separate processes, with outages, real bounces and a restore. Its header lists what it needs, and how to run it against the built mail host image |
 
 To run the server tests on PostgreSQL, one file at a time. **This wipes the database it points at.**
@@ -76,7 +76,8 @@ All in [`.env.example`](.env.example), with the mail host's in [`mailhost/mail.e
 - [Deployment, operation, backup and recovery](docs/6-deployment.md)
 - [Quality report and known limits](docs/5-quality.md)
 - [Production-readiness audit](docs/7-production-readiness.md)
-- [Personal Tomex: what was built and tested](docs/11-personal-build.md)
-- [Purelymail connection plan: the current plan](docs/10-purelymail-plan.md)
+- [Sign-in, sign-up and mailboxes: the current state](docs/12-sign-in-and-sign-up.md)
+- [Mail through an outside provider: what was built and tested](docs/11-personal-build.md)
+- [Purelymail connection plan](docs/10-purelymail-plan.md)
 - [Personal deployment plan: how the provider was chosen](docs/9-personal-plan.md)
 - [Public infrastructure plan: set aside for now](docs/8-infrastructure-plan.md)

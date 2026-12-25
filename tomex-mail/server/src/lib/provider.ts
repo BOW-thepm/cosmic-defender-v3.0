@@ -16,13 +16,12 @@ export class ProviderError extends Error {
   constructor(kind: 'sign_in' | 'unreachable', message: string, answer = '') { super(message); this.kind = kind; this.answer = answer.replace(/\s+/g, ' ').slice(0, 300); }
 }
 
-const name = () => config.personal!.provider;
 const BUSY = ['UNAVAILABLE', 'LIMIT', 'INUSE', 'SERVERBUG', 'CONTACTADMIN', 'THROTTLED', 'OVERQUOTA'];
-const refused = (what: string, answer: string) => new ProviderError('sign_in', `${name()} didn’t accept this address and app password${what}.`, answer);
-const blocked = (answer: string) => new ProviderError('unreachable', `${name()} isn’t accepting sign-ins right now. Tomex will try again by itself.`, answer);
+const refused = (what: string, answer: string) => new ProviderError('sign_in', `The mail server didn’t accept this mailbox’s sign-in${what}.`, answer);
+const blocked = (answer: string) => new ProviderError('unreachable', 'The mail server isn’t accepting sign-ins right now. Tomex will try again by itself.', answer);
 const TLS_TROUBLE = /certificate|self.signed|CERT_|altname|ssl|tls/i;
 const away = (err: any) => new ProviderError('unreachable', TLS_TROUBLE.test(`${err?.code} ${err?.message}`)
-  ? `Tomex couldn’t make a secure connection to ${name()}, so it sent nothing.` : `${name()} can’t be reached right now.`, String(err?.code ?? err?.message ?? ''));
+  ? 'Tomex couldn’t make a secure connection to the mail server, so it sent nothing.' : 'The mail server can’t be reached right now.', String(err?.code ?? err?.message ?? ''));
 
 export function imapFailure(err: any): ProviderError {
   if (err instanceof ProviderError) return err;
@@ -55,7 +54,7 @@ export async function answered<T>(client: ImapFlow, result: Promise<T>): Promise
   if (!got && !(await responds(client))) throw lostLine();
   return got;
 }
-export const lostLine = () => new ProviderError('unreachable', `The connection to ${name()} was lost.`);
+export const lostLine = () => new ProviderError('unreachable', 'The connection to the mail server was lost.');
 
 /** "none": the provider doesn't have the message. "unsure": the connection ended after the message was on its way, so it may have it. */
 export class SendError extends Error {
@@ -109,7 +108,7 @@ export async function submit(login: Login, to: string[], message: Buffer): Promi
     conn.smtp.close();
     const code = Number(err.responseCode) || 0, answer = String(err.response ?? '').slice(0, 300);
     if (code) throw new SendError('none', answer, { temporary: code < 500 });
-    if (err.code === 'EMESSAGE') throw new SendError('none', `The message is larger than ${name()} accepts.`);
-    throw started ? new SendError('unsure', `The connection to ${name()} ended while your message was being handed over.`) : new SendError('none', `${name()} can’t be reached right now.`, { temporary: true });
+    if (err.code === 'EMESSAGE') throw new SendError('none', 'The message is larger than the mail server accepts.');
+    throw started ? new SendError('unsure', 'The connection to the mail server ended while your message was being handed over.') : new SendError('none', 'The mail server can’t be reached right now.', { temporary: true });
   }
 }

@@ -1,10 +1,13 @@
 /**
  * A mail provider on this machine, for tests only: Dovecot, a mail server many providers run, for IMAP, and a small SMTP server
- * in front of it with a provider's manners. It never reaches the internet, so what passes here is a local test and not proof
+ * in front of it with a provider's manners, and a stand-in for Purelymail's interface for making mailboxes, written from its
+ * published description. It never reaches the internet, so what passes here is a local test and not proof
  * that a real provider behaves the same.
  */
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { chmodSync, chownSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { randomInt } from 'node:crypto';
+import { createServer as createWebServer } from 'node:http';
 import { connect, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,19 +16,24 @@ import { SMTPServer } from 'smtp-server';
 const DOVECOT = '/usr/sbin/dovecot', NOBODY = 65534;
 export const available = () => existsSync(DOVECOT) && existsSync('/usr/lib/dovecot/imap') && process.getuid?.() === 0;
 
+/** Opens any mailbox here, for a test that looks at the provider's copy. */
+export const PEEK = 'only-the-tests-know-this';
+const API_KEY = 'the-key-to-every-mailbox', SLOTS = 5;
+
 const freePort = () => new Promise<number>((ok) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address() as any; s.close(() => ok(port)); }); });
 const until = async (check: () => boolean | Promise<boolean>, what: string) => { for (let i = 0; i < 200; i++) { if (await check()) return; await new Promise((r) => setTimeout(r, 50)); } throw new Error(`Timed out: ${what}`); };
 const answers = (port: number) => new Promise<boolean>((ok) => { const s = connect(port, '127.0.0.1'); s.on('data', () => { s.destroy(); ok(true); }); s.on('error', () => ok(false)); });
 
-export async function startProvider(accounts: Record<string, string>) {
+export async function startProvider(domain: string) {
   const dir = mkdtempSync(join(tmpdir(), 'provider-'));
   chmodSync(dir, 0o755);
-  const passwords = new Map(Object.entries(accounts));
+  /** The mailbox's own password first, then its app passwords. */
+  const passwords = new Map<string, string[]>();
   const imapPort = await freePort(), imapsPort = await freePort();
   const home = (address: string) => join(dir, 'mail', address);
   mkdirSync(join(dir, 'mail'));
   chownSync(join(dir, 'mail'), NOBODY, NOBODY);
-  const savePasswords = () => writeFileSync(join(dir, 'users'), [...passwords].map(([a, p]) => `${a}:{PLAIN}${p}::::::\n`).join(''), { mode: 0o644 });
+  const savePasswords = () => { for (let i = 0; i < SLOTS; i++) writeFileSync(join(dir, `users${i}`), [...passwords].filter(([, p]) => p[i]).map(([a, p]) => `${a}:{PLAIN}${p[i]}::::::\n`).join(''), { mode: 0o644 }); };
   savePasswords();
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=localhost', '-keyout', join(dir, 'key.pem'), '-out', join(dir, 'cert.pem')], { stdio: 'ignore' });
   writeFileSync(join(dir, 'dovecot.conf'), `
@@ -43,9 +51,13 @@ mail_max_userip_connections = 50
 mail_location = maildir:~/Maildir
 first_valid_uid = 1
 first_valid_gid = 1
-passdb {
+${Array.from({ length: SLOTS }, (_, i) => `passdb {
   driver = passwd-file
-  args = ${dir}/users
+  args = ${dir}/users${i}
+}`).join('\n')}
+passdb {
+  driver = static
+  args = password=${PEEK}
 }
 userdb {
   driver = static
@@ -112,6 +124,12 @@ service stats {
     /** everything the SMTP server took, whoever it was for */
     accepted: [] as { from: string; to: string[]; raw: string }[],
     signIns: 0,
+    /** lost: does the work and never answers. down: no answer and no work. refuse: says no. */
+    api: 'ok' as 'ok' | 'lost' | 'down' | 'refuse',
+    /** Only this request goes wrong, and only once. */
+    apiOnly: '' as string,
+    /** what was asked, with everything secret left out */
+    asked: [] as string[],
     /** hangup: takes the whole message and then drops the line without a word */
     smtp: 'ok' as 'ok' | 'busy' | 'hangup' | 'refuse',
   };
@@ -119,7 +137,7 @@ service stats {
     authOptional: false, allowInsecureAuth: true, disabledCommands: ['STARTTLS'], logger: false, size: 30_000_000,
     onAuth(auth, _s, done) {
       state.signIns++;
-      if (passwords.get(auth.username ?? '') === auth.password) return done(null, { user: auth.username });
+      if (passwords.get(auth.username ?? '')?.includes(auth.password ?? '')) return done(null, { user: auth.username });
       done(Object.assign(new Error('5.7.8 Authentication failed'), { responseCode: 535 }));
     },
     onMailFrom: (a, s, done) => done(a.address === s.user ? null : Object.assign(new Error('5.7.1 You may not send as this address'), { responseCode: 553 })),
@@ -143,11 +161,39 @@ service stats {
   smtp.on('error', () => {});
   const smtpPort = await new Promise<number>((ok) => { const l = smtp.listen(0, '127.0.0.1', () => ok((l.address() as any).port)); });
 
+  const api = createWebServer(async (req, res) => {
+    let raw = ''; for await (const c of req) raw += c;
+    const what = (req.url ?? '').replace('/api/v0/', ''), b = JSON.parse(raw), say = (o: object) => res.setHeader('content-type', 'application/json').end(JSON.stringify(o));
+    const no = (code: string) => say({ type: 'error', code, message: `Not done: ${raw}` }), yes = (result: object = {}) => say({ type: 'success', result });
+    if (req.method !== 'POST' || req.headers['purelymail-api-token'] !== API_KEY) return no('invalidToken');
+    const address = b.userName && b.domainName ? `${b.userName}@${b.domainName}` : (b.userHandle ?? b.userName);
+    state.asked.push(`${what} ${address}`);
+    const now = !state.apiOnly || state.apiOnly === what ? state.api : 'ok';
+    if (state.apiOnly === what) { state.api = 'ok'; state.apiOnly = ''; }
+    if (now === 'down') return void req.socket.destroy();
+    if (now === 'refuse') return no('somethingElse');
+    const answer = now === 'lost' ? () => void req.socket.destroy() : yes, mine = passwords.get(address);
+    if (what === 'createUser') {
+      if (b.domainName !== domain || mine || /[^a-z0-9]/.test(b.userName)) return no('badUser');
+      passwords.set(address, [b.password]); savePasswords(); return answer();
+    }
+    if (!mine) return no('noSuchUser');
+    if (what === 'getUser') return answer({});
+    if (what === 'createAppPassword') { const p = Array.from({ length: 20 }, () => String.fromCharCode(97 + randomInt(26))).join(''); mine.push(p); savePasswords(); return answer({ appPassword: p }); }
+    if (what === 'deleteAppPassword') { const at = mine.indexOf(b.appPassword); if (at < 1) return no('noSuchPassword'); mine.splice(at, 1); savePasswords(); return answer(); }
+    no('unknown');
+  });
+  const apiPort = await new Promise<number>((ok) => { api.listen(0, '127.0.0.1', () => ok((api.address() as any).port)); });
+
   return {
+    apiUrl: `http://127.0.0.1:${apiPort}`, apiKey: API_KEY, passwords,
+    /** A mailbox somebody made on the provider's own site. */
+    addByHand(address: string) { passwords.set(address, ['made-by-hand']); savePasswords(); },
+    /** Every app password for a mailbox stops working, as when they are deleted on the provider's site. */
+    dropAppPasswords(address: string) { passwords.get(address)!.length = 1; savePasswords(); },
     state, deliver, dir, imapPort, imapsPort, smtpPort, startImap, stopImap,
-    setPassword(address: string, password: string) { passwords.set(address, password); savePasswords(); },
     log: () => readFileSync(join(dir, 'log'), 'utf8'),
-    async stop() { await stopImap(); await new Promise<void>((r) => smtp.close(() => r())); rmSync(dir, { recursive: true, force: true }); },
+    async stop() { await stopImap(); api.closeAllConnections(); api.close(); await new Promise<void>((r) => smtp.close(() => r())); rmSync(dir, { recursive: true, force: true }); },
   };
 }
 export type Provider = Awaited<ReturnType<typeof startProvider>>;

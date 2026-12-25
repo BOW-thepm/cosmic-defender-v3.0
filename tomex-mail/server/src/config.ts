@@ -55,16 +55,29 @@ function mailServer(kind: 'IMAP' | 'SMTP', host: string, port: number): MailServ
   return { ...s, secure: !plain && ![143, 587].includes(s.port), plain };
 }
 
+/** The key to every mailbox goes with each request, so it only travels encrypted, except to a test server on this machine. */
+function apiUrl(): string {
+  const u = new URL(env.MAIL_API_URL || 'https://purelymail.com');
+  if (u.protocol !== 'https:' && !LOOPBACK.includes(u.hostname)) throw new Error('MAIL_API_URL must start with https://.');
+  return u.origin;
+}
+const signUp = env.SIGN_UP || (production ? 'invited' : 'open');
+if (!['open', 'invited'].includes(signUp)) throw new Error('SIGN_UP must be open or invited.');
+
 const mode = env.TOMEX_MODE || 'public';
 if (!['public', 'personal'].includes(mode)) throw new Error('TOMEX_MODE must be public or personal.');
-/** One owner, and mailboxes that live at an outside provider. The provider is chosen here, never by the browser. */
+/** Accounts whose mailboxes live at an outside provider. The provider is chosen here. The browser is never told which it is. */
 const personal = mode === 'personal' ? {
-  provider: env.MAIL_PROVIDER || 'Purelymail',
   imap: mailServer('IMAP', 'imap.purelymail.com', 993), smtp: mailServer('SMTP', 'smtp.purelymail.com', 465),
   /** The name the provider signs its sender checks with. Lines under any other name may have been written by the sender. */
   authServer: (env.AUTH_RESULTS_SERVER || 'purelymail.com').toLowerCase(),
-  /** Production asks for this while the owner's account is made, so that whoever finds the address first can't claim it. */
-  setupCode: env.SETUP_CODE || '',
+  /**
+   * The provider's own interface for making mailboxes. Its key can do anything to every mailbox, so only lib/hosting.ts uses it,
+   * and only to make things. Without a key nobody can sign up or add an address, and everything else works.
+   */
+  api: { url: apiUrl(), token: env.MAIL_API_TOKEN || '' },
+  /** open: anyone. invited: whoever has the link that ends in this key, which keeps strangers from filling the owner's paid plan. */
+  signUp: signUp as 'open' | 'invited', signUpKey: env.SIGN_UP_KEY || '',
 } : undefined;
 
 export const config = {
@@ -79,7 +92,7 @@ export const config = {
   origin: env.APP_ORIGIN ?? (env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : `http://localhost:${env.PORT ?? 4000}`),
   /** Set only when running behind a reverse proxy that overwrites X-Forwarded-For. */
   trustProxy: vercel || env.TRUST_PROXY === 'true',
-  mailDomain: (env.MAIL_DOMAIN || 'tomex.com').toLowerCase(),
+  mailDomain: (env.MAIL_DOMAIN || (personal ? 'tomexmail.com' : 'tomex.com')).toLowerCase(),
   mailHost: env.MAIL_HOST || `mx1.${env.MAIL_DOMAIN || 'tomex.com'}`,
   secret: secret('APP_SECRET'),
   internalSecret: secret('INTERNAL_SECRET'),
@@ -136,7 +149,7 @@ export function assertDomain() {
 export function assertReady() {
   assertDomain();
   if (!config.internalSecret) throw new Error('INTERNAL_SECRET is required in production.');
-  if (config.personal && config.production && config.personal.setupCode.length < 12) throw new Error('SETUP_CODE is required for a personal Tomex in production: at least 12 characters, asked for once, when you make your account.');
+  if (config.personal?.signUp === 'invited' && config.personal.signUpKey.length < 20) throw new Error('SIGN_UP_KEY is required while sign-up is by invitation: at least 20 random characters. It ends the link you give to people who may sign up.');
   if (!config.secret && config.processes.includes('api')) throw new Error('APP_SECRET is required in production.');
   if (config.secret && config.secret === config.internalSecret) throw new Error('APP_SECRET and INTERNAL_SECRET must be different.');
 }

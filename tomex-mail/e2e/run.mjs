@@ -40,19 +40,23 @@ const check = async (name, fn) => { try { await fn(); console.log(`ok    ${name}
 /** Opens a page of the account this tab already belongs to, as a link inside the app would. */
 const at = (page, path) => page.goto(base + (page.url().match(/\/u\/[0-9a-f]{12}/)?.[0] ?? '') + path);
 const enter = async (page, user, password = PASSWORD) => {
-  await page.getByLabel('Tomex address').fill(user); await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByLabel('Email address').fill(user); await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 };
 const signIn = async (page, user, password) => { await page.goto(`${base}/login`); await enter(page, user, password); await page.waitForURL('**/mail/inbox'); };
 /** Registers from the form, the way a person does, and stops at the page with the recovery key. */
 const register = async (page, first, username, password, recovery = '') => {
   await page.goto(`${base}/register?u=${username}`);
-  await page.getByLabel('First name').fill(first); await page.getByLabel('Last name').fill('Adeyemi'); await page.getByRole('button', { name: 'Continue' }).click();
-  await seen(page.getByText(`${username}@tomex.com is available.`)); await page.getByRole('button', { name: 'Continue' }).click();
-  await page.getByLabel('Password', { exact: true }).fill(password); await page.getByLabel('Type it again').fill(password); await page.getByRole('button', { name: 'Continue' }).click();
-  if (recovery) await page.getByLabel(/^Recovery email/).fill(recovery);
-  await page.getByRole('checkbox').check(); await page.getByRole('button', { name: 'Create account' }).click();
-  await seen(page.getByText(`${username}@tomex.com is yours`));
+  await seen(page.getByText(`${username}@tomex.com is available.`));
+  await page.getByLabel('Password', { exact: true }).fill(password); await page.getByLabel('Confirm password').fill(password); await page.getByRole('button', { name: 'Create account' }).click();
+  await seen(page.getByText(`${username}@tomex.com is ready`));
+  // A name and a recovery email are given afterwards, under Account.
+  await page.evaluate(async ([address, firstName, currentPassword, recoveryEmail]) => {
+    const { key } = (await (await fetch('/api/auth/accounts')).json()).find((x) => x.address === address);
+    const say = async (method, path, body) => { const r = await fetch(`/api/account/${path}`, { method, headers: { 'content-type': 'application/json', 'x-tomex': '1', 'x-tomex-account': key }, body: JSON.stringify(body) }); if (!r.ok) throw new Error(`${path}: ${await r.text()}`); };
+    await say('PATCH', 'profile', { firstName, lastName: 'Adeyemi', signatureHtml: '' });
+    if (recoveryEmail) await say('PUT', 'recovery', { currentPassword, recoveryEmail });
+  }, [`${username}@tomex.com`, first, password, recovery]);
   const key = await page.getByLabel('Recovery key', { exact: true }).innerText();
   await page.getByRole('checkbox').check();
   return key;
@@ -68,32 +72,32 @@ try {
   ctx.setDefaultTimeout(8000);
   const page = await ctx.newPage(); watch(page, 'ruth');
   let key = '';
-  await check('landing: live availability, and the chosen name is carried over', async () => {
-    await page.goto(base);
-    await page.getByLabel('Choose your address').fill('abraham'); await seen(page.getByText('abraham@tomex.com is taken.'));
-    await page.getByLabel('Choose your address').fill('ruth.adeyemi'); await seen(page.getByText('ruth.adeyemi@tomex.com is available.'));
-    await page.locator('form').getByRole('button', { name: 'Create account' }).click(); await page.waitForURL('**/register?u=ruth.adeyemi');
+  await check('the site opens on sign-in, with nothing around it', async () => {
+    await page.goto(base); await seen(page.getByRole('heading', { name: 'Sign in' }));
+    assert.deepEqual(await page.locator('main input').evaluateAll((x) => x.map((i) => i.labels[0].innerText)), ['Email address', 'Password']);
+    assert.deepEqual(await page.locator('main a').allInnerTexts(), ['Forgot password?', 'Create account']);
+    for (const path of ['/terms', '/pricing', '/about']) { await page.goto(base + path); await seen(page.getByText(/isn’t here|not found|doesn’t exist/i)); }
+    await page.goto(base); await page.getByRole('link', { name: 'Create account' }).click(); await page.waitForURL('**/register');
   });
-  await check('registration: every step, with validation, and nobody to approve it', async () => {
-    await page.getByRole('button', { name: 'Continue' }).click(); await seen(page.getByText('Enter your first name.'));
-    await page.getByLabel('First name').fill('Ruth'); await page.getByLabel('Last name').fill('Adeyemi'); await page.getByRole('button', { name: 'Continue' }).click();
-    await page.getByLabel('Username').fill('security'); await seen(page.getByText('This address is reserved for Tomex.'));
-    await page.getByLabel('Username').fill('ruth.adeyemi'); await seen(page.getByText('ruth.adeyemi@tomex.com is available.'));
-    await page.screenshot({ path: join(shots, 'register-address.png') });
-    await page.getByRole('button', { name: 'Continue' }).click();
-    await page.getByLabel('Password', { exact: true }).fill('marble-otter-sunday'); await page.getByLabel('Type it again').fill('marble-otter-sundae');
-    await page.getByRole('button', { name: 'Continue' }).click(); await seen(page.getByText("These passwords don't match."));
-    await page.getByLabel('Type it again').fill('marble-otter-sunday'); await page.getByRole('button', { name: 'Continue' }).click();
-    await seen(page.getByText('Without a recovery email')); await page.screenshot({ path: join(shots, 'register-recovery.png') });
-    await page.getByLabel(/^Recovery email/).fill('sarah@tomex.com'); await page.getByText('Without a recovery email').waitFor({ state: 'detached' });
-    await page.getByRole('button', { name: 'Create account' }).click(); await seen(page.getByText('Accept the terms and privacy policy to continue.'));
-    await page.getByRole('checkbox').check(); await page.getByRole('button', { name: 'Create account' }).click();
-    await seen(page.getByText('ruth.adeyemi@tomex.com is yours'));
+  await check('sign-up: one form with three boxes, each checked, and nobody to approve it', async () => {
+    const address = page.getByLabel('New email address');
+    assert.deepEqual(await page.locator('main input').evaluateAll((x) => x.map((i) => i.labels[0].innerText)), ['New email address', 'Password', 'Confirm password']);
+    await page.getByRole('button', { name: 'Create account' }).click(); await seen(page.getByText('Choose an address.')); await seen(page.getByText('Use at least 10 characters.'));
+    await address.fill('abraham'); await seen(page.getByText('abraham@tomex.com is taken.'));
+    await address.fill('security'); await seen(page.getByText('This address is reserved for Tomex.'));
+    await address.fill('Ruth.Adeyemi@tomex.com'); assert.equal(await address.inputValue(), 'ruth.adeyemi'); await seen(page.getByText('ruth.adeyemi@tomex.com is available.'));
+    await page.getByLabel('Password', { exact: true }).fill('marble-otter-sunday'); await page.getByLabel('Confirm password').fill('marble-otter-sundae');
+    await page.getByRole('button', { name: 'Create account' }).click(); await seen(page.getByText('These passwords don’t match.'));
+    await page.screenshot({ path: join(shots, 'register-problem.png') });
+    await page.getByLabel('Confirm password').fill('marble-otter-sunday'); await page.getByRole('button', { name: 'Create account' }).click();
+    await seen(page.getByText('ruth.adeyemi@tomex.com is ready'));
     key = await page.getByLabel('Recovery key', { exact: true }).innerText(); assert.match(key, /^([A-Z0-9]{5}-){4}[A-Z0-9]{5}$/);
     await page.screenshot({ path: join(shots, 'register-done.png') });
-    await page.getByRole('button', { name: 'Open my inbox' }).click(); await seen(page.getByText('Save the key and tick the box to continue.'));
+    await page.getByRole('button', { name: 'Open my inbox' }).click(); await seen(page.getByText('Save the recovery key and tick the box to continue.'));
     await page.getByRole('checkbox').check(); await page.getByRole('button', { name: 'Open my inbox' }).click();
-    await page.waitForURL('**/u/*/mail/inbox'); await seen(page.getByText('Welcome to Tomex, Ruth'));
+    await page.waitForURL('**/u/*/mail/inbox'); await seen(page.getByText('Welcome to Tomex'));
+    await at(page, '/account/profile'); await page.getByLabel('First name').fill('Ruth'); await page.getByLabel('Last name').fill(''); await page.getByRole('button', { name: /^Save/ }).first().click(); await seen(page.getByText(/saved/i));
+    await page.getByLabel('Last name').fill('Adeyemi'); await Promise.all([page.waitForResponse((r) => r.url().includes('/account/profile') && r.ok()), page.getByRole('button', { name: /^Save/ }).first().click()]); await at(page, '/mail/inbox'); await seen(page.getByRole('button', { name: /Ruth Adeyemi/ }));
   });
   const other = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage(); watch(other, 'david');
   await check('compose: recipient chips, formatting, attachment, outside notice, undo, then real delivery', async () => {
@@ -157,12 +161,12 @@ try {
     await page.getByRole('button', { name: /Ruth Adeyemi/ }).click();
     await page.getByRole('button', { name: 'Sign out of Tomex' }).click();
     await page.waitForURL('**/login');
-    await page.getByRole('link', { name: 'Forgot your password?' }).click(); await seen(page.getByRole('heading', { name: 'Get back into your account' }));
-    await page.getByLabel('Tomex address').fill('ruth.adeyemi'); await page.getByLabel('Recovery key', { exact: true }).last().fill(key);
+    await page.getByRole('link', { name: 'Forgot password?' }).click(); await seen(page.getByRole('heading', { name: 'Get back into your account' }));
+    await page.getByLabel('Email address').fill('ruth.adeyemi'); await page.getByLabel('Recovery key', { exact: true }).last().fill(key);
     await page.getByLabel('New password').fill('violet-harbour-train');
     await page.getByRole('button', { name: 'Change password' }).click();
     await seen(page.getByText('Your password is changed'));
-    await page.getByRole('link', { name: 'Sign in' }).click(); await page.getByLabel('Tomex address').fill('ruth.adeyemi'); await page.getByLabel('Password', { exact: true }).fill('violet-harbour-train');
+    await page.getByRole('link', { name: 'Sign in' }).click(); await page.getByLabel('Email address').fill('ruth.adeyemi'); await page.getByLabel('Password', { exact: true }).fill('violet-harbour-train');
     await page.getByRole('button', { name: 'Sign in' }).click();
     await page.waitForURL('**/mail/inbox');
   });
@@ -170,7 +174,6 @@ try {
     await at(page, '/account/profile'); await page.getByRole('button', { name: 'Close my account' }).click();
     await page.getByLabel('Type ruth.adeyemi to confirm').fill('ruth.adeyemi'); await page.getByLabel('Your password').fill('violet-harbour-train'); await page.getByRole('button', { name: 'Close account', exact: true }).click();
     await page.waitForURL('**/login'); await enter(page, 'ruth.adeyemi', 'violet-harbour-train'); await page.waitForURL('**/mail/inbox');
-    for (const path of ['/terms', '/privacy']) { await page.goto(base + path); await seen(page.locator('.legal h1')); }
   });
   })(), (async () => {
   const ab = await browser.newContext({ viewport: { width: 1440, height: 900 } }); ab.setDefaultTimeout(8000);
@@ -323,9 +326,9 @@ try {
     await at(inbox, '/mail/inbox'); await arrives(inbox, subject); await inbox.getByText(subject).first().click();
     return inbox.frameLocator('.body-frame').getByText(new RegExp(`/${path}#token=`)).first().innerText().then((t) => t.match(/http\S+/)[0]);
   };
-  await check('two-step sign-in: offered at sign-up, set up from Security, with backup codes', async () => {
+  await check('two-step sign-in: set up from Security, with backup codes', async () => {
     key = await register(page, 'Careful', 'careful.one', 'marble-otter-sunday', 'sarah@tomex.com');
-    await page.getByRole('button', { name: 'Set up two-step sign-in' }).click(); await page.waitForURL('**/account/security');
+    await page.getByRole('button', { name: 'Open my inbox' }).click(); await page.waitForURL('**/mail/inbox'); await at(page, '/account/security');
     await page.getByRole('button', { name: 'Turn on' }).click(); await page.getByLabel('Your password').fill('marble-otter-sunday'); await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByText('Can’t scan it?').click(); secret = await page.locator('details .key').innerText();
     await page.getByLabel('Code from the app').fill(totp(secret)); await page.getByRole('dialog').getByRole('button', { name: 'Turn on' }).click();
@@ -371,7 +374,7 @@ try {
   const idOf = (text) => mail.evaluate(async (t) => (await (await fetch(`/api/mail/messages?q=${encodeURIComponent(t)}&a=${location.pathname.split('/')[2]}`)).json()).items[0], text);
   const lake = await idOf('packing list'), news = await idOf('glut'), slides = await idOf('Thursday draft'), held = await idOf('in:sent flat'), draft = await idOf('in:drafts pottery');
   const screens = [
-    ['landing', '/', null], ['register', '/register', null], ['terms', '/terms', null], ['login', '/login', null], ['login-add', '/login', 'p'], ['recover', '/recover', null], ['two-step-off', '/two-step-off#token=nothing', null], ['missing', '/nowhere', null],
+    ['start', '/', null], ['register', '/register', null], ['login', '/login', null], ['login-add', '/login', 'p'], ['recover', '/recover', null], ['two-step-off', '/two-step-off#token=nothing', null], ['missing', '/nowhere', null],
     ['inbox', '/mail/inbox', 'm'], ['read', `/mail/inbox/${lake.id}`, 'm'], ['read-newsletter', `/mail/inbox/${news.id}`, 'm'], ['read-files', `/mail/inbox/${slides.id}`, 'm'], ['sent-held', `/mail/sent/${held.id}`, 'm'],
     ['compose', `/mail/drafts?compose=${draft.id}`, 'm'], ['social', '/mail/social', 'm'], ['starred', '/mail/starred', 'm'], ['sent', '/mail/sent', 'm'], ['drafts', '/mail/drafts', 'm'], ['archive', '/mail/archive', 'm'], ['spam', '/mail/spam', 'm'], ['trash', '/mail/trash', 'm'],
     ['search', '/mail/search?q=receipt', 'm'], ['search-none', '/mail/search?q=zebra', 'm'],
@@ -400,7 +403,7 @@ try {
         const unnamed = await p.evaluate(() => [...document.querySelectorAll('button, a, input:not([type=hidden]):not([hidden]), select, textarea')].filter((e) => e.checkVisibility({ visibilityProperty: true }) && !(e.innerText?.trim() || e.getAttribute('aria-label') || e.labels?.length || e.title)).map((e) => e.outerHTML.slice(0, 120)));
         if (unnamed.length) problems.push(`${id} has unnamed controls: ${unnamed[0]}`);
         await p.screenshot({ path: join(shots, `${id}.png`) });
-        if (/account-|landing/.test(name) && !dark && ['desktop', 'phone'].includes(size)) await p.screenshot({ path: join(shots, `${id}-full.png`), fullPage: true });
+        if (/account-/.test(name) && !dark && ['desktop', 'phone'].includes(size)) await p.screenshot({ path: join(shots, `${id}-full.png`), fullPage: true });
       }
       for (const t of Object.values(tabs)) await t.context().close();
       console.log(`ok    all ${screens.length} screens at ${size}${dark ? ', dark' : ''}`);

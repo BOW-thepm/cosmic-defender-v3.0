@@ -27,16 +27,16 @@ const EMPTY_PERSONAL: typeof EMPTY = {
   ...EMPTY,
   inbox: ['Your inbox is clear', 'New mail lands here.'],
   outbox: ['Nothing waiting to go', 'Messages wait here for ten seconds, so you can take them back.'],
-  spam: ['No junk', 'Mail your provider thinks is junk is kept here.'],
+  spam: ['No junk', 'Mail that looks like junk is kept here.'],
   trash: ['Trash is empty', 'Deleted messages are kept here until you empty it.'],
 };
 
 /** Says when a connected mailbox isn't up to date, and what to do about it. */
 function Connection() {
-  const provider = useConfig()?.personal?.provider, box = useMe().mailbox;
-  if (!provider || !box) return null;
-  if (box.status === 'sign_in') return <div className="pad"><Notice kind="bad">{provider} no longer accepts this mailbox’s app password, so mail isn’t coming in or going out. <Link to="/account/mailboxes">Reconnect it</Link></Notice></div>;
-  if (box.status === 'unreachable') return <div className="pad"><Notice>Tomex can’t reach {provider} right now. You’re seeing the mail it already has, and it keeps trying.</Notice></div>;
+  const box = useMe().mailbox;
+  if (!box) return null;
+  if (box.status === 'sign_in') return <div className="pad"><Notice kind="bad">This mailbox is disconnected, so mail isn’t coming in or going out. <Link to="/account/mailboxes">Reconnect it</Link></Notice></div>;
+  if (box.status === 'unreachable') return <div className="pad"><Notice>Tomex can’t reach the mail server right now. You’re seeing the mail it already has, and it keeps trying.</Notice></div>;
   return box.importing ? <div className="pad" role="status"><Notice>Bringing in your mail, newest first. You can use Tomex while it works.</Notice></div> : null;
 }
 

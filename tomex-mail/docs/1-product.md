@@ -6,7 +6,7 @@ Tomex Mail is a public email service. A person picks an address, sets a password
 
 | Area | Path | Contents |
 | --- | --- | --- |
-| Public | `/`, `/terms`, `/privacy` | Choosing an address. The legal pages are drafts that need a lawyer's review |
+| Signed out | `/`, `/login`, `/register`, `/recover` | Sign-in, sign-up and password recovery. There are no other public pages |
 | Sign-up | `/register` | Name, address with a live check, password, optional recovery email, then the recovery key |
 | Sign-in | `/login` | Password, then a two-step or backup code if it's on. Also adds another account |
 | Recovery | `/recover`, `/verify`, `/two-step-off`, `/two-step-keep` | Password resets, confirming a recovery email, and the lost-phone wait |

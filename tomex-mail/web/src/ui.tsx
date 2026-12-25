@@ -141,7 +141,7 @@ export function SecretKey({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="stack tight">
-      <div className="key" aria-label={label}>{value}</div>
+      <div className="key" aria-label={label}>{value.split(/(?<=-)/).map((part, i) => <span key={i}>{part}</span>)}</div>
       <Button kind="small" style={{ justifySelf: 'start' }} onClick={() => navigator.clipboard.writeText(value).then(() => setCopied(true), () => {})}>{copied ? <Check size={16} /> : <Copy size={16} />}{copied ? 'Copied' : 'Copy'}</Button>
     </div>
   );
@@ -162,10 +162,10 @@ export function useAction() {
 }
 
 /** The secret from an emailed link. It sits after "#", so it was never sent to a server, and it leaves the address bar and history at once. */
-export function useLinkToken(): string {
+export function useLinkToken(name = 'token'): string {
   const { hash, pathname } = useLocation();
   const navigate = useNavigate();
-  const read = (h: string) => new URLSearchParams(h.slice(1)).get('token') ?? '';
+  const read = (h: string) => new URLSearchParams(h.slice(1)).get(name) ?? '';
   const [token, setToken] = useState(() => read(hash));
   useEffect(() => { const t = read(hash); if (t) { setToken(t); navigate(pathname, { replace: true }); } }, [hash]);
   return token;

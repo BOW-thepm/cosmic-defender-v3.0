@@ -125,7 +125,7 @@ class Person {
   async register(name, recoveryEmail) {
     const c = (await this.get('/auth/challenge')).body; let answer = 0;
     while (createHash('sha256').update(`${c.salt}${answer}`).digest().readUInt32BE() >>> (32 - c.bits)) answer++;
-    return this.post('/auth/register', { firstName: name, lastName: 'Test', username: name, password: PASSWORD, recoveryEmail, acceptTerms: true, work: { ...c, answer } });
+    return this.post('/auth/register', { firstName: name, lastName: 'Test', username: name, password: PASSWORD, recoveryEmail, work: { ...c, answer } });
   }
   get = (p) => this.call('GET', p); post = (p, b = {}) => this.call('POST', p, b);
   find = async (subject, folder = 'inbox') => { const hits = (await this.get(`/mail/messages?folder=${folder}`)).body.items.filter((m) => m.subject === subject); return hits.length ? { count: hits.length, ...(await this.get(`/mail/messages/${hits[0].id}`)).body } : null; };
@@ -195,7 +195,7 @@ try {
   const ops = async (...args) => { const c = start('ops', 'node', ['server/src/ops.ts', ...args], { ...both, NODE_ENV: 'production', DATABASE_URL: dbUrl('tomex_ops', secrets.ops) }); const code = await c.gone; return { code, log: c.log }; };
   const does = async (...args) => { const r = await ops(...args, '--by', 'Test Operator', '--reason', 'Checking the tools'); assert.equal(r.code, 0, r.log); return r.log; };
   await check('anyone can sign up; a recovery email is confirmed by a link that leaves through the relay', async () => {
-    assert.equal((await ada.post('/auth/register', { firstName: 'A', lastName: 'B', username: 'no.sum', password: PASSWORD, acceptTerms: true })).status, 400, 'not without the sum');
+    assert.equal((await ada.post('/auth/register', { firstName: 'A', lastName: 'B', username: 'no.sum', password: PASSWORD })).status, 400, 'not without the sum');
     for (const [p, name] of [[ada, 'ada'], [ben, 'ben']]) {
       const n = relayed.length, made = await p.register(name, `${name}@friend.example`); assert.equal(made.status, 200, JSON.stringify(made.body));
       assert.equal((await p.get('/mail/counts')).status, 200, 'the mailbox is open at once');
@@ -257,7 +257,7 @@ try {
   await check('browser: an 18 MB file goes straight to storage, is checked, delivered and downloaded intact, through the check', async () => {
     const puts = []; page.on('request', (r) => { if (r.method() === 'PUT' && r.url().includes(`:${P.s3}`)) puts.push(r.url()); });
     await page.goto(`http://localhost:${P.web}/login`);
-    await page.getByLabel('Tomex address').fill('ada'); await page.getByLabel('Password', { exact: true }).fill(PASSWORD); await page.getByRole('button', { name: 'Sign in' }).click(); await page.getByLabel('Code').fill(totp(ada.secret)); await page.getByRole('button', { name: 'Sign in' }).click(); await page.waitForURL('**/mail/inbox');
+    await page.getByLabel('Email address').fill('ada'); await page.getByLabel('Password', { exact: true }).fill(PASSWORD); await page.getByRole('button', { name: 'Sign in' }).click(); await page.getByLabel('Code').fill(totp(ada.secret)); await page.getByRole('button', { name: 'Sign in' }).click(); await page.waitForURL('**/mail/inbox');
     await compose('ben@tomex.com', 'Big file', 'survey.pdf', big);
     await page.getByText('Virus-checked').waitFor(); await page.screenshot({ path: join(shots, 'split-attached.png') });
     assert.equal(puts.length, 1);
@@ -347,7 +347,7 @@ try {
   });
   await check('browser: the reader shows what happened to infected and waiting files', async () => {
     await page.goto(`http://localhost:${P.web}/login`);
-    await page.getByLabel('Tomex address').fill('ada'); await page.getByLabel('Password', { exact: true }).fill('orange-bicycle-lamp'); await page.getByRole('button', { name: 'Sign in' }).click(); await page.getByLabel('Code').fill(totp(ada.secret)); await page.getByRole('button', { name: 'Sign in' }).click(); await page.waitForURL('**/mail/inbox');
+    await page.getByLabel('Email address').fill('ada'); await page.getByLabel('Password', { exact: true }).fill('orange-bicycle-lamp'); await page.getByRole('button', { name: 'Sign in' }).click(); await page.getByLabel('Code').fill(totp(ada.secret)); await page.getByRole('button', { name: 'Sign in' }).click(); await page.waitForURL('**/mail/inbox');
     await page.goto(`http://localhost:${P.web}/mail/spam`); await page.getByText('Accepted, not filed').first().click();
     await page.getByText('Removed: it contained a virus').waitFor(); await page.screenshot({ path: join(shots, 'split-incoming-infected.png') });
     const { log } = await ops('status'); assert.match(log, /1 set aside|0 set aside/); assert.match(log, /[1-9] in quarantine/); assert.match(log, /ClamAV 1\.\d/);
@@ -356,11 +356,9 @@ try {
     const p = await (await browser.newContext({ viewport: { width: 1280, height: 860 } })).newPage(), wrong = []; p.setDefaultTimeout(20_000);
     p.on('console', (m) => { if (m.type() === 'error' && !/status of 4\d\d/.test(m.text())) wrong.push(m.text()); }); p.on('pageerror', (e) => wrong.push(e.message));
     const workers = []; p.on('worker', (w) => workers.push(w.url()));
-    await p.goto(`http://localhost:${P.web}/register?u=cleo`); await p.getByLabel('First name').fill('Cleo'); await p.getByLabel('Last name').fill('Ray'); await p.getByRole('button', { name: 'Continue' }).click();
-    await p.getByText('cleo@tomex.com is available.').waitFor(); await p.getByRole('button', { name: 'Continue' }).click();
-    await p.getByLabel('Password', { exact: true }).fill(PASSWORD); await p.getByLabel('Type it again').fill(PASSWORD); await p.getByRole('button', { name: 'Continue' }).click();
-    await p.getByRole('checkbox').check(); await p.getByRole('button', { name: 'Create account' }).click(); await p.getByText('cleo@tomex.com is yours').waitFor();
-    await p.getByRole('checkbox').check(); await p.getByRole('button', { name: 'Open my inbox' }).click(); await p.getByText('Welcome to Tomex, Cleo').first().waitFor();
+    await p.goto(`http://localhost:${P.web}/register?u=cleo`); await p.getByText('cleo@tomex.com is available.').waitFor();
+    await p.getByLabel('Password', { exact: true }).fill(PASSWORD); await p.getByLabel('Confirm password').fill(PASSWORD); await p.getByRole('button', { name: 'Create account' }).click(); await p.getByText('cleo@tomex.com is ready').waitFor();
+    await p.getByRole('checkbox').check(); await p.getByRole('button', { name: 'Open my inbox' }).click(); await p.getByText('Welcome to Tomex').first().waitFor();
     assert.equal(workers.length, 1, 'the sum ran in the background'); assert.deepEqual(wrong, []);
   });
   await check('suspended account: signed out, outside mail is still kept, and it all comes back. Unknown addresses and relaying are refused and logged', async () => {

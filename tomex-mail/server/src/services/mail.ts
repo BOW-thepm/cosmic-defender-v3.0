@@ -406,7 +406,7 @@ async function outsideLimit(q: Queryable, viewer: Viewer) {
     // An address at Tomex proves nothing: anyone can open one, and confirm the next from it.
     confirmed = Boolean(viewer.recovery_email_verified_at) && localKey(viewer.recovery_email) === null;
   const cap = (n: number) => Math.min(viewer.daily_send_limit, confirmed ? 2 * n : n);
-  return { now: cap(days < 1 ? first : days < 7 ? week : later), hint: `${days < 7 ? ` It rises to ${cap(days < 1 ? week : later)} ${days < 1 ? 'tomorrow' : 'after your first week'}.` : ''}${confirmed ? '' : ` Confirming a recovery email${viewer.recovery_email_verified_at ? ' at another provider' : ''} doubles it.`}` };
+  return { now: cap(days < 1 ? first : days < 7 ? week : later), hint: `${days < 7 ? ` It rises to ${cap(days < 1 ? week : later)} ${days < 1 ? 'tomorrow' : 'after your first week'}.` : ''}${confirmed || config.personal ? '' : ` Confirming a recovery email${viewer.recovery_email_verified_at ? ' at another provider' : ''} doubles it.`}` };
 }
 
 /** Validates a draft and places it in the outbox. The worker dispatches it once the undo window closes. */
@@ -435,8 +435,8 @@ export async function sendDraft(ctx: Ctx, viewer: Viewer, id: string, sendAt?: D
     const stopped = files.find((f) => f.scan_status === 'blocked');
     if (stopped) throw new AppError(422, 'blocked', `${stopped.filename} is blocked and can’t be sent. Remove it before sending.`);
 
-    // Limits on strangers protect Tomex's own sending. A connected mailbox sends through its provider, which has rules of its own.
-    const outside = config.personal ? 0 : all.filter((a) => localKey(a.address) === null).length;
+    // Limits on strangers protect the sending everyone shares, which one careless account can get blocked. Where only invited people have an address they aren't needed.
+    const outside = config.personal?.signUp === 'invited' ? 0 : all.filter((a) => localKey(a.address) === null).length;
     if (outside) {
       if (viewer.sending_paused_until > new Date()) throw new AppError(403, 'sending_paused', `Mail to other providers is paused for this account until ${viewer.sending_paused_until.toUTCString().replace(/:\d\d GMT/, ' UTC')}, because ${viewer.sending_paused_reason}. Your draft is saved, and you can still write to Tomex addresses.`);
       // Only what they wrote is judged. A quoted original may well be spam they are reporting.

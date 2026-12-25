@@ -1,20 +1,32 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ChevronRight, LoaderCircle } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { ChevronRight, LoaderCircle } from 'lucide-react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { accountsQuery, post, useConfig } from '../api.ts';
-import { fullDate, isEmail } from '../format.ts';
+import { accountsQuery, get, post, useConfig } from '../api.ts';
+import { fullDate } from '../format.ts';
 import { inAccount } from '../session.ts';
 import { startWork, takeWork } from '../work.ts';
 import { Logo, Avatar } from '../brand.tsx';
 import { Button, Field, Notice, Saved, SecretKey, useAction, useLinkToken, useTitle } from '../ui.tsx';
-import { cleanUsername, useAvailability } from './landing.tsx';
 
-export function Shell({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
+interface Availability { available: boolean; reason?: string; message: string; suggestions: string[] }
+
+/** Live availability, asked 300ms after typing stops. */
+export function useAvailability(username: string) {
+  const [asked, setAsked] = useState(username);
+  useEffect(() => { const t = setTimeout(() => setAsked(username), 300); return () => clearTimeout(t); }, [username]);
+  const enabled = asked.length > 0;
+  const { data, isFetching } = useQuery({ queryKey: ['username', asked], queryFn: () => get<Availability>(`/auth/username?u=${encodeURIComponent(asked)}`), enabled, staleTime: 10_000 });
+  const current = asked === username && enabled ? data : undefined;
+  return { result: current, checking: username.length > 0 && (asked !== username || (isFetching && !data)) };
+}
+export const cleanUsername = (v: string) => v.toLowerCase().replace(/@.*$/, '').replace(/\s/g, '');
+
+export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="auth">
       <header><Link to="/" aria-label="Tomex home" style={{ textDecoration: 'none' }}><Logo size={32} /></Link></header>
-      <main className={aside ? 'with-aside' : ''}><div className="auth-card">{children}</div>{aside}</main>
+      <main><div className="auth-card">{children}</div></main>
     </div>
   );
 }
@@ -23,7 +35,7 @@ export function Shell({ children, aside }: { children: ReactNode; aside?: ReactN
 export function AccountsHere({ except }: { except?: string }) {
   const { data } = useQuery(accountsQuery);
   return <>{data?.filter((a) => a.key !== except).map((a) => (
-    <a key={a.key} className="account-link" href={inAccount(a.key)}><Avatar address={a.address} name={a.firstName} size={36} /><span className="grow"><b className="cut">{a.firstName} {a.lastName}</b><span className="small muted cut">{a.address}</span>{a.status === 'sign_in' && <span className="small" style={{ color: 'var(--danger)' }}>Needs a new app password</span>}</span><ChevronRight size={17} aria-hidden /></a>
+    <a key={a.key} className="account-link" href={inAccount(a.key)}><Avatar address={a.address} name={a.firstName} size={36} /><span className="grow"><b className="cut">{a.firstName} {a.lastName}</b><span className="small muted cut">{a.address}</span>{a.status === 'sign_in' && <span className="small" style={{ color: 'var(--danger)' }}>Disconnected</span>}</span><ChevronRight size={17} aria-hidden /></a>
   ))}</>;
 }
 
@@ -70,10 +82,10 @@ export function Login() {
             <div><h1>{here.length ? 'Add an account' : 'Sign in'}</h1>{here.length > 0 && <p className="muted">Each account has its own password and mailbox. The others stay signed in.</p>}</div>
             {here.length > 0 && <nav className="accounts-here" aria-label="Signed in on this browser"><AccountsHere /></nav>}
             {action.general('address', 'password') && <Notice kind="bad">{action.general('address', 'password')}</Notice>}
-            <Field label={personal ? 'Username' : 'Tomex address'} value={address} onChange={(e) => { setAddress(e.target.value); action.clear(); }} autoFocus autoComplete="username" autoCapitalize="none" spellCheck={false} error={action.on('address')} hint={personal ? undefined : 'You can leave out the part after @.'} />
+            <Field label="Email address" value={address} onChange={(e) => { setAddress(e.target.value); action.clear(); }} autoFocus autoComplete="username" autoCapitalize="none" spellCheck={false} error={action.on('address')} />
             <Field label="Password" type="password" value={password} onChange={(e) => { setPassword(e.target.value); action.clear(); }} autoComplete="current-password" error={action.on('password')} />
             <Button type="submit" kind="primary full" busy={action.busy}>Sign in</Button>
-            <div className="row wrap" style={{ justifyContent: 'space-between' }}><Link to="/recover">Forgot your password?</Link>{!personal && <Link to="/register">Create an account</Link>}</div>
+            <div className="row wrap" style={{ justifyContent: 'space-between' }}><Link to="/recover">Forgot password?</Link><Link to="/register">Create account</Link></div>
           </>
         )}
       </form>
@@ -117,8 +129,6 @@ export const TwoStepKeep = () => <LinkStep title="Keep two-step sign-in on?" pat
   about={<p>This stops the request to turn it off.</p>}
   done={() => <><h1>Two-step sign-in stays on</h1><p>If you didn’t make that request, someone has your password and recovery key. Sign in, change your password, and replace your recovery key under Security.</p><Link className="btn primary full" to="/login">Go to sign in</Link></>} />;
 
-const STEPS = ['Name', 'Address', 'Password', 'Recovery'];
-
 export function strength(p: string) {
   if (!p) return null;
   if (p.length < 10) return { label: `${10 - p.length} more to go`, value: p.length / 25 };
@@ -126,174 +136,67 @@ export function strength(p: string) {
   return p.length >= 16 && variety > 8 ? { label: 'Strong', value: 1 } : p.length >= 12 && variety > 7 ? { label: 'Good', value: 0.75 } : { label: 'Acceptable. Longer is stronger', value: 0.5 };
 }
 
-/** The first visit to a personal Tomex. One sign-in for its owner; mailboxes are connected afterwards. */
-export function Setup() {
-  useTitle('Set up Tomex');
-  const code = useConfig()?.personal?.setupCode;
-  const [f, setF] = useState({ setupCode: '', firstName: '', lastName: '', username: '', password: '', confirm: '' });
-  const [tried, setTried] = useState(false);
-  const [made, setMade] = useState<{ recoveryKey: string; key: string } | null>(null);
-  const a = useAction();
-  useEffect(() => { startWork(); }, []);
-  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => { const value = k === 'username' ? cleanUsername(e.target.value) : e.target.value; setF((was) => ({ ...was, [k]: value })); a.clear(); };
-  const problems: Record<string, string | null> = {
-    setupCode: !code || f.setupCode ? null : 'Enter the setup code.', firstName: f.firstName.trim() ? null : 'Enter your first name.', lastName: f.lastName.trim() ? null : 'Enter your last name.',
-    username: f.username.length >= 3 ? null : 'Use at least 3 characters.', password: f.password.length >= 10 ? null : 'Use at least 10 characters.', confirm: f.confirm === f.password ? null : 'These passwords don’t match.',
-  };
-  const err = (k: string) => (tried ? problems[k] : null) ?? a.on(k);
-  if (made) return <Shell><div className="stack">
-    <div><h1>Save your recovery key</h1><p className="muted">It is the only way back in if you forget your password, and this is the only copy.</p></div>
-    <SecretKey value={made.recoveryKey} label="Recovery key" />
-    <Saved what="my recovery key" verb="Add my first mailbox" next={() => location.assign(inAccount(made.key))} />
-  </div></Shell>;
-  const meter = strength(f.password);
-  return <Shell><form className="stack" noValidate onSubmit={(e) => {
-    e.preventDefault(); setTried(true);
-    if (Object.values(problems).some(Boolean)) return;
-    a.run(async () => setMade(await post('/auth/register', { ...f, confirm: undefined, work: await takeWork() })));
-  }}>
-    <div><h1>Set up your Tomex</h1><p className="muted">Choose how you’ll sign in. This one sign-in opens every mailbox you connect.</p></div>
-    {code && <Field label="Setup code" type="password" value={f.setupCode} onChange={set('setupCode')} autoComplete="off" error={err('setupCode')} hint="The SETUP_CODE you gave Tomex when you installed it. It proves this Tomex is yours." />}
-    <div className="two"><Field label="First name" value={f.firstName} onChange={set('firstName')} error={err('firstName')} autoComplete="given-name" maxLength={60} /><Field label="Last name" value={f.lastName} onChange={set('lastName')} error={err('lastName')} autoComplete="family-name" maxLength={60} /></div>
-    <Field label="Username" value={f.username} onChange={set('username')} error={err('username')} autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={30} hint="Only for signing in. Nobody you write to sees it." />
-    <Field label="Password" type="password" value={f.password} onChange={set('password')} error={err('password')} autoComplete="new-password" maxLength={200} hint={meter ? <><div className="meter"><i style={{ width: `${meter.value * 100}%` }} /></div><span>{meter.label}</span></> : 'At least 10 characters. It protects all your mailboxes, so make it one you use nowhere else.'} />
-    <Field label="Type it again" type="password" value={f.confirm} onChange={set('confirm')} error={err('confirm')} autoComplete="new-password" maxLength={200} />
-    {a.general(...Object.keys(problems)) && <Notice kind="bad">{a.general(...Object.keys(problems))}</Notice>}
-    <Button type="submit" kind="primary full" busy={a.busy}>Continue</Button>
-  </form></Shell>;
-}
-
+/** One form, and one page after it. The account exists only once its mailbox does, so there is nothing to confirm or wait for afterwards. */
 export function Register() {
   useTitle('Create your account');
   const [params] = useSearchParams();
   const config = useConfig();
-  const [step, setStep] = useState(0);
-  const [f, setF] = useState({ firstName: '', lastName: '', username: cleanUsername(params.get('u') ?? ''), password: '', confirm: '', recoveryEmail: '', acceptTerms: false });
+  const invite = useLinkToken('invite');
+  const [f, setF] = useState({ username: cleanUsername(params.get('u') ?? ''), password: '', confirm: '' });
   const [touched, setTouched] = useState<Record<string, boolean>>({});
-  const [created, setCreated] = useState<{ recoveryKey: string; address: string; key: string } | null>(null);
-  const action = useAction();
+  const [made, setMade] = useState<{ recoveryKey: string; address: string; key: string } | null>(null);
+  const a = useAction();
   const { result, checking } = useAvailability(f.username);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const moved = useRef(false);
-  useEffect(() => { if (moved.current) (heading.current?.parentElement?.parentElement?.querySelector<HTMLElement>('input') ?? heading.current)?.focus(); moved.current = true; if (step > 0) startWork(); }, [step]);
-
+  useEffect(() => { startWork(); }, []);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => {
     // Functional updates: password managers fill several fields before the next render.
     const value = k === 'username' ? cleanUsername(e.target.value) : e.target.value;
-    setF((was) => ({ ...was, [k]: value }));
-    setTouched((was) => ({ ...was, [k]: false }));
-    if (action.error?.field === k) action.clear();
+    setF((was) => ({ ...was, [k]: value })); setTouched((was) => ({ ...was, [k]: false })); a.clear();
   };
-  const blur = (k: string) => () => setTouched((t) => ({ ...t, [k]: true }));
-  const problems: Record<string, string | null> = {
-    firstName: f.firstName.trim() ? null : 'Enter your first name.',
-    lastName: f.lastName.trim() ? null : 'Enter your last name.',
+  const blur = (k: keyof typeof f) => () => setTouched((t) => ({ ...t, [k]: Boolean(f[k]) || t[k]! }));
+  const problems: Record<keyof typeof f, string | null> = {
     username: !f.username ? 'Choose an address.' : result && !result.available ? result.message : null,
-    password: f.password.length < 10 ? 'Use at least 10 characters.' : f.username && f.password.toLowerCase().includes(f.username) ? 'Leave your username out of your password.' : null,
-    confirm: f.confirm === f.password ? null : "These passwords don't match.",
-    recoveryEmail: !f.recoveryEmail || isEmail(f.recoveryEmail) ? null : 'Enter a complete email address, like name@example.com.',
-    acceptTerms: f.acceptTerms ? null : 'Accept the terms and privacy policy to continue.',
+    password: f.password.length < 10 ? 'Use at least 10 characters.' : f.username && f.password.toLowerCase().includes(f.username) ? 'Leave your address out of your password.' : null,
+    confirm: f.confirm === f.password ? null : 'These passwords don’t match.',
   };
-  const fields = [['firstName', 'lastName'], ['username'], ['password', 'confirm'], ['recoveryEmail', 'acceptTerms']];
-  const err = (k: string) => (touched[k] ? problems[k] : null) ?? action.on(k);
-  const domain = config?.mailDomain ?? 'tomex.com';
-  const ideas = [f.firstName, `${f.firstName}.${f.lastName}`, `${f.firstName[0] ?? ''}${f.lastName}`]
-    .map((s) => s.toLowerCase().normalize('NFD').replace(/[^a-z0-9.]/g, '')).filter((s, i, a) => s.length >= 3 && /^[a-z]/.test(s) && !s.endsWith('.') && a.indexOf(s) === i);
-
+  const err = (k: keyof typeof f) => (touched[k] ? problems[k] : null) ?? a.on(k);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const current = fields[step]!;
-    setTouched((t) => ({ ...t, ...Object.fromEntries(current.map((k) => [k, true])) }));
-    if (current.some((k) => problems[k]) || (step === 1 && !result?.available)) return;
-    if (step < 3) return setStep(step + 1);
-    action.run(async () => {
-      try {
-        setCreated(await post('/auth/register', { ...f, confirm: undefined, work: await takeWork() }));
-      } catch (e2: any) {
-        const back = fields.findIndex((s) => s.includes(e2.field));
-        if (back >= 0) setStep(back);
-        throw e2;
-      }
-    });
+    setTouched({ username: true, password: true, confirm: true });
+    const first = (Object.keys(problems) as (keyof typeof f)[]).find((k) => problems[k]);
+    if (first) return document.querySelector<HTMLInputElement>(`input[name="${first === 'username' ? 'address' : first}"]`)?.focus();
+    a.run(async () => setMade(await post('/auth/register', { username: f.username, password: f.password, invite, work: await takeWork() })));
   };
 
-  if (config && !config.registrationOpen && !created) return <Shell><div className="stack"><h1>New accounts are paused</h1><p>Tomex isn’t opening new accounts at the moment. Existing accounts work as usual. Please try again later.</p><Link className="btn full" to="/login">Sign in</Link></div></Shell>;
-  if (created) return <Welcome recoveryKey={created.recoveryKey} address={created.address} account={created.key} name={f.firstName} />;
+  if (made) return <Shell><div className="stack">
+    <div><h1>{made.address} is ready</h1><p className="muted">Save this recovery key before you go on. It’s the way back in if you forget your password, and this is the only copy.</p></div>
+    <SecretKey value={made.recoveryKey} label="Recovery key" />
+    {config && !(config.outbound && config.inbound) && <Notice>You can write to other Tomex addresses straight away. Mail to and from other providers isn’t connected yet.</Notice>}
+    <Saved what="the recovery key" verb="Open my inbox" next={() => location.assign(inAccount(made.key))} />
+  </div></Shell>;
+  const closed = config && (!config.registrationOpen ? ['New accounts are paused', 'Tomex isn’t opening new accounts at the moment. Existing accounts work as usual.']
+    : config.inviteOnly && !invite ? ['You need an invitation', 'New Tomex accounts are by invitation for now. Open the link you were given to create yours.'] : null);
+  if (closed) return <Shell><div className="stack"><h1>{closed[0]}</h1><p>{closed[1]}</p><Link className="btn full" to="/login">Sign in</Link></div></Shell>;
   const meter = strength(f.password);
-  return (
-    <Shell aside={<div className="auth-aside" aria-hidden="true"><Avatar address={`${f.username || 'you'}@${domain}`} name={f.username || f.firstName || 'you'} size={132} /><p className="cut">{f.username || 'your.name'}@{domain}</p></div>}>
-      <form className="stack" onSubmit={submit} noValidate>
-        <div className="row">
-          {step > 0 && <button type="button" className="icon-btn" aria-label="Go back" onClick={() => setStep(step - 1)}><ArrowLeft size={20} /></button>}
-          <ol className="steps" aria-label="Progress">{STEPS.map((s, i) => <li key={s} aria-current={i === step ? 'step' : undefined} className={i <= step ? 'on' : ''}><span className="sr">{s}{i < step ? ', done' : ''}</span></li>)}</ol>
-          <span className="small muted nowrap">Step {step + 1} of 4</span>
-        </div>
-        {step === 0 && <>
-          <div><h1 ref={heading} tabIndex={-1}>What’s your name?</h1><p className="muted">People see it when you write to them.</p></div>
-          <Field label="First name" value={f.firstName} onChange={set('firstName')} onBlur={blur('firstName')} error={err('firstName')} autoComplete="given-name" autoFocus maxLength={60} />
-          <Field label="Last name" value={f.lastName} onChange={set('lastName')} onBlur={blur('lastName')} error={err('lastName')} autoComplete="family-name" maxLength={60} />
-        </>}
-        {step === 1 && <>
-          <div><h1 ref={heading} tabIndex={-1}>Choose your address</h1><p className="muted">It’s yours for good. Nobody else can ever be given it.</p></div>
-          <Field label="Username" value={f.username} onChange={set('username')} onBlur={blur('username')} suffix={`@${domain}`} maxLength={30} autoComplete="off" autoCapitalize="none" spellCheck={false}
-            error={f.username && result && !result.available ? result.message : err('username')} good={result?.available ? result.message : null}
-            hint={checking ? <span className="row"><LoaderCircle size={15} className="spin" /> Checking</span> : 'Letters, numbers, dots, hyphens and underscores.'} />
-          {((result?.suggestions.length || !f.username) && (result?.suggestions.length ? result.suggestions : ideas).length > 0) ? (
-            <div className="row wrap">{(result?.suggestions.length ? result.suggestions : ideas).map((s) => <Button key={s} kind="small" onClick={() => setF({ ...f, username: s })}>{s}</Button>)}</div>
-          ) : null}
-        </>}
-        {step === 2 && <>
-          <div><h1 ref={heading} tabIndex={-1}>Create a password</h1><p className="muted">A few unrelated words are easier to remember and harder to guess.</p></div>
-          <input type="text" name="username" autoComplete="username" value={`${f.username}@${domain}`} readOnly hidden />
-          <Field label="Password" type="password" value={f.password} onChange={set('password')} onBlur={blur('password')} error={err('password')} autoComplete="new-password" maxLength={200}
-            hint={meter ? <><div className="meter"><i style={{ width: `${meter.value * 100}%` }} /></div><span>{meter.label}</span></> : 'At least 10 characters.'} />
-          <Field label="Type it again" type="password" value={f.confirm} onChange={set('confirm')} onBlur={blur('confirm')} error={err('confirm')} good={f.confirm && !problems.confirm && !problems.password ? 'Passwords match.' : null} autoComplete="new-password" maxLength={200} />
-        </>}
-        {step === 3 && <>
-          <div><h1 ref={heading} tabIndex={-1}>A way back in</h1><p className="muted">A recovery email is optional, and you can add one later.</p></div>
-          <Field label="Recovery email (optional)" type="email" value={f.recoveryEmail} onChange={set('recoveryEmail')} onBlur={blur('recoveryEmail')} error={err('recoveryEmail')} autoComplete="email"
-            hint={config && !config.outbound ? 'Tomex can’t email outside addresses yet, so only another Tomex address can be confirmed today.' : 'We’ll send a link to confirm it. Use an inbox only you can open, because whoever opens it can reset your password.'} />
-          {!f.recoveryEmail && <Notice><b>Without a recovery email</b><ul className="plain-list"><li>Your recovery key is the only way back if you forget your password.</li><li>If you turn on two-step sign-in and lose your phone, only a backup code will work.</li><li>Tomex can’t let you in without them, even if you can prove who you are.</li></ul></Notice>}
-          <div className="field">
-            <label className="check" style={{ fontWeight: 400 }}><input type="checkbox" checked={f.acceptTerms} onChange={(e) => { setF({ ...f, acceptTerms: e.target.checked }); }} aria-invalid={Boolean(err('acceptTerms'))} /><span>I accept the <Link to="/terms" target="_blank">terms</Link> and <Link to="/privacy" target="_blank">privacy policy</Link>.</span></label>
-            {err('acceptTerms') && <p className="error" role="alert">{err('acceptTerms')}</p>}
-          </div>
-        </>}
-        {action.general(...fields.flat()) && <Notice kind="bad">{action.general(...fields.flat())}</Notice>}
-        <Button type="submit" kind="primary full" busy={action.busy}>{step < 3 ? 'Continue' : 'Create account'}</Button>
-        {step === 0 && <p className="small">Already have an address? <Link to="/login">Sign in</Link></p>}
-      </form>
-    </Shell>
-  );
-}
-
-function Welcome({ recoveryKey, address, name, account }: { recoveryKey: string; address: string; name: string; account: string }) {
-  useTitle('Your account is ready');
-  const config = useConfig();
-  const [saved, setSaved] = useState(false);
-  const [nudge, setNudge] = useState(false);
-  const open = (path?: string) => (saved ? location.assign(inAccount(account, path)) : setNudge(true));
-  return (
-    <Shell aside={<div className="auth-aside" aria-hidden="true"><Avatar address={address} name={name} size={132} /><p className="cut">{address}</p></div>}>
-      <div className="stack">
-        <div><h1>{address} is yours</h1><p className="muted">Save your recovery key before you go on. It lets you back in if you forget your password, and this is the only copy.</p></div>
-        <SecretKey value={recoveryKey} label="Recovery key" />
-        {config && !(config.outbound && config.inbound) && <Notice>You can write to other Tomex addresses straight away. Mail to and from other providers isn’t connected yet.</Notice>}
-        <div className="field">
-          <label className="check" style={{ fontWeight: 400 }}><input type="checkbox" checked={saved} onChange={(e) => { setSaved(e.target.checked); setNudge(false); }} /><span>I’ve saved my recovery key somewhere safe.</span></label>
-          {nudge && <p className="error" role="alert">Save the key and tick the box to continue.</p>}
-        </div>
-        <Button kind="primary full" onClick={() => open('/account/security')}>Set up two-step sign-in</Button>
-        <Button kind="full" onClick={() => open()}>Open my inbox</Button>
-        <p className="small muted">Two-step sign-in is optional. We recommend it, because then a stolen password isn’t enough to read your mail.</p>
-      </div>
-    </Shell>
-  );
+  return <Shell><form className="stack" onSubmit={submit} noValidate>
+    <h1>Create your account</h1>
+    <Field label="New email address" name="address" value={f.username} onChange={set('username')} onBlur={blur('username')} suffix={`@${config?.mailDomain ?? ''}`} maxLength={30} autoFocus autoComplete="username" autoCapitalize="none" spellCheck={false}
+      error={f.username && result && !result.available ? result.message : err('username')} good={result?.available ? result.message : null}
+      hint={checking ? <span className="row"><LoaderCircle size={15} className="spin" /> Checking</span> : config?.personal ? 'Letters and numbers.' : 'Letters, numbers, dots, hyphens and underscores.'} />
+    {Boolean(result?.suggestions.length) && <div className="row wrap">{result!.suggestions.map((s) => <Button key={s} kind="small" onClick={() => { setF((was) => ({ ...was, username: s })); a.clear(); }}>{s}</Button>)}</div>}
+    <Field label="Password" name="password" type="password" value={f.password} onChange={set('password')} onBlur={blur('password')} error={err('password')} autoComplete="new-password" maxLength={200}
+      hint={meter ? <><div className="meter"><i style={{ width: `${meter.value * 100}%` }} /></div><span>{meter.label}</span></> : 'At least 10 characters.'} />
+    <Field label="Confirm password" name="confirm" type="password" value={f.confirm} onChange={set('confirm')} onBlur={blur('confirm')} error={err('confirm')} good={f.confirm && !problems.confirm && !problems.password ? 'Passwords match.' : null} autoComplete="new-password" maxLength={200} />
+    {a.general('username', 'password', 'confirm') && <Notice kind="bad">{a.general('username', 'password', 'confirm')}</Notice>}
+    <Button type="submit" kind="primary full" busy={a.busy}>{a.busy ? 'Creating your mailbox' : 'Create account'}</Button>
+    <p className="small">Already have an account? <Link to="/login">Sign in</Link></p>
+  </form></Shell>;
 }
 
 export function Recover() {
   useTitle('Recover your account');
   const token = useLinkToken();
+  const personal = Boolean(useConfig()?.personal);
   const [way, setWay] = useState<'key' | 'email'>('key');
   const [f, setF] = useState({ address: '', recoveryKey: '', password: '' });
   const [sent, setSent] = useState<false | 'on' | 'delayed' | 'off'>(false);
@@ -327,13 +230,13 @@ export function Recover() {
         </div>
       ) : (
         <form className="stack" onSubmit={submit} noValidate>
-          <div><h1>{token ? 'Choose a new password' : 'Get back into your account'}</h1>{!token && <p className="muted">Use the recovery key you saved when you set it up, or a link sent to your recovery email.</p>}</div>
+          <div><h1>{token ? 'Choose a new password' : 'Get back into your account'}</h1>{!token && <p className="muted">{personal ? 'Use the recovery key you saved when you created it.' : 'Use the recovery key you saved when you created it, or a link sent to your recovery email.'}</p>}</div>
           {action.general('address', 'recoveryKey', 'password') && <Notice kind="bad">{action.general('address', 'recoveryKey', 'password')}</Notice>}
           {token ? newPassword : <>
-            <div className="segmented" role="radiogroup" aria-label="Recovery method">
+            {!personal && <div className="segmented" role="radiogroup" aria-label="Recovery method">
               {(['key', 'email'] as const).map((w) => <label key={w}><input type="radio" name="way" className="sr" checked={way === w} onChange={() => { setWay(w); action.clear(); }} /><span>{w === 'key' ? 'Recovery key' : 'Recovery email'}</span></label>)}
-            </div>
-            <Field label="Tomex address" value={f.address} onChange={set('address')} autoComplete="username" autoCapitalize="none" spellCheck={false} error={action.on('address')} />
+            </div>}
+            <Field label="Email address" value={f.address} onChange={set('address')} autoComplete="username" autoCapitalize="none" spellCheck={false} error={action.on('address')} />
             {way === 'key' && <><Field label="Recovery key" value={f.recoveryKey} onChange={set('recoveryKey')} autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" error={action.on('recoveryKey')} />{newPassword}</>}
           </>}
           <Button type="submit" kind="primary full" busy={action.busy}>{token || way === 'key' ? 'Change password' : 'Send the link'}</Button>

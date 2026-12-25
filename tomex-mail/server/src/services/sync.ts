@@ -138,7 +138,7 @@ async function readText(client: ImapFlow, uid: number, parts: { part: string; ht
     for await (const c of got.content!) pieces.push(c as Buffer);
     const text = Buffer.concat(pieces).toString('utf8').replace(/\0/g, '');
     html += p.html ? text : textToHtml(text);
-    if (p.size > TEXT_LIMIT) html += `<p>This message is too long to show in full. The rest is at ${config.personal!.provider}.</p>`;
+    if (p.size > TEXT_LIMIT) html += '<p>This message is too long to show in full. Download it to read the rest.</p>';
   }
   return cleanHtml(html);
 }
@@ -175,7 +175,7 @@ async function add(ctx: Ctx, id: string, client: ImapFlow, folder: string, isNew
   if (await ctx.db.tx((q) => adopt(q, id, known, vanished))) return true;
 
   const { texts, files } = msg.bodyStructure ? outline(msg.bodyStructure) : { texts: [], files: [] };
-  const html = msg.bodyStructure ? await readText(client, uid, texts) : `<p>This message is damaged or written in a way Tomex can’t read. The original is in ${config.personal!.provider}’s webmail.</p>`, text = htmlToText(html);
+  const html = msg.bodyStructure ? await readText(client, uid, texts) : `<p>This message is damaged or written in a way Tomex can’t read. The original is kept on the mail server.</p>`, text = htmlToText(html);
   const from = person(e.from)[0] ?? person(e.sender)[0] ?? { name: '', address: '' };
   const to = person(e.to), cc = person(e.cc), subject = (e.subject ?? '').replace(/[\r\n\0]+/g, ' ').slice(0, 998);
   const references = [...new Set([...(headerLines(msg.headers, 'references').join(' ').match(/<[^<>\s]+>/g) ?? []), ...(e.inReplyTo?.match(/<[^<>\s]+>/g) ?? [])])].slice(-30);
@@ -226,7 +226,7 @@ async function pull(ctx: Ctx, id: string, client: ImapFlow, paths: Paths, until:
     if (!path) continue;
     const s = await answered(client, client.status(path, { messages: true, uidNext: true, uidValidity: true, unseen: true, highestModseq: true }));
     if (!s) {
-      if (folder === 'inbox') throw new ProviderError('unreachable', `${config.personal!.provider} didn’t let Tomex look at the Inbox.`);
+      if (folder === 'inbox') throw new ProviderError('unreachable', 'The mail server didn’t let Tomex look at the Inbox.');
       fault('imap', new Error('The provider refused to describe a folder'), { mailbox: id, folder });
       continue;
     }
@@ -250,7 +250,7 @@ async function pull(ctx: Ctx, id: string, client: ImapFlow, paths: Paths, until:
       let listed = 0;
       if (exists) for await (const m of client.fetch('1:*', { uid: true, flags: true })) { listed++; if (!m.flags?.has('\\Deleted')) there.set(m.uid, [m.flags?.has('\\Seen') ?? false, m.flags?.has('\\Flagged') ?? false]); }
       // A list that was cut short would make everything missing from it look deleted.
-      if (listed < exists && listed < Number((client.mailbox as any).exists)) throw new ProviderError('unreachable', `${config.personal!.provider} didn’t answer in full.`);
+      if (listed < exists && listed < Number((client.mailbox as any).exists)) throw new ProviderError('unreachable', 'The mail server didn’t answer in full.');
       const uids = [...there.keys()];
       changed += (await ctx.db.query(
         `update messages m set is_read = case when m.is_read = m.imap_read then r.seen else m.is_read end, is_starred = case when m.is_starred = m.imap_starred then r.flagged else m.is_starred end, imap_read = r.seen, imap_starred = r.flagged

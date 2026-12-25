@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isEmail } from '../lib/address.ts';
+import { addressOf } from '../lib/address.ts';
 import { fault } from '../lib/log.ts';
 import { limit, within } from '../lib/ratelimit.ts';
 import { accountKey } from '../services/accounts.ts';
@@ -9,25 +9,19 @@ import { syncDue, syncMailbox } from '../services/sync.ts';
 import { sweepPersonal } from '../worker.ts';
 import { clientOf, holder, id, parse, viewer, type Routes } from './http.ts';
 
-const name = (label: string) => z.string().trim().max(60, `Shorten the ${label} to 60 characters.`).refine((v) => !/[<>"\r\n]/.test(v), `Remove symbols from the ${label}.`);
-const appPassword = z.string().trim().min(1, 'Enter the app password.').max(200);
-
-/** Only a personal Tomex has these. Nothing here ever returns an app password. */
+/** Only where mailboxes are at a provider. Nothing here takes or returns one of the provider's passwords. */
 export const mailboxRoutes: Routes = (app, ctx) => {
-  app.get('/api/mailboxes', async (req) => (await boxes.mailboxesOf(ctx.db, (await holder(ctx, req)).id)).map((b) => ({
-    id: b.user_id, key: accountKey(b.user_id), address: b.address, firstName: b.first_name, lastName: b.last_name, status: b.status, problem: b.problem, importing: b.importing, syncedAt: b.synced_at,
-  })));
+  app.get('/api/mailboxes', async (req) => { const o = await holder(ctx, req); return (await boxes.mailboxesOf(ctx.db, o.id)).map((b) => ({
+    id: b.user_id, primary: b.address === addressOf(o.username), key: accountKey(b.user_id), address: b.address, firstName: b.first_name, lastName: b.last_name, status: b.status, problem: b.problem, importing: b.importing, syncedAt: b.synced_at,
+  })); });
+  app.get('/api/mailboxes/removed', async (req) => boxes.removedAddresses(ctx.db, (await holder(ctx, req)).id));
   app.post('/api/mailboxes', async (req) => {
     const owner = await holder(ctx, req);
-    const b = parse(z.object({
-      address: z.string().trim().toLowerCase().max(254).refine(isEmail, 'Enter the whole address, like name@example.com.'), appPassword,
-      firstName: name('first name').min(1, 'Enter a first name.'), lastName: name('last name').default(''),
-    }), req.body);
-    return boxes.addMailbox(ctx, owner, b, clientOf(req));
+    return boxes.addMailbox(ctx, owner, parse(z.object({ username: z.string().max(100) }), req.body).username, clientOf(req));
   });
   app.post('/api/mailboxes/:id/reconnect', async (req) => {
     const owner = await holder(ctx, req);
-    await boxes.reconnect(ctx, owner, parse(id, req.params).id, parse(z.object({ appPassword: appPassword.optional() }), req.body).appPassword, clientOf(req));
+    await boxes.reconnect(ctx, owner, parse(id, req.params).id, clientOf(req));
     return {};
   });
   app.delete('/api/mailboxes/:id', async (req) => {

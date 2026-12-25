@@ -1,5 +1,7 @@
 # Personal Tomex: what was built and tested
 
+> **Partly replaced by [document 12](12-sign-in-and-sign-up.md).** Accounts and mailboxes are now made inside Tomex, so the one-owner setup and typing app passwords described here are gone. Mail, attachments and limits are unchanged.
+
 Steps 1 and 2 of the [Purelymail plan](10-purelymail-plan.md), finished on 25 December 2026. Nothing was bought, deployed or changed in DNS.
 
 **No real email has been sent or received through Purelymail yet.** The machine this was built on can only open web connections, and the trial needs your phone number. Everything below was tested against Dovecot, a mail server many providers use, and a small sending server, both on the build machine. Section 4 is the trial.
