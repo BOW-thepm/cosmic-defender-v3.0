@@ -183,7 +183,7 @@ async function add(ctx: Ctx, id: string, client: ImapFlow, folder: string, isNew
   // A sender can write any date. One from the future would sit on top of the inbox for ever.
   const date = Number.isNaN(written.getTime()) || written.getTime() > arrived.getTime() + 86_400_000 ? arrived : written;
   const outgoing = folder === 'sent' || folder === 'drafts';
-  const auth = outgoing ? null : senderChecks(msg.headers, config.personal!.authServer, from.address);
+  const auth = outgoing ? null : senderChecks(msg.headers, config.personal!.authServers, from.address);
 
   return ctx.db.tx(async (q) => {
     await q.query('select 1 from users where id = $1 for update', [id]);

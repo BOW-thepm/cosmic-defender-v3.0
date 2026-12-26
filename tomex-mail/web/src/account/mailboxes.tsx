@@ -2,10 +2,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, LoaderCircle, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { api, ApiError, get, post, useConfig, type MailboxState } from '../api.ts';
+import { api, ApiError, get, patiently, post, useConfig, type MailboxState } from '../api.ts';
 import { Avatar } from '../brand.tsx';
 import { fullDate } from '../format.ts';
-import { cleanUsername, useAvailability } from '../pages/auth.tsx';
+import { cleanUsername, SLOW, useAvailability } from '../pages/auth.tsx';
 import { accountKey, inAccount } from '../session.ts';
 import { Button, Dialog, Field, LoadError, Notice, Skeletons, useAction, useToast } from '../ui.tsx';
 import { Section } from './account.tsx';
@@ -17,13 +17,15 @@ function AddDialog({ onClose }: { onClose: () => void }) {
   const config = useConfig();
   const [username, setUsername] = useState('');
   const a = useAction();
+  const [slow, setSlow] = useState(false);
   const { result, checking } = useAvailability(username);
   const bad = username && result && !result.available ? result.message : null;
-  return <Dialog title="Add mailbox" onClose={onClose}><form className="stack" noValidate onSubmit={(e) => { e.preventDefault(); if (!username || bad) return; a.run(async () => { const { key } = await post<{ key: string }>('/mailboxes', { username }); location.assign(inAccount(key)); }); }}>
+  return <Dialog title="Add mailbox" onClose={onClose}><form className="stack" noValidate onSubmit={(e) => { e.preventDefault(); if (!username || bad) return; a.run(async () => { const { key } = await patiently(() => post<{ key: string }>('/mailboxes', { username }), () => setSlow(true)); location.assign(inAccount(key)); }); }}>
     <p>Create another address with an inbox of its own. You’ll switch to it from the account menu, without another password.</p>
     <Field label="New email address" value={username} onChange={(e) => { setUsername(cleanUsername(e.target.value)); a.clear(); }} suffix={`@${config?.mailDomain ?? ''}`} maxLength={30} autoFocus autoComplete="off" autoCapitalize="none" spellCheck={false}
       error={bad ?? a.on('username')} good={result?.available ? result.message : null} hint={checking ? <span className="row"><LoaderCircle size={15} className="spin" /> Checking</span> : 'Letters and numbers.'} />
     {a.general('username') && <Notice kind="bad">{a.general('username')}</Notice>}
+    {a.busy && slow && <Notice>{SLOW}</Notice>}
     <div className="actions"><Button onClick={onClose}>Cancel</Button><Button type="submit" kind="primary" busy={a.busy}>{a.busy ? 'Creating your mailbox' : 'Create mailbox'}</Button></div>
   </form></Dialog>;
 }
@@ -37,12 +39,13 @@ export function Mailboxes() {
   const toast = useToast();
   const mend = useAction(), back = useAction();
   const [on, setOn] = useState('');
+  const slowly = () => toast('The mail server can take about 3 minutes. Keep this page open.');
   const reconnect = (b: Mailbox) => { setOn(b.id); mend.run(async () => {
-    await post(`/mailboxes/${b.id}/reconnect`);
+    await patiently(() => post(`/mailboxes/${b.id}/reconnect`), slowly);
     for (const k of ['me', 'accounts', 'mailboxes']) client.invalidateQueries({ queryKey: [k] });
     toast(`${b.address} is connected`);
   }); };
-  const bringBack = (address: string) => { setOn(address); back.run(async () => { const { key } = await post<{ key: string }>('/mailboxes', { username: address.split('@')[0] }); location.assign(inAccount(key)); }); };
+  const bringBack = (address: string) => { setOn(address); back.run(async () => { const { key } = await patiently(() => post<{ key: string }>('/mailboxes', { username: address.split('@')[0] }), slowly); location.assign(inAccount(key)); }); };
   const state = (b: Mailbox) => b.status === 'sign_in' ? 'Disconnected' : b.status === 'unreachable' ? 'Can’t reach the mail server. Trying again' : b.importing ? 'Bringing in your mail' : b.syncedAt ? `Last checked ${fullDate(b.syncedAt)}` : 'Waiting for the first check';
   return (
     <>

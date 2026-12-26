@@ -1,4 +1,5 @@
 import { config } from '../config.ts';
+import { assertAllowance } from './allowance.ts';
 import { setting, type Ctx, type Viewer } from '../context.ts';
 import type { Queryable, Row } from '../db/index.ts';
 import { addressOf, isEmail, localKey, type Address } from '../lib/address.ts';
@@ -453,6 +454,7 @@ export async function sendDraft(ctx: Ctx, viewer: Viewer, id: string, sendAt?: D
     const cap = await outsideLimit(q, viewer);
     if (outside && used!.outside + waiting.filter((a) => localKey(a.address) === null).length + outside > cap.now) throw limitReached(`This would pass your limit of ${cap.now} people outside Tomex a day.${cap.hint}`);
 
+    if (config.personal) await assertAllowance(q, all.length);
     const at = sendAt ?? new Date(Date.now() + config.undoSeconds * 1000);
     await q.query(`update messages set folder = 'outbox', send_at = $2, date = now() where id = $1`, [id, at]);
     if (config.personal) {

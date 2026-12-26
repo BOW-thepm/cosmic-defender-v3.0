@@ -1,5 +1,7 @@
 # The Purelymail trial: setup and test checklist
 
+> **Set aside.** Purelymail was dropped because its SMS code never arrived. Use [document 14, for Migadu](14-migadu.md).
+
 Prepared on 25 December 2026. **Nothing here has been done yet.** Where this describes Purelymail, it comes from their own guides, linked at the end.
 
 ## Before you start

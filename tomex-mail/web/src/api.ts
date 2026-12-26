@@ -29,6 +29,15 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
 export const get = <T = any>(path: string) => api<T>('GET', path);
 export const post = <T = any>(path: string, body: unknown = {}) => api<T>('POST', path, body);
 
+/** A new mailbox can take the mail server a few minutes. Asks again by itself for that one reason, and gives up after about five. */
+export async function patiently<T>(work: () => Promise<T>, waiting: () => void): Promise<T> {
+  for (let left = 6; ; left--) {
+    try { return await work(); } catch (err) { if (!(err instanceof ApiError && err.code === 'settling') || !left) throw err; }
+    waiting();
+    await new Promise((r) => setTimeout(r, 15_000));
+  }
+}
+
 export const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 5_000, retry: (n, err) => n < 2 && !(err instanceof ApiError && err.status >= 400 && err.status < 500) } },
 });

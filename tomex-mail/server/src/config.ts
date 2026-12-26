@@ -57,23 +57,31 @@ function mailServer(kind: 'IMAP' | 'SMTP', host: string, port: number): MailServ
 
 /** The key to every mailbox goes with each request, so it only travels encrypted, except to a test server on this machine. */
 function apiUrl(): string {
-  const u = new URL(env.MAIL_API_URL || 'https://purelymail.com');
+  const u = new URL(env.MAIL_API_URL || 'https://api.migadu.com');
   if (u.protocol !== 'https:' && !LOOPBACK.includes(u.hostname)) throw new Error('MAIL_API_URL must start with https://.');
   return u.origin;
+}
+
+function dailySend(): number {
+  const n = Number(env.MAIL_DAILY_SEND || 20);
+  if (!Number.isInteger(n) || n < 1) throw new Error('MAIL_DAILY_SEND must be a whole number, 1 or more.');
+  return n;
 }
 
 const mode = env.TOMEX_MODE || 'public';
 if (!['public', 'personal'].includes(mode)) throw new Error('TOMEX_MODE must be public or personal.');
 /** Accounts whose mailboxes live at an outside provider. The provider is chosen here. The browser is never told which it is. */
 const personal = mode === 'personal' ? {
-  imap: mailServer('IMAP', 'imap.purelymail.com', 993), smtp: mailServer('SMTP', 'smtp.purelymail.com', 465),
-  /** The name the provider signs its sender checks with. Lines under any other name may have been written by the sender. */
-  authServer: (env.AUTH_RESULTS_SERVER || 'purelymail.com').toLowerCase(),
+  imap: mailServer('IMAP', 'imap.migadu.com', 993), smtp: mailServer('SMTP', 'smtp.migadu.com', 465),
+  /** The names the provider signs its sender checks with, those of its incoming servers. Lines under any other name may have been written by the sender. */
+  authServers: (env.AUTH_RESULTS_SERVER || 'aspmx1.migadu.com,aspmx2.migadu.com').toLowerCase().split(',').map((s) => s.trim()),
+  /** What the plan lets all mailboxes send together in a day. See services/allowance.ts. */
+  dailySend: dailySend(),
   /**
    * The provider's own interface for making mailboxes. Its key can do anything to every mailbox, so only lib/hosting.ts uses it,
    * and only to make things. Without a key nobody can sign up or add an address, and everything else works.
    */
-  api: { url: apiUrl(), token: env.MAIL_API_TOKEN || '' },
+  api: { url: apiUrl(), user: env.MAIL_API_USER || '', token: env.MAIL_API_TOKEN || '' },
 } : undefined;
 
 export const config = {

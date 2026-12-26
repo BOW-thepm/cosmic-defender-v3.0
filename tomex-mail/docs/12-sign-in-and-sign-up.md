@@ -1,5 +1,7 @@
 # Sign-in, sign-up and mailboxes
 
+> **The provider is now Migadu.** The screens, invitations and rules below still apply. What changed is how a mailbox is made, the passwords and the test numbers: see [document 14](14-migadu.md).
+
 Finished on 25 December 2026. Nothing was bought, deployed or changed in DNS.
 
 **No real mailbox has been made at Purelymail yet, and no real email sent.** That needs a Purelymail account and its API key. Everything below was tested against stand-ins on the build machine: Dovecot for mail, and a copy of Purelymail's mailbox-making interface written from [its published description](https://news.purelymail.com/api/index.html).
@@ -18,6 +20,8 @@ The landing, terms and privacy pages are gone, and so are the setup code, name, 
 **The recovery key page was kept.** It is the only way back in after a forgotten password, so taking it out would remove a protection.
 
 ## 2. How an address becomes a real mailbox
+
+*Written for Purelymail. With Migadu there is one random password for each mailbox and no app password.*
 
 Purelymail does support this, with an API key.
 
@@ -89,7 +93,7 @@ A mailbox made by hand on Purelymail's website can't be connected any more, beca
 
 ## 7. Try it with Purelymail
 
-Follow [the trial guide](13-purelymail-trial.md).
+Set aside. Use [the Migadu guide](14-migadu.md).
 
 ## 8. Limits to know
 

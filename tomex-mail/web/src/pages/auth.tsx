@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { ChevronRight, LoaderCircle } from 'lucide-react';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { accountsQuery, api, type ApiError, post, useConfig } from '../api.ts';
+import { accountsQuery, api, type ApiError, patiently, post, useConfig } from '../api.ts';
 import { fullDate } from '../format.ts';
 import { inAccount } from '../session.ts';
 import { startWork, takeWork } from '../work.ts';
@@ -136,6 +136,8 @@ export function strength(p: string) {
   return p.length >= 16 && variety > 8 ? { label: 'Strong', value: 1 } : p.length >= 12 && variety > 7 ? { label: 'Good', value: 0.75 } : { label: 'Acceptable. Longer is stronger', value: 0.5 };
 }
 
+export const SLOW = 'Your mailbox is made. The mail server can take about 3 minutes to open it, so keep this page open.';
+
 /** One form, and one page after it. The account exists only once its mailbox does, so there is nothing to confirm or wait for afterwards. */
 export function Register() {
   useTitle('Create your account');
@@ -146,6 +148,7 @@ export function Register() {
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [made, setMade] = useState<{ recoveryKey: string; address: string; key: string } | null>(null);
   const a = useAction();
+  const [slow, setSlow] = useState(false);
   const { result, checking } = useAvailability(f.username, invite);
   const invited = useQuery({ queryKey: ['invitation', invite], queryFn: () => post('/auth/invitation', { invite }), enabled: Boolean(config?.inviteOnly && invite), staleTime: Infinity, retry: false });
   useEffect(() => { startWork(); }, []);
@@ -166,7 +169,8 @@ export function Register() {
     setTouched({ username: true, password: true, confirm: true });
     const first = (Object.keys(problems) as (keyof typeof f)[]).find((k) => problems[k]);
     if (first) return document.querySelector<HTMLInputElement>(`input[name="${first === 'username' ? 'address' : first}"]`)?.focus();
-    a.run(async () => setMade(await post('/auth/register', { username: f.username, password: f.password, invite, work: await takeWork() })));
+    setSlow(false);
+    a.run(async () => setMade(await patiently(async () => post('/auth/register', { username: f.username, password: f.password, invite, work: await takeWork() }), () => setSlow(true))));
   };
 
   if (made) return <Shell><div className="stack">
@@ -191,6 +195,7 @@ export function Register() {
       hint={meter ? <><div className="meter"><i style={{ width: `${meter.value * 100}%` }} /></div><span>{meter.label}</span></> : 'At least 10 characters.'} />
     <Field label="Confirm password" name="confirm" type="password" value={f.confirm} onChange={set('confirm')} onBlur={blur('confirm')} error={err('confirm')} good={f.confirm && !problems.confirm && !problems.password ? 'Passwords match.' : null} autoComplete="new-password" maxLength={200} />
     {a.general('username', 'password', 'confirm') && <Notice kind="bad">{a.general('username', 'password', 'confirm')}</Notice>}
+    {a.busy && slow && <Notice>{SLOW}</Notice>}
     <Button type="submit" kind="primary full" busy={a.busy}>{a.busy ? 'Creating your mailbox' : 'Create account'}</Button>
     <p className="small">Already have an account? <Link to="/login">Sign in</Link></p>
   </form></Shell>;

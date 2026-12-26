@@ -14,6 +14,7 @@ import { fault } from '../lib/log.ts';
 import { ProviderError, SendError, submit } from '../lib/provider.ts';
 import { readChecked } from '../lib/storage.ts';
 import { outline } from '../lib/structure.ts';
+import { giveBack, takeRoom } from './allowance.ts';
 import { bounceNotice, newMessageId, notifyInside } from './delivery.ts';
 import { materialise } from './files.ts';
 import { loginFor, markFailure, nudge } from './mailboxes.ts';
@@ -41,8 +42,10 @@ async function write(ctx: Ctx, m: Row, own: boolean): Promise<Buffer> {
 
 const WAIT_MINUTES = [1, 2, 5, 10, 15, 30], GIVE_UP_HOURS = 24, UNSURE_MINUTES = 10;
 /** A provider holds up a stranger's first message for a few minutes on purpose, and may be busy, so both simply mean later. */
-const again = (ctx: Ctx, m: Row, problem: string) => ctx.db.query(
-  `update messages set send_started_at = null, send_problem = $2, send_at = now() + make_interval(mins => $3) where id = $1`, [m.id, problem, WAIT_MINUTES[Math.min(m.send_attempts, WAIT_MINUTES.length) - 1]]);
+const again = (ctx: Ctx, m: Row, problem: string, waits = WAIT_MINUTES) => ctx.db.query(
+  `update messages set send_started_at = null, send_problem = $2, send_at = now() + make_interval(mins => $3) where id = $1`, [m.id, problem, waits[Math.min(m.send_attempts, waits.length) - 1]]);
+/** Each try the provider answers uses up some of the day's allowance, so there are few of them. */
+const ANSWERED_WAIT_MINUTES = [5, 15, 60, 180, 360];
 
 /** Puts a message back where it can be read and changed, and says why. */
 async function back(q: Queryable, m: Row, title: string, lines: string[]) {
@@ -57,7 +60,14 @@ async function sendOne(ctx: Ctx, m: Row) {
     const login = await loginFor(ctx.db, m.user_id);
     await materialise(ctx, m.id);
     const to = everyone(m), bytes = await write(ctx, m, false);
-    const done = await submit(login, to, bytes);
+    const room = await takeRoom(ctx.db, to.length);
+    if ('until' in room) {
+      // Not a try: nothing was asked of the provider.
+      await ctx.db.query(`update messages set send_started_at = null, send_attempts = send_attempts - 1, send_problem = $2, send_at = $3 where id = $1`,
+        [m.id, 'Not sent yet. The mail plan’s allowance for today is used up. It goes out by itself when there is room again.', room.until]);
+      return;
+    }
+    const done = await submit(login, to, bytes).catch(async (err) => { if (err instanceof SendError && !err.tried) await giveBack(ctx.db, room.id); throw err; });
     // It has left. Until that is written down it could be taken for a message that never went, so a database hiccup is waited out.
     for (let attempt = 1; ; attempt++) {
       try { await ctx.db.tx((q) => sent(q, m, to, done)); break; } catch (err) {
@@ -76,7 +86,7 @@ async function sendOne(ctx: Ctx, m: Row) {
     const temporary = err instanceof SendError ? err.temporary : !(err instanceof AppError) || err.status >= 500 || err.code === 'moved';
     if (!(err instanceof SendError) && !(err instanceof AppError)) fault('relay', err, { message: m.id });
     const reason = err instanceof SendError || err instanceof AppError ? err.message : 'Something broke on our side.';
-    if (temporary && Date.now() - m.date.getTime() < GIVE_UP_HOURS * 3_600_000) return again(ctx, m, `Not sent yet. ${reason}`);
+    if (temporary && Date.now() - m.date.getTime() < GIVE_UP_HOURS * 3_600_000) return again(ctx, m, `Not sent yet. ${reason}`, err instanceof SendError && err.tried ? ANSWERED_WAIT_MINUTES : WAIT_MINUTES);
     await ctx.db.tx((q) => back(q, m, 'Not sent', [`Your message to ${everyone(m).join(', ')} was not sent.`, `Reason: ${reason}`, 'It is back in Drafts, so you can change it and send it again.']));
   }
 }

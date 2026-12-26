@@ -1,6 +1,6 @@
 /**
- * Mailboxes at an outside provider, each belonging to one Tomex account. Tomex gets an app password for each by itself, encrypts it
- * the moment it has been tried, and never gives it out: not to the browser, not in a log, not to its own holder.
+ * Mailboxes at an outside provider, each belonging to one Tomex account. Tomex gives each a random password by itself, encrypts it,
+ * and never gives it out: not to the browser, not in a log, not to its own holder.
  */
 import type { ImapFlow } from 'imapflow';
 import type { Client, Ctx, Viewer } from '../context.ts';
@@ -8,12 +8,12 @@ import type { Queryable } from '../db/index.ts';
 import { addressOf } from '../lib/address.ts';
 import { decryptField, encryptField } from '../lib/crypto.ts';
 import { AppError, notFound } from '../lib/errors.ts';
-import { dropAppPassword, HostingError } from '../lib/hosting.ts';
+import { HostingError } from '../lib/hosting.ts';
 import { fault } from '../lib/log.ts';
 import { openImap, ProviderError, responds, testLogin, type Login } from '../lib/provider.ts';
 import { limit } from '../lib/ratelimit.ts';
 import { accountKey, checkUsername, logEvent } from './accounts.ts';
-import { freshLogin, makeAddress } from './addresses.ts';
+import { makeAddress, renewLogin } from './addresses.ts';
 
 export const MAX_MAILBOXES = 50;
 const boundTo = (id: string) => `mailbox:${id}`;
@@ -53,9 +53,9 @@ export async function addMailbox(ctx: Ctx, owner: Viewer, username: string, clie
     return { owner: owner.id, answer: { key: await connect(q, owner.id, login, client) } };
   };
   await full(ctx.db);
-  await limit(ctx.db, `add:${owner.id}`, 10, 86_400, 'You’ve added many addresses today.');
+  await limit(ctx.db, `add:${owner.id}`, 40, 86_400, 'You’ve added many addresses today.');
   if ((await removedAddresses(ctx.db, owner.id)).includes(address)) {
-    try { const login = await freshLogin(address); return (await ctx.db.tx((q) => save(q, login))).answer; } catch (err: any) {
+    try { return (await renewLogin(ctx, address, save)).answer; } catch (err: any) {
       if (err.code === '23505') throw new AppError(409, 'taken', `${address} is already here.`, 'username');
       throw away(err);
     }
@@ -70,6 +70,7 @@ export const removedAddresses = async (q: Queryable, owner: string): Promise<str
 
 const away = (err: unknown) => {
   if (!(err instanceof HostingError || err instanceof ProviderError)) return err;
+  if (err instanceof ProviderError && err.kind === 'sign_in') return new AppError(503, 'settling', 'The mail server hasn’t taken this mailbox’s new password yet. Your mail is safe there. Try again in a few minutes.');
   fault('imap', err);
   return new AppError(503, 'mail_server_away', 'The mail server didn’t let Tomex reconnect this mailbox. Your mail is safe there. Try again in a few minutes.');
 };
@@ -80,19 +81,19 @@ const own = async (q: Queryable, owner: Viewer, id: string) => (await q.query('s
 export async function reconnect(ctx: Ctx, owner: Viewer, id: string, client: Client) {
   const box = await own(ctx.db, owner, id);
   // The provider blocks Tomex for everyone after a few refused sign-ins, so this stops well before.
-  await limit(ctx.db, `connect:${owner.id}`, 6, 900, 'Too many tries at reconnecting.');
-  let login: Login = { address: box.address, password: decryptField(box.secret_enc, boundTo(id)) };
+  await limit(ctx.db, `connect:${owner.id}`, 12, 900, 'Too many tries at reconnecting.');
+  const save = (q: Queryable, login: Login) => q.query(`update mailboxes set secret_enc = $2, status = 'ok', problem = '', failures = 0, next_sync_at = now() where user_id = $1`, [id, encryptField(login.password, boundTo(id))]);
+  const login = { address: box.address, password: decryptField(box.secret_enc, boundTo(id)) };
   try {
-    const works = box.status !== 'sign_in' && await testLogin(login).then(() => true, (err) => { if (err instanceof ProviderError && err.kind === 'sign_in') return false; throw err; });
-    if (!works) login = await freshLogin(box.address);
+    const works = await testLogin(login).then(() => true, (err) => { if (err instanceof ProviderError && err.kind === 'sign_in') return false; throw err; });
+    await (works ? save(ctx.db, login) : renewLogin(ctx, box.address, save));
   } catch (err) { throw away(err); }
   letGo(id);
-  await ctx.db.query(`update mailboxes set secret_enc = $2, status = 'ok', problem = '', failures = 0, next_sync_at = now() where user_id = $1`, [id, encryptField(login.password, boundTo(id))]);
   await logEvent(ctx.db, owner.id, 'mailbox_reconnected', client, box.address);
 }
 
 /**
- * Takes a mailbox out of Tomex, with the copy of its mail and its app password. The mailbox itself, and everything in it, stays at the provider.
+ * Takes a mailbox out of Tomex, with the copy of its mail and its password, which nobody then has. The mailbox itself, and everything in it, stays at the provider.
  * Anything that exists only here stops it once, so that nothing is lost by surprise.
  */
 export async function removeMailbox(ctx: Ctx, owner: Viewer, id: string, anyway: boolean, client: Client) {
@@ -109,7 +110,6 @@ export async function removeMailbox(ctx: Ctx, owner: Viewer, id: string, anyway:
     await logEvent(q, owner.id, 'mailbox_removed', client, box.address);
   });
   letGo(id);
-  await dropAppPassword(box.address, decryptField(box.secret_enc, boundTo(id)));
 }
 
 /** Asks for a mailbox to be looked at soon. Does nothing for a mailbox that isn't connected from outside. */
@@ -126,7 +126,7 @@ export async function markFailure(q: Queryable, id: string, err: ProviderError) 
 
 export const needsPassword = (address: string) => new AppError(409, 'reconnect', `${address} is disconnected. Reconnect it under Account, then Mailboxes.`);
 
-/** The one place an app password is decrypted for use. */
+/** The one place a mailbox's password is decrypted for use. */
 export async function loginFor(q: Queryable, id: string): Promise<Login> {
   const [box] = await q.query('select address, secret_enc, status from mailboxes where user_id = $1', [id]);
   if (!box) throw notFound('That mailbox');
@@ -138,7 +138,8 @@ export async function loginFor(q: Queryable, id: string): Promise<Login> {
 type Lane = 'sync' | 'files';
 interface Line { client?: ImapFlow; turn: Promise<unknown>; idle?: NodeJS.Timeout }
 const lines = new Map<string, Line>();
-const KEEP_MS = 45_000;
+/** Longer than the time between two looks for new mail, so that an open mailbox signs in once and not every minute. */
+const KEEP_MS = 90_000;
 
 export function letGo(id?: string) {
   for (const [key, line] of lines) if (!id || key.startsWith(id)) { clearTimeout(line.idle); line.client?.close(); lines.delete(key); }

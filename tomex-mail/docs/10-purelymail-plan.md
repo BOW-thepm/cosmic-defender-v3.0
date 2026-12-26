@@ -1,5 +1,7 @@
 # Purelymail connection plan
 
+> **Set aside.** Purelymail was dropped because its SMS code never arrived. Use [document 14, for Migadu](14-migadu.md).
+
 **Steps 1 and 2 are approved and built: see [what was built and tested](11-personal-build.md).** Nothing has been bought, configured or deployed. This turns the [personal plan](9-personal-plan.md) into steps for Purelymail.
 
 **How it was checked.** I read Purelymail's own pages on 25 December 2026, linked at the end. I have not signed in to its mail servers: the machine I work on can only open web connections, so the first real connection is step 3.

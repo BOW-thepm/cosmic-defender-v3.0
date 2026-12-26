@@ -59,11 +59,13 @@ export const lostLine = () => new ProviderError('unreachable', 'The connection t
 /** "none": the provider doesn't have the message. "unsure": the connection ended after the message was on its way, so it may have it. */
 export class SendError extends Error {
   outcome: 'none' | 'unsure';
+  /** The provider was asked to take the message, which it may count as a try, whatever it answered. */
+  tried: boolean;
   /** Worth trying again later without changing anything. */
   temporary: boolean;
   signIn: boolean;
-  constructor(outcome: 'none' | 'unsure', message: string, opts: { temporary?: boolean; signIn?: boolean } = {}) {
-    super(message); this.outcome = outcome; this.temporary = opts.temporary ?? false; this.signIn = opts.signIn ?? false;
+  constructor(outcome: 'none' | 'unsure', message: string, opts: { temporary?: boolean; signIn?: boolean; tried?: boolean } = {}) {
+    super(message); this.outcome = outcome; this.tried = opts.tried ?? true; this.temporary = opts.temporary ?? false; this.signIn = opts.signIn ?? false;
   }
 }
 
@@ -96,7 +98,7 @@ export async function testLogin(login: Login) {
 
 /** Hands over one message for everyone at once. Returns the people the provider refused; the rest it has taken responsibility for. */
 export async function submit(login: Login, to: string[], message: Buffer): Promise<{ answer: string; refused: { address: string; reason: string }[] }> {
-  const conn = await openSmtp(login).catch((err: ProviderError) => { throw new SendError('none', err.message, { temporary: true, signIn: err.kind === 'sign_in' }); });
+  const conn = await openSmtp(login).catch((err: ProviderError) => { throw new SendError('none', err.message, { temporary: true, signIn: err.kind === 'sign_in', tried: false }); });
   let started = false;
   try {
     // Read only once the provider has said it is ready for the message, so this marks the moment it may have arrived.

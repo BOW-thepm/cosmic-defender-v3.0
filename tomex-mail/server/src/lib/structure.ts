@@ -41,12 +41,12 @@ export function headerLines(raw: Buffer | undefined, name: string): string[] {
  * What the provider found when it checked the sender. Only its own line counts, and it puts that on top of everything the sender wrote.
  * "verified" is the domain in the From line, when the checks prove the message came from it.
  */
-export function senderChecks(raw: Buffer | undefined, server: string, from: string) {
+export function senderChecks(raw: Buffer | undefined, servers: string[], from: string) {
   const top = headerLines(raw, 'authentication-results')[0] ?? '';
   const none = { spf: 'none', dkim: 'none', dmarc: 'none', verified: null as string | null };
   // Text in brackets is a comment, and could quote anything.
   const line = top.replace(/\([^()]*\)/g, ' ');
-  if (line.split(/[\s;]/)[0]!.toLowerCase() !== server) return none;
+  if (!servers.includes(line.trim().split(/[\s;]/)[0]!.toLowerCase())) return none;
   const domain = from.slice(from.lastIndexOf('@') + 1).toLowerCase();
   const results = line.split(';').slice(1).map((r) => ({ method: r.trim().match(/^(spf|dkim|dmarc)\s*=\s*([a-z]+)/i), of: r.match(/header\.(?:d|i)\s*=\s*"?@?(?:[^\s;"@]*@)?([a-z0-9.-]+)/i)?.[1]?.toLowerCase() })).filter((r) => r.method);
   const say = (m: string) => { const all = results.filter((r) => r.method![1]!.toLowerCase() === m).map((r) => r.method![2]!.toLowerCase()); return all.includes('pass') ? 'pass' : all[0] ?? 'none'; };

@@ -1,6 +1,6 @@
 /**
  * Browser checks for a personal Tomex: accounts whose addresses are real mailboxes, made while signing up. The provider is Dovecot,
- * a small SMTP server and a stand-in for the provider's own interface, all on this same machine (server/test/provider.ts), so nothing here proves how Purelymail itself behaves.
+ * a small SMTP server and a stand-in for the provider's own interface, all on this same machine (server/test/provider.ts), so nothing here proves how Migadu itself behaves.
  * Two halves with a server and a provider each run at the same time: everyday mail, and things going wrong.
  * Usage: npm run build && node e2e/personal.mjs        Needs Dovecot, and root to start it. Without them it says so and skips.
  */
@@ -19,8 +19,8 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const root = resolve(import.meta.dirname, '..'), shots = join(root, 'e2e/shots'), PORT = part === 'mail' ? 4104 : 4105, base = `http://localhost:${PORT}`;
 mkdirSync(shots, { recursive: true });
 const ME = 'ruth@home.example', SHOP = 'shop@home.example', PASSWORD = 'harbour-lantern-42';
-const provider = await startProvider('home.example');
-const env = { ...process.env, DATA_DIR: mkdtempSync(join(tmpdir(), 'tomex-personal-')), PORT: String(PORT), APP_ORIGIN: base, TOMEX_MODE: 'personal', MAIL_DOMAIN: 'home.example', MAIL_API_URL: provider.apiUrl, MAIL_API_TOKEN: provider.apiKey, SIGNUP_WORK: '10', AUTH_RESULTS_SERVER: 'mail.test',
+const provider = await startProvider('home.example'); provider.state.pause = 1200;
+const env = { ...process.env, DATA_DIR: mkdtempSync(join(tmpdir(), 'tomex-personal-')), PORT: String(PORT), APP_ORIGIN: base, TOMEX_MODE: 'personal', MAIL_DOMAIN: 'home.example', MAIL_API_URL: provider.apiUrl, MAIL_API_USER: provider.apiUser, MAIL_API_TOKEN: provider.apiKey, SIGNUP_WORK: '10', AUTH_RESULTS_SERVER: 'mail.test',
   IMAP_HOST: '127.0.0.1', IMAP_PORT: String(provider.imapPort), IMAP_TLS: 'off', SMTP_HOST: '127.0.0.1', SMTP_PORT: String(provider.smtpPort), SMTP_TLS: 'off' };
 for (const k of ['DATABASE_URL', 'OUTBOUND_SMTP_URL', 'CLAMD_HOST']) delete env[k];
 // Settings for another run of the same checks, such as a real PostgreSQL with PROCESSES=api, where nothing runs between requests.
@@ -61,7 +61,7 @@ try {
     await page.setViewportSize({ width: 1440, height: 900 }); await page.emulateMedia({ colorScheme: 'light' });
   };
   /** What a page got from Tomex never names the provider. */
-  page.on('response', async (r) => { if (r.url().includes('/api/') && !r.url().includes('/files')) { const t = await r.text().catch(() => ''); if (/purelymail|app password/i.test(t)) problems.push(`${r.url()} names the provider`); } });
+  page.on('response', async (r) => { if (r.url().includes('/api/') && !r.url().includes('/files')) { const t = await r.text().catch(() => ''); if (/migadu/i.test(t)) problems.push(`${r.url()} names the provider`); } });
   const inbox = page.locator('.mail-row .subject');
   const keyNow = () => page.url().match(/\/u\/([0-9a-f]{12})/)[1];
   const go = (path) => page.goto(`${base}/u/${keyNow()}${path}`);
@@ -85,8 +85,8 @@ try {
     await address.fill('ruth.ade'); await seen(page.getByText('Use only letters and numbers.')); await address.fill('ruth'); await seen(page.getByText('ruth@home.example is available.'));
     await page.getByLabel('Password', { exact: true }).fill(PASSWORD); await page.getByLabel('Confirm password').fill('something else'); await create.click(); await seen(page.getByText('These passwords don’t match.')); await look('sign-up-problem');
     await page.getByLabel('Confirm password').fill(PASSWORD); await seen(page.getByText('Passwords match.')); await look('sign-up-filled');
-    // The provider makes the mailbox and never says so. Nobody is told it worked, and trying again finishes it.
-    provider.state.api = 'lost'; provider.state.apiOnly = 'createUser'; await create.click(); await seen(page.getByText('ruth@home.example isn’t ready yet')); await look('sign-up-unfinished');
+    // The provider doesn't answer. Nobody is told it worked, and trying again finishes it.
+    provider.state.api = 'down'; provider.state.apiOnly = 'create'; await create.click(); await seen(page.getByText('ruth@home.example isn’t ready yet')); await look('sign-up-unfinished');
     await create.click(); await seen(page.getByRole('heading', { name: 'ruth@home.example is ready' }), 40_000); assert.ok(provider.passwords.has(ME)); recoveryKey = await page.getByLabel('Recovery key', { exact: true }).innerText(); await look('sign-up-done');
     provider.deliver(ME, letter({ from: 'Zoe <zoe@friend.example>', to: ME, subject: 'Your first letter', text: 'An older letter' }));
     await page.getByRole('checkbox').check(); await page.getByRole('button', { name: 'Open my inbox' }).click(); await page.waitForURL('**/mail/inbox'); keys[ME] = keyNow();
@@ -99,7 +99,9 @@ try {
   await check('add another address from the account menu', async () => {
     await menu(); await page.getByRole('link', { name: 'Add mailbox' }).click(); const d = page.getByRole('dialog', { name: 'Add mailbox' }); await seen(d); await look('add-mailbox');
     await d.getByLabel('New email address').fill('ruth'); await seen(d.getByText('ruth@home.example is taken.'));
-    await newMailbox('shop'); await page.waitForURL(new RegExp(`/u/(?!${keys[ME]}).*/mail/inbox`)); keys[SHOP] = keyNow();
+    if (part === 'mail') provider.state.delay = 34_000; // longer than one request waits, so the page has to ask again by itself
+    await newMailbox('shop'); if (part === 'mail') { await seen(page.getByText('The mail server can take about 3 minutes'), 45_000); await look('add-mailbox-slow'); }
+    await page.waitForURL(new RegExp(`/u/(?!${keys[ME]}).*/mail/inbox`), { timeout: 60_000 }); provider.state.delay = 0; keys[SHOP] = keyNow();
     await seen(page.getByText('Your inbox is clear')); assert.equal(await inbox.count(), 0);
   });
   if (part === 'mail') {
@@ -164,7 +166,7 @@ try {
     await provider.startImap(); await refresh(); await seen(inbox.filter({ hasText: 'Sent during the outage' }), 40_000); await gone(page.getByText('Tomex can’t reach the mail server right now.'));
   });
   await check('sign-in to one mailbox refused: only that one stops, and one press brings it back', async () => {
-    provider.dropAppPasswords(ME); await provider.stopImap(); await provider.startImap(); await refresh();
+    provider.changePassword(ME); await provider.stopImap(); await provider.startImap(); await refresh();
     await seen(page.getByText('This mailbox is disconnected'), 40_000); await look('disconnected');
     await switchTo(SHOP); await refresh(); await page.waitForTimeout(1500); assert.equal(await page.getByText('is disconnected').count(), 0);
     await menu(); await seen(page.locator('.menu .account-link', { hasText: 'Disconnected' })); await page.keyboard.press('Escape');
@@ -190,6 +192,7 @@ try {
     await menu(); await seen(page.locator('.menu .account-link')); assert.equal(await page.locator('.menu .account-link').count(), 1); for (const path of ['', '/login', '/register']) { await page.goto(base + path); await page.waitForURL('**/mail/inbox'); }
   });
   await check('forgotten password: the recovery key sets a new one', async () => {
+    await go('/account/mailboxes'); await page.getByRole('button', { name: `Remove ${SHOP}` }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Remove mailbox' }).click(); await page.waitForURL('**/mail/inbox'); await go('/account/mailboxes'); await seen(page.getByRole('button', { name: `Add back ${SHOP}` })); await go('/mail/inbox');
     await page.getByRole('button', { name: 'Logout' }).click(); await page.waitForURL('**/login'); await page.getByRole('link', { name: 'Forgot password?' }).click(); await seen(page.getByLabel('New password')); await look('recover');
     await page.getByLabel('Email address').fill(ME); await page.getByLabel('Recovery key', { exact: true }).last().fill(recoveryKey); await page.getByLabel('New password').fill('violet-harbour-train'); await page.getByRole('button', { name: 'Change password' }).click(); await seen(page.getByText('Your password is changed'));
     await page.goto(base); await page.getByLabel('Email address').fill(ME); await page.getByLabel('Password', { exact: true }).fill('violet-harbour-train'); await page.getByRole('button', { name: 'Sign in', exact: true }).click(); await page.waitForURL('**/mail/inbox');
@@ -199,6 +202,14 @@ try {
   await browser.close();
   const over = new Promise((r) => server.once('exit', r)), asked = Date.now();
   server.kill(); await over; if (Date.now() - asked > 5000) problems.push(`Tomex took ${Math.round((Date.now() - asked) / 1000)} seconds to stop`);
+  // Deleting for good happens in the terminal, with Tomex stopped, and only for a mailbox that was removed first.
+  if (part === 'trouble' && !failed && !operator) await check('delete a removed mailbox for good, from the terminal', async () => {
+    const run = (address, typed) => new Promise((ok) => { const c = spawn('node', ['scripts/personal.mjs', 'delete', address], { cwd: root, env, stdio: ['pipe', 'pipe', 'pipe'] }); let out = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; }); c.stdin.end(`${typed}\n`); c.on('exit', (code) => ok([code, out])); });
+    let [code, out] = await run(ME, ME); assert.equal(code, 1); assert.match(out, /still open in Tomex/); assert.ok(provider.passwords.has(ME));
+    [code, out] = await run(SHOP, 'something else'); assert.equal(code, 1); assert.match(out, /Nothing was deleted/); assert.ok(provider.passwords.has(SHOP));
+    [code, out] = await run(SHOP, SHOP); assert.equal(code, 0, out); assert.ok(!provider.passwords.has(SHOP)); assert.ok(!out.includes(provider.apiKey));
+    [code, out] = await run(SHOP, SHOP); assert.equal(code, 1); assert.match(out, /deleted before/);
+  });
   await provider.stop();
 }
 writeFileSync(join(shots, `problems-personal-${part}.txt`), problems.join('\n'));

@@ -29,13 +29,13 @@ To start over, delete `.data`. For live reload, run `npm run dev` and `npm run d
 
 ## Run it with real mailboxes
 
-Signing up can make a real mailbox at an outside provider, Purelymail. This runs on your computer and only that computer can open it. It needs the provider's API key in `.env`:
+Signing up can make a real mailbox at an outside provider, Migadu. This runs on your computer and only that computer can open it. It needs the provider's API key and account address in `.env`:
 
 ```bash
 npm run personal
 ```
 
-It prints an invitation link for your account. See [the trial guide](docs/13-purelymail-trial.md) and [how it works](docs/12-sign-in-and-sign-up.md).
+It prints an invitation link for your account. See [the Migadu guide](docs/14-migadu.md) and [how it works](docs/12-sign-in-and-sign-up.md).
 
 ## Look after it
 
@@ -76,9 +76,10 @@ All in [`.env.example`](.env.example), with the mail host's in [`mailhost/mail.e
 - [Deployment, operation, backup and recovery](docs/6-deployment.md)
 - [Quality report and known limits](docs/5-quality.md)
 - [Production-readiness audit](docs/7-production-readiness.md)
+- [Migadu: how it works, DNS records and test guide](docs/14-migadu.md)
 - [Sign-in, sign-up and mailboxes: the current state](docs/12-sign-in-and-sign-up.md)
-- [The Purelymail trial: setup and test checklist](docs/13-purelymail-trial.md)
+- [The Purelymail trial, set aside](docs/13-purelymail-trial.md)
 - [Mail through an outside provider: what was built and tested](docs/11-personal-build.md)
-- [Purelymail connection plan](docs/10-purelymail-plan.md)
+- [Purelymail connection plan, set aside](docs/10-purelymail-plan.md)
 - [Personal deployment plan: how the provider was chosen](docs/9-personal-plan.md)
 - [Public infrastructure plan: set aside for now](docs/8-infrastructure-plan.md)

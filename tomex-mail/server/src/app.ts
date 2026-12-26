@@ -59,7 +59,7 @@ export async function buildApp(ctx: Ctx, opts: { logger?: boolean } = {}) {
   for (const routes of [authRoutes, accountRoutes, mailRoutes, ...(config.personal ? [mailboxRoutes] : [])]) routes(app, ctx);
   // For an outside uptime monitor: fails when the mail host has gone quiet, which nobody would otherwise notice from the website.
   app.get('/api/health/mail', async (req, reply) => {
-    if (config.personal) { // no mail host here: what can go quiet is a provider, or an app password
+    if (config.personal) { // no mail host here: what can go quiet is a provider, or a mailbox's password
       const [bad] = await ctx.db.query(`select 1 from mailboxes where status = 'sign_in' or (status = 'unreachable' and synced_at < now() - interval '30 minutes') limit 1`);
       return reply.status(bad ? 503 : 200).send(bad ? { ok: false, problems: ['mailbox'] } : { ok: true });
     }

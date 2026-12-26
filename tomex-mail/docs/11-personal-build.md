@@ -1,5 +1,7 @@
 # Personal Tomex: what was built and tested
 
+> **Partly out of date.** The provider is now Migadu. See [document 14](14-migadu.md).
+
 > **Partly replaced by [document 12](12-sign-in-and-sign-up.md).** Accounts and mailboxes are now made inside Tomex, so the one-owner setup and typing app passwords described here are gone. Mail, attachments and limits are unchanged.
 
 Steps 1 and 2 of the [Purelymail plan](10-purelymail-plan.md), finished on 25 December 2026. Nothing was bought, deployed or changed in DNS.
